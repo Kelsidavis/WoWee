@@ -38,20 +38,17 @@ constexpr SettingDesc kSchema[] = {
      "anti-aliasing, surface detail, ground clutter and grass.\n"
      "Change any one of them afterwards and this reads Custom.",
      "Custom|Low|Medium|High|Ultra", 0},
-    // Shadows off used to lose the device, and the row was taken away; off
-    // now only stops the scene sampling the map, with the shadow pass run as
-    // it is when they are on. See Renderer::renderShadowPass.
+    // Shadows off used to lose the device: the row was taken away, then came
+    // back with off still drawing the casters. Off now skips the shadow pass.
+    // See Renderer::renderShadowPass.
     {"shadows", "Shadows", SettingKind::Bool, 0, 0, 0, "Graphics", "Shadows",
      "Cast shadows from the sun and moon.\n"
-     "Turning them off does not make the picture faster; a shorter\n"
-     "shadow distance does.", "", 1},
+     "Turning them off skips drawing them, which saves the most time;\n"
+     "a shorter shadow distance saves some and keeps them.", "", 1},
     {"shadowdistance", "Shadow distance", SettingKind::Float, 40, 500, 10, "Graphics", "Shadows",
-     // No longer conditional on a shadows toggle: there is not one, and the
-     // stored value it used to read may still say 0 from before it went, which
-     // would grey this out for good.
      "How far away things still cast shadows, in yards. The shadow map\n"
      "covers this whole range, so a shorter distance also gives sharper\n"
-     "shadows close to you.", "", 300},
+     "shadows close to you.", "", 300, "shadows"},
     {"viewdistance", "View distance", SettingKind::Float, 400, 2400, 50, "Graphics", "View",
      "How far into the distance the world is drawn, in yards. The single\n"
      "largest cost in the picture: terrain, buildings and creatures are all\n"
@@ -223,27 +220,6 @@ constexpr SettingDesc kSchema[] = {
     // this client's own compute shaders and runs either way, but frame
     // generation is the SDK's alone. With the backend off the control would
     // tick, save, and change nothing.
-    // Their own category, which the interface's options panel turns into its
-    // own page. They belong beside ground clutter under Graphics, but that
-    // page is full - two rows pushed lens flare and sharp stars off the bottom
-    // of its second column, which test_settings_panel_layout catches - and a
-    // setting a player cannot find is not a setting.
-    {"grassenabled", "Grass (experimental)", SettingKind::Bool, 0, 0, 0,
-     "Grass", "Ground cover (experimental)",
-     "Grow grass from the terrain's own ground-effect data, bending in\n"
-     "the wind and parting as you walk through it. Experimental: it\n"
-     "costs time on the main thread as you move and has known faults.", "", 0},
-    {"grassdensity", "Grass density", SettingKind::Float, 0, 300, 5, "Grass", "",
-     "How much grass grows, as a percentage of what the terrain asks\n"
-     "for. 100 is as designed.", "", 100, "grassenabled"},
-    {"grassheight", "Grass height", SettingKind::Float, 50, 300, 5, "Grass", "",
-     "How tall the blades grow, as a percentage. Taller grass shows\n"
-     "the wind crossing it more.", "", 100, "grassenabled"},
-    {"grassdistance", "Grass distance", SettingKind::Float, 30, 2000, 5, "Grass", "",
-     "How far out grass is drawn, in yards. Beyond 45 the field thins\n"
-     "with distance and each blade fades in as you ride toward it.\n"
-     "Farther costs more each time you move.", "", 150, "grassenabled"},
-
 #if WOWEE_HAS_AMD_FSR3_FRAMEGEN
     {"framegen", "Frame generation", SettingKind::Bool, 0, 0, 0, "Upscaling", "",
      "Insert a generated frame between each pair of real ones. FSR 3\n"
@@ -261,6 +237,32 @@ constexpr SettingDesc kSchema[] = {
      "Which way FSR 3's sub-pixel jitter is applied. 0.38 is the value that\n"
      "currently looks right; the rest of the range is for finding out why.", "", 0.38f, "upscaling=2"},
 #endif
+
+    // ------------------------------------------------------------------- Grass
+    // Their own category, which the interface's options panel turns into its
+    // own page. They belong beside ground clutter under Graphics, but that
+    // page is full - two rows pushed lens flare and sharp stars off the bottom
+    // of its second column, which test_settings_panel_layout catches - and a
+    // setting a player cannot find is not a setting.
+    //
+    // Below every Upscaling row, the guarded ones included: a category has to
+    // be one unbroken run, and above the guards these split Upscaling in two
+    // in a debug build or one with frame generation.
+    {"grassenabled", "Grass (experimental)", SettingKind::Bool, 0, 0, 0,
+     "Grass", "Ground cover (experimental)",
+     "Grow grass from the terrain's own ground-effect data, bending in\n"
+     "the wind and parting as you walk through it. Experimental: it\n"
+     "costs time on the main thread as you move and has known faults.", "", 0},
+    {"grassdensity", "Grass density", SettingKind::Float, 0, 300, 5, "Grass", "",
+     "How much grass grows, as a percentage of what the terrain asks\n"
+     "for. 100 is as designed.", "", 100, "grassenabled"},
+    {"grassheight", "Grass height", SettingKind::Float, 50, 300, 5, "Grass", "",
+     "How tall the blades grow, as a percentage. Taller grass shows\n"
+     "the wind crossing it more.", "", 100, "grassenabled"},
+    {"grassdistance", "Grass distance", SettingKind::Float, 30, 2000, 5, "Grass", "",
+     "How far out grass is drawn, in yards. Beyond 45 the field thins\n"
+     "with distance and each blade fades in as you ride toward it.\n"
+     "Farther costs more each time you move.", "", 150, "grassenabled"},
 
     // ----------------------------------------------------------------- Display
     {"fullscreen", "Fullscreen", SettingKind::Bool, 0, 0, 0, "Display", "Screen",

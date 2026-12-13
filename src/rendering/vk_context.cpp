@@ -1,5 +1,6 @@
 #define VMA_IMPLEMENTATION
 #include <set>
+#include <chrono>
 #include <thread>
 #include <mutex>
 #include "rendering/vk_context.hpp"
@@ -7,6 +8,7 @@
 #include <fstream>
 #include "rendering/vk_utils.hpp"
 #include "core/logger.hpp"
+#include "core/env_flag.hpp"
 #include "pipeline/blp_loader.hpp"
 #include <VkBootstrap.h>
 #include <SDL3/SDL_vulkan.h>
@@ -1343,7 +1345,18 @@ vkb::Result<vkb::Swapchain> VkContext::buildSwapchain(int width, int height,
         .set_desired_format({.format = VK_FORMAT_B8G8R8A8_UNORM, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR})
         .set_desired_extent(static_cast<uint32_t>(width), static_cast<uint32_t>(height))
         .set_image_usage_flags(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
-        .set_desired_min_image_count(2)
+        // Three, not two: with two images and two frames in flight, the
+        // acquire blocks until the display is done with one - in practice
+        // one frame in flight, and under vsync a frame that misses the
+        // refresh by a fraction of a millisecond waits for the next, which
+        // halves the frame rate. A third lets the next frame start while
+        // the GPU still renders the previous one. On a rebuild,
+        // recreateSwapchain resizes the per-image semaphores to whatever
+        // count the driver hands back.
+        //
+        // Set in ea53c8d4 and lost in c9421b27, a revert of an unrelated
+        // iOS change that swept this file up with it.
+        .set_desired_min_image_count(3)
         .set_old_swapchain(oldSwapchain);
 
 #if defined(WOWEE_IOS)
@@ -2956,6 +2969,21 @@ VkCommandBuffer VkContext::beginFrame(uint32_t& imageIndex) {
     // Wait for this frame's fence (with timeout to detect GPU hangs)
     static int beginFrameCounter = 0;
     beginFrameCounter++;
+
+    // The stage table reports only the sum of this function's two waits: the
+    // frame slot's (how far the GPU is behind this slot's previous use) and the
+    // acquire's below (how long the presentation engine held an image). Which
+    // one owns the frame says whether the fix is more frames in flight or more
+    // swapchain images. Under WOWEE_FRAME_PROFILE, like the rest of the frame
+    // breakdown.
+    using bclock = std::chrono::steady_clock;
+    static const bool profileBeginWaits = core::envFlagEnabled("WOWEE_FRAME_PROFILE", false);
+    static double fenceWaitSumMs = 0.0, fenceWaitMaxMs = 0.0;
+    static double acquireSumMs = 0.0, acquireMaxMs = 0.0;
+    static int waitSamples = 0;
+    static bclock::time_point waitWindowStart = bclock::now();
+    const auto fenceWaitStart = bclock::now();
+
     VkResult fenceResult;
     if (frameTimeline_ != VK_NULL_HANDLE) {
         VkSemaphoreWaitInfo waitInfo{};
@@ -2979,6 +3007,7 @@ VkCommandBuffer VkContext::beginFrame(uint32_t& imageIndex) {
     }
 
     // Any work queued for this frame slot is now guaranteed to be unused by the GPU.
+    const auto fenceWaitEnd = bclock::now();
     runDeferredCleanup(currentFrame);
 
     // The wait above is what makes this slot's timestamps readable: the submit
@@ -2988,8 +3017,34 @@ VkCommandBuffer VkContext::beginFrame(uint32_t& imageIndex) {
     // Acquire next swapchain image using the free semaphore.
     // After acquiring we swap it into the per-image slot so the old per-image
     // semaphore (now released by the presentation engine) becomes the free one.
+    const auto acquireStart = bclock::now();
     VkResult result = vkAcquireNextImageKHR(device, swapchain, UINT64_MAX,
         nextAcquireSemaphore_, VK_NULL_HANDLE, &imageIndex);
+    const auto acquireEnd = bclock::now();
+
+    if (profileBeginWaits) {
+        const double fenceMs =
+            std::chrono::duration<double, std::milli>(fenceWaitEnd - fenceWaitStart).count();
+        const double acqMs =
+            std::chrono::duration<double, std::milli>(acquireEnd - acquireStart).count();
+        fenceWaitSumMs += fenceMs;
+        acquireSumMs += acqMs;
+        fenceWaitMaxMs = std::max(fenceWaitMaxMs, fenceMs);
+        acquireMaxMs = std::max(acquireMaxMs, acqMs);
+        waitSamples++;
+        const double windowMs =
+            std::chrono::duration<double, std::milli>(acquireEnd - waitWindowStart).count();
+        if (windowMs >= 10000.0) {
+            LOG_WARNING("beginFrame waits over ", windowMs, "ms (", waitSamples, " frames, ",
+                        swapchainImages.size(), " swapchain images): fence avg ",
+                        fenceWaitSumMs / waitSamples, "ms max ", fenceWaitMaxMs,
+                        "ms; acquire avg ", acquireSumMs / waitSamples, "ms max ", acquireMaxMs, "ms");
+            fenceWaitSumMs = acquireSumMs = 0.0;
+            fenceWaitMaxMs = acquireMaxMs = 0.0;
+            waitSamples = 0;
+            waitWindowStart = acquireEnd;
+        }
+    }
 
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
         swapchainDirty = true;

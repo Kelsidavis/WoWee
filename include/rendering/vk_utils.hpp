@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <cstdlib>
+#include <cstring>
 
 #include "core/env_flag.hpp"
 
@@ -108,6 +109,21 @@ AllocatedBuffer createBuffer(VmaAllocator allocator, VkDeviceSize size,
     VkBufferUsageFlags usage, VmaMemoryUsage memoryUsage);
 
 void destroyBuffer(VmaAllocator allocator, AllocatedBuffer& buffer);
+
+/// Writes data into one slot of a mapped buffer made of slotSize slots, and
+/// returns the slot's offset to bind it at.
+///
+/// For a buffer rewritten every frame, with a slot per frame in flight
+/// (MAX_FRAMES_IN_FLIGHT): beginFrame waits for this slot's previous submit,
+/// but the GPU may still be reading the other frame's.
+inline VkDeviceSize writeBufferSlot(const VmaAllocationInfo& info, VkDeviceSize slotSize,
+                                    uint32_t slot, const void* data, VkDeviceSize size) {
+    const VkDeviceSize offset = slotSize * slot;
+    if (size > 0 && info.pMappedData) {
+        std::memcpy(static_cast<char*>(info.pMappedData) + offset, data, size);
+    }
+    return offset;
+}
 
 // Image creation
 AllocatedImage createImage(VkDevice device, VmaAllocator allocator,

@@ -162,7 +162,7 @@ bool ChargeEffect::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayo
     // Ribbon: MAX_TRAIL_POINTS * 2 vertices * 6 floats each
     ribbonDynamicVBSize_ = MAX_TRAIL_POINTS * 2 * 6 * sizeof(float);
     {
-        AllocatedBuffer buf = createBuffer(vkCtx_->getAllocator(), ribbonDynamicVBSize_,
+        AllocatedBuffer buf = createBuffer(vkCtx_->getAllocator(), ribbonDynamicVBSize_ * MAX_FRAMES_IN_FLIGHT,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
         ribbonDynamicVB_ = buf.buffer;
         ribbonDynamicVBAlloc_ = buf.allocation;
@@ -176,7 +176,7 @@ bool ChargeEffect::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayo
     // Dust: MAX_DUST * 5 floats each
     dustDynamicVBSize_ = MAX_DUST * 5 * sizeof(float);
     {
-        AllocatedBuffer buf = createBuffer(vkCtx_->getAllocator(), dustDynamicVBSize_,
+        AllocatedBuffer buf = createBuffer(vkCtx_->getAllocator(), dustDynamicVBSize_ * MAX_FRAMES_IN_FLIGHT,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
         dustDynamicVB_ = buf.buffer;
         dustDynamicVBAlloc_ = buf.allocation;
@@ -411,8 +411,6 @@ void ChargeEffect::update(float deltaTime) {
 }
 
 void ChargeEffect::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
-    VkDeviceSize offset = 0;
-
     // ---- Render ribbon trail as triangle strip ----
     if (trail_.size() >= 2 && ribbonPipeline_ != VK_NULL_HANDLE) {
         ribbonVerts_.clear();
@@ -453,10 +451,9 @@ void ChargeEffect::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
         }
 
         // Upload to mapped buffer
-        VkDeviceSize uploadSize = ribbonVerts_.size() * sizeof(float);
-        if (uploadSize > 0 && ribbonDynamicVBAllocInfo_.pMappedData) {
-            std::memcpy(ribbonDynamicVBAllocInfo_.pMappedData, ribbonVerts_.data(), uploadSize);
-        }
+        const VkDeviceSize offset = writeBufferSlot(
+            ribbonDynamicVBAllocInfo_, ribbonDynamicVBSize_, vkCtx_->getCurrentFrame(),
+            ribbonVerts_.data(), ribbonVerts_.size() * sizeof(float));
 
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ribbonPipeline_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ribbonPipelineLayout_,
@@ -477,10 +474,9 @@ void ChargeEffect::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
         }
 
         // Upload to mapped buffer
-        VkDeviceSize uploadSize = dustVerts_.size() * sizeof(float);
-        if (uploadSize > 0 && dustDynamicVBAllocInfo_.pMappedData) {
-            std::memcpy(dustDynamicVBAllocInfo_.pMappedData, dustVerts_.data(), uploadSize);
-        }
+        const VkDeviceSize offset = writeBufferSlot(
+            dustDynamicVBAllocInfo_, dustDynamicVBSize_, vkCtx_->getCurrentFrame(),
+            dustVerts_.data(), dustVerts_.size() * sizeof(float));
 
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, dustPipeline_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, dustPipelineLayout_,

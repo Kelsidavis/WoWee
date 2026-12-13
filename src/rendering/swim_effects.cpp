@@ -190,7 +190,7 @@ bool SwimEffects::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayou
     // ---- Create dynamic mapped vertex buffers ----
     rippleDynamicVBSize = MAX_RIPPLE_PARTICLES * 5 * sizeof(float);
     {
-        AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), rippleDynamicVBSize,
+        AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), rippleDynamicVBSize * MAX_FRAMES_IN_FLIGHT,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
         rippleDynamicVB = buf.buffer;
         rippleDynamicVBAlloc = buf.allocation;
@@ -203,7 +203,7 @@ bool SwimEffects::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayou
 
     bubbleDynamicVBSize = MAX_BUBBLE_PARTICLES * 5 * sizeof(float);
     {
-        AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), bubbleDynamicVBSize,
+        AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), bubbleDynamicVBSize * MAX_FRAMES_IN_FLIGHT,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
         bubbleDynamicVB = buf.buffer;
         bubbleDynamicVBAlloc = buf.allocation;
@@ -216,7 +216,7 @@ bool SwimEffects::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayou
 
     insectDynamicVBSize = MAX_INSECT_PARTICLES * 5 * sizeof(float);
     {
-        AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), insectDynamicVBSize,
+        AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), insectDynamicVBSize * MAX_FRAMES_IN_FLIGHT,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
         insectDynamicVB = buf.buffer;
         insectDynamicVBAlloc = buf.allocation;
@@ -659,14 +659,13 @@ void SwimEffects::update(const Camera& camera, const CameraController& cc,
 void SwimEffects::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
     if (rippleVertexData.empty() && bubbleVertexData.empty() && insectVertexData.empty()) return;
 
-    VkDeviceSize offset = 0;
+    const uint32_t frame = vkCtx->getCurrentFrame();
 
     // --- Render ripples (splash droplets above water surface) ---
     if (!rippleVertexData.empty() && ripplePipeline != VK_NULL_HANDLE) {
-        VkDeviceSize uploadSize = rippleVertexData.size() * sizeof(float);
-        if (rippleDynamicVBAllocInfo.pMappedData) {
-            std::memcpy(rippleDynamicVBAllocInfo.pMappedData, rippleVertexData.data(), uploadSize);
-        }
+        const VkDeviceSize offset = writeBufferSlot(
+            rippleDynamicVBAllocInfo, rippleDynamicVBSize, frame,
+            rippleVertexData.data(), rippleVertexData.size() * sizeof(float));
 
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ripplePipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ripplePipelineLayout,
@@ -677,10 +676,9 @@ void SwimEffects::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
 
     // --- Render bubbles ---
     if (!bubbleVertexData.empty() && bubblePipeline != VK_NULL_HANDLE) {
-        VkDeviceSize uploadSize = bubbleVertexData.size() * sizeof(float);
-        if (bubbleDynamicVBAllocInfo.pMappedData) {
-            std::memcpy(bubbleDynamicVBAllocInfo.pMappedData, bubbleVertexData.data(), uploadSize);
-        }
+        const VkDeviceSize offset = writeBufferSlot(
+            bubbleDynamicVBAllocInfo, bubbleDynamicVBSize, frame,
+            bubbleVertexData.data(), bubbleVertexData.size() * sizeof(float));
 
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bubblePipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bubblePipelineLayout,
@@ -691,10 +689,9 @@ void SwimEffects::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
 
     // --- Render insects ---
     if (!insectVertexData.empty() && insectPipeline != VK_NULL_HANDLE) {
-        VkDeviceSize uploadSize = insectVertexData.size() * sizeof(float);
-        if (insectDynamicVBAllocInfo.pMappedData) {
-            std::memcpy(insectDynamicVBAllocInfo.pMappedData, insectVertexData.data(), uploadSize);
-        }
+        const VkDeviceSize offset = writeBufferSlot(
+            insectDynamicVBAllocInfo, insectDynamicVBSize, frame,
+            insectVertexData.data(), insectVertexData.size() * sizeof(float));
 
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, insectPipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, insectPipelineLayout,

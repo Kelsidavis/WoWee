@@ -1,0 +1,16 @@
+// The air between the camera and this point, out of the fog volume: rgb is
+// the light it scatters toward the camera, a how much of the point shows
+// through it. See VolumetricFog.
+//
+// The including shader must declare view, projection and volumetricParams, in
+// its PerFrame block, and the sampler3D uFogVolume.
+vec4 fogVolumeAt(vec3 worldPos) {
+    // Vector first: projection * view is 64 more multiply-adds a pixel.
+    vec4 clip = projection * (view * vec4(worldPos, 1.0));
+    float depth = max(clip.w, 1e-4);
+    vec2 uv = clip.xy / depth * 0.5 + 0.5;
+    float slice = log(max(depth, volumetricParams.y) / volumetricParams.y) * volumetricParams.z;
+    // Each slice holds the air up to its far edge, so a point is read half a
+    // slice back from where it stands.
+    return textureLod(uFogVolume, vec3(uv, slice - 0.5 / volumetricParams.w), 0.0);
+}

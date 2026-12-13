@@ -403,6 +403,10 @@ void M2Renderer::updateRibbons(M2Instance& inst, const M2ModelGPU& gpu, float dt
     }
 }
 
+size_t M2Renderer::frameSlotFloats(size_t slotFloats) const {
+    return vkCtx_->getCurrentFrame() * slotFloats;
+}
+
 // ---------------------------------------------------------------------------
 // Ribbon rendering
 // ---------------------------------------------------------------------------
@@ -425,7 +429,8 @@ void M2Renderer::renderM2Ribbons(VkCommandBuffer cmd, VkDescriptorSet perFrameSe
     const glm::vec3 camPos = cachedCamPos_;
     const glm::vec3 upWorld(0.0f, 0.0f, 1.0f);
 
-    float* dst     = static_cast<float*>(ribbonVBMapped_);
+    const size_t slotStart = frameSlotFloats(MAX_RIBBON_VERTS * 9);
+    float* dst     = static_cast<float*>(ribbonVBMapped_) + slotStart;
     size_t written = 0;
 
     ribbonDraws_.clear();
@@ -578,7 +583,7 @@ void M2Renderer::renderM2Ribbons(VkCommandBuffer cmd, VkDescriptorSet perFrameSe
         }
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 ribbonPipelineLayout_, 1, 1, &dc.texSet, 0, nullptr);
-        VkDeviceSize offset = 0;
+        VkDeviceSize offset = slotStart * sizeof(float);
         vkCmdBindVertexBuffers(cmd, 0, 1, &ribbonVB_, &offset);
         vkCmdDraw(cmd, dc.vertexCount, 1, dc.firstVertex, 0);
     }
@@ -601,7 +606,8 @@ void M2Renderer::renderM2Particles(VkCommandBuffer cmd, VkDescriptorSet perFrame
     // Written straight into the mapped buffer rather than accumulated into a
     // vector per group and copied in afterwards; see ParticleRun.
     if (!m2ParticleVBMapped_) return;
-    float* const vbBase = static_cast<float*>(m2ParticleVBMapped_);
+    const size_t slotStart = frameSlotFloats(MAX_M2_PARTICLE_VERTS * 9);
+    float* const vbBase = static_cast<float*>(m2ParticleVBMapped_) + slotStart;
     uint32_t vbWritten = 0;
     particleRuns_.clear();
     ParticleGroup* runGroup = nullptr;
@@ -807,7 +813,7 @@ void M2Renderer::renderM2Particles(VkCommandBuffer cmd, VkDescriptorSet perFrame
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             particlePipelineLayout_, 0, 1, &perFrameSet, 0, nullptr);
 
-    VkDeviceSize vbOffset = 0;
+    VkDeviceSize vbOffset = slotStart * sizeof(float);
     vkCmdBindVertexBuffers(cmd, 0, 1, &m2ParticleVB_, &vbOffset);
 
     VkPipeline currentPipeline = VK_NULL_HANDLE;
@@ -872,7 +878,8 @@ void M2Renderer::renderSmokeParticles(VkCommandBuffer cmd, VkDescriptorSet perFr
 
     // Build vertex data: pos(3) + lifeRatio(1) + size(1) + isSpark(1) per particle
     size_t count = std::min(smokeParticles.size(), static_cast<size_t>(MAX_SMOKE_PARTICLES));
-    float* dst = static_cast<float*>(smokeVBMapped_);
+    const size_t slotStart = frameSlotFloats(static_cast<size_t>(MAX_SMOKE_PARTICLES) * 6);
+    float* dst = static_cast<float*>(smokeVBMapped_) + slotStart;
     for (size_t i = 0; i < count; i++) {
         const auto& p = smokeParticles[i];
         *dst++ = p.position.x;
@@ -892,7 +899,7 @@ void M2Renderer::renderSmokeParticles(VkCommandBuffer cmd, VkDescriptorSet perFr
     vkCmdPushConstants(cmd, smokePipelineLayout_, VK_SHADER_STAGE_VERTEX_BIT, 0,
                        sizeof(float), &screenHeight);
 
-    VkDeviceSize offset = 0;
+    VkDeviceSize offset = slotStart * sizeof(float);
     vkCmdBindVertexBuffers(cmd, 0, 1, &smokeVB_, &offset);
     vkCmdDraw(cmd, static_cast<uint32_t>(count), 1, 0, 0);
 }

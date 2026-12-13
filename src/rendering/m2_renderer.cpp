@@ -119,7 +119,10 @@ uint32_t M2Renderer::gatherLocalLights(const glm::vec3& cameraPos,
         // position animates with the flame, which would re-roll the phase every frame.
         glm::vec3 phaseSeed{0.0f};
     };
-    std::vector<Candidate> candidates;
+    // Kept between calls to save an allocation per frame. Main thread only
+    // (Renderer::updatePerFrameUBO), like the rest of this.
+    thread_local std::vector<Candidate> candidates;
+    candidates.clear();
 
     // The light sources alone. This used to ask every instance in the world
     // whether its model was one, every frame, to find the few dozen that are.
@@ -127,9 +130,7 @@ uint32_t M2Renderer::gatherLocalLights(const glm::vec3& cameraPos,
         if (lightIdx >= instances.size()) continue;
         const auto& instance = instances[lightIdx];
         const M2ModelGPU* model = instance.cachedModel;
-        if (!model || (!model->isLanternLike && !model->isTorch &&
-                       !model->isBrazierOrFire && !model->isForge &&
-                       !model->isLavaModel)) continue;
+        if (!model || !model->emitsLocalLight()) continue;
 
         if (model->isLavaModel) {
             const glm::vec3 worldPos = instance.cachedCullCenter;
@@ -998,6 +999,7 @@ bool M2Renderer::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayout
     if (!buildMainPassPipelines(perFrameLayout)) return false;
 
     // --- Create dynamic particle buffers (mapped for CPU writes) ---
+    // Each holds a slot per frame in flight, written at frameSlotFloats().
     {
         VkBufferCreateInfo bci{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bci.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
@@ -1009,22 +1011,22 @@ bool M2Renderer::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayout
         VmaAllocationInfo allocInfo{};
 
         // Smoke particle buffer
-        bci.size = MAX_SMOKE_PARTICLES * 6 * sizeof(float);
+        bci.size = MAX_SMOKE_PARTICLES * 6 * sizeof(float) * MAX_FRAMES_IN_FLIGHT;
         vmaCreateBuffer(vkCtx_->getAllocator(), &bci, &aci, &smokeVB_, &smokeVBAlloc_, &allocInfo);
         smokeVBMapped_ = allocInfo.pMappedData;
 
         // M2 particle buffer
-        bci.size = MAX_M2_PARTICLE_VERTS * 9 * sizeof(float);
+        bci.size = MAX_M2_PARTICLE_VERTS * 9 * sizeof(float) * MAX_FRAMES_IN_FLIGHT;
         vmaCreateBuffer(vkCtx_->getAllocator(), &bci, &aci, &m2ParticleVB_, &m2ParticleVBAlloc_, &allocInfo);
         m2ParticleVBMapped_ = allocInfo.pMappedData;
 
         // Dedicated glow sprite buffer (separate from particle VB to avoid data race)
-        bci.size = MAX_GLOW_SPRITES * 9 * sizeof(float);
+        bci.size = MAX_GLOW_SPRITES * 9 * sizeof(float) * MAX_FRAMES_IN_FLIGHT;
         vmaCreateBuffer(vkCtx_->getAllocator(), &bci, &aci, &glowVB_, &glowVBAlloc_, &allocInfo);
         glowVBMapped_ = allocInfo.pMappedData;
 
         // Ribbon vertex buffer - triangle strip: pos(3)+color(3)+alpha(1)+uv(2)=9 floats/vert
-        bci.size = MAX_RIBBON_VERTS * 9 * sizeof(float);
+        bci.size = MAX_RIBBON_VERTS * 9 * sizeof(float) * MAX_FRAMES_IN_FLIGHT;
         vmaCreateBuffer(vkCtx_->getAllocator(), &bci, &aci, &ribbonVB_, &ribbonVBAlloc_, &allocInfo);
         ribbonVBMapped_ = allocInfo.pMappedData;
     }
@@ -1122,6 +1124,7 @@ void M2Renderer::shutdown() {
         destroyInstanceBones(inst);
     }
     instances.clear();
+    clearKindIndices();
     spatialGrid.clear();
     instanceIndexById.clear();
     instanceDedupMap_.clear();
@@ -1223,7 +1226,9 @@ void M2Renderer::shutdown() {
     destroy(device, particleTexLayout_);
 
     // Destroy shadow resources
+    destroyShadowInstancing();
     destroyPipeline(shadowPipeline_);
+    destroyPipeline(shadowPipelineDepthOnly_);
     destroy(device, shadowPipelineLayout_);
     for (auto& pool : shadowTexPool_) { if (pool) { vkDestroyDescriptorPool(device, pool, nullptr); pool = VK_NULL_HANDLE; } }
     destroyShadowParamsSet(device, alloc, shadowParams_);
@@ -2088,9 +2093,13 @@ bool M2Renderer::loadModel(const pipeline::M2Model& model, uint32_t modelId) {
             bgpu.indexStart = batch.indexStart;
             bgpu.indexCount = batch.indexCount;
 
-            // Store texture animation index from batch
-            bgpu.textureAnimIndex = batch.textureAnimIndex;
-            if (bgpu.textureAnimIndex != 0xFFFF) {
+            // Only an index that leads to a transform: a batch with one gets
+            // instance entries of its own at draw time. Marking the still
+            // textures too more than doubled the entries of a frame.
+            if (pipeline::m2HasTextureTransform(batch.textureAnimIndex,
+                                                model.textureTransformLookup,
+                                                model.textureTransforms.size())) {
+                bgpu.textureAnimIndex = batch.textureAnimIndex;
                 gpuModel.hasTextureAnimation = true;
             }
 

@@ -263,3 +263,14 @@ TEST_CASE("M2Model collections", "[m2]") {
     REQUIRE(model.textures.size() == 1);
     REQUIRE(model.sequences[0].duration == 1000);
 }
+
+TEST_CASE("Only a lookup slot that names a transform animates a texture", "[m2]") {
+    // As in the shipped models: slot 0 says "none", slot 1 names transform 0.
+    const std::vector<uint16_t> lookup = {0xFFFF, 0, 7};
+    CHECK_FALSE(m2HasTextureTransform(0, lookup, 1));
+    CHECK(m2HasTextureTransform(1, lookup, 1));
+    CHECK_FALSE(m2HasTextureTransform(2, lookup, 1));       // names a transform the model lacks
+    CHECK_FALSE(m2HasTextureTransform(3, lookup, 1));       // past the table
+    CHECK_FALSE(m2HasTextureTransform(0xFFFF, lookup, 1));  // no slot at all
+    CHECK_FALSE(m2HasTextureTransform(0, {}, 0));
+}

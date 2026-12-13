@@ -123,6 +123,15 @@ struct M2TextureTransform {
     M2AnimationTrack scale;         // UV scale keyframes
 };
 
+/// Whether a batch's textureAnimIndex leads to a texture transform. The index
+/// is a slot in the model's lookup table, and nearly every batch has one: for a
+/// texture that stays still, the slot holds 0xFFFF.
+[[nodiscard]] inline bool m2HasTextureTransform(uint16_t textureAnimIndex,
+                                                const std::vector<uint16_t>& lookup,
+                                                size_t transformCount) {
+    return textureAnimIndex < lookup.size() && lookup[textureAnimIndex] < transformCount;
+}
+
 // Attachment point (bone-anchored position for weapons, effects, etc.)
 struct M2Attachment {
     uint32_t id;        // 0=Head, 1=RightHand, 2=LeftHand, etc.

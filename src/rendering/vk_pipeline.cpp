@@ -19,6 +19,12 @@ PipelineBuilder& PipelineBuilder::setShaders(
     return *this;
 }
 
+PipelineBuilder& PipelineBuilder::setVertexShaderOnly(VkPipelineShaderStageCreateInfo vert)
+{
+    shaderStages_ = {vert};
+    return *this;
+}
+
 PipelineBuilder& PipelineBuilder::setVertexInput(
     const std::vector<VkVertexInputBindingDescription>& bindings,
     const std::vector<VkVertexInputAttributeDescription>& attributes)
@@ -280,6 +286,24 @@ VkPipelineColorBlendAttachmentState PipelineBuilder::blendAdditive() {
     state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     state.alphaBlendOp = VK_BLEND_OP_ADD;
     return state;
+}
+
+VkPipeline buildSolidShadowPipeline(
+        VkDevice device, VkPipelineCache cache,
+        const VkPipelineShaderStageCreateInfo& vertStage,
+        const VkPipelineShaderStageCreateInfo& fragStage,
+        const VkVertexInputBindingDescription& binding,
+        const std::vector<VkVertexInputAttributeDescription>& attributes,
+        VkPipelineLayout layout, VkRenderPass renderPass,
+        bool dynamicRendering, const char* who)
+{
+    if (VkPipeline depthOnly = buildDepthOnlyShadowPipeline(
+            device, cache, vertStage, binding, attributes, layout, renderPass, dynamicRendering)) {
+        return depthOnly;
+    }
+    LOG_WARNING(who, ": depth-only shadow pipeline refused; using the shared one");
+    return buildShadowPipeline(device, cache, vertStage, fragStage, binding, attributes,
+                               layout, renderPass, dynamicRendering);
 }
 
 VkPipelineLayout createPipelineLayout(VkDevice device,

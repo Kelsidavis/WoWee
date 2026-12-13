@@ -116,9 +116,12 @@ public:
      * Render terrain
      * @param cmd Command buffer to record into
      * @param perFrameSet Per-frame descriptor set (set 0)
-     * @param camera Camera for frustum culling
+     * @param camera Camera for distance culling, and for frustum culling
+     * @param cullViewProj Frustum to cull by instead of the camera's, for a
+     *        pass drawn through other matrices (the water's reflection)
      */
-    void render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const Camera& camera);
+    void render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const Camera& camera,
+                const glm::mat4* cullViewProj = nullptr);
 
     /**
      * Initialize terrain shadow pipeline (must be called after initialize()).

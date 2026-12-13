@@ -295,8 +295,8 @@ TEST_CASE("the presets are written once", "[settings]") {
 }
 
 TEST_CASE("no preset asks for shadows to be off", "[settings]") {
-    // setShadowsEnabled holds them on, so a preset that asks is a preset that
-    // writes shadows=0 to the config and has nothing act on it.
+    // Low's short shadow distance keeps them for a fraction of the cost, so
+    // turning them off is left to the player.
     for (int i = 0; i < wowee::ui::kGraphicsPresetCount; ++i) {
         INFO("preset index " << i << " turns shadows off");
         CHECK(wowee::ui::kGraphicsPresets[i].shadows);

@@ -180,7 +180,8 @@ bool Lightning::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayout)
     // Each bolt can have up to MAX_SEGMENTS * 2 vec3 entries (segments + branches)
     boltDynamicVBSize = MAX_SEGMENTS * 4 * sizeof(glm::vec3);  // generous capacity
     {
-        AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), boltDynamicVBSize,
+        AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(),
+            boltDynamicVBSize * MAX_BOLTS * MAX_FRAMES_IN_FLIGHT,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
         boltDynamicVB = buf.buffer;
         boltDynamicVBAlloc = buf.allocation;
@@ -442,9 +443,9 @@ void Lightning::renderBolts(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, boltPipelineLayout,
         0, 1, &perFrameSet, 0, nullptr);
 
-    VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &boltDynamicVB, &offset);
-
+    // A slot per bolt per frame in flight: every bolt is its own draw, and one
+    // written over another would change what the first draw reads.
+    uint32_t slot = vkCtx->getCurrentFrame() * MAX_BOLTS;
     for (const auto& bolt : bolts) {
         if (!bolt.active || bolt.segments.empty()) {
             continue;
@@ -456,9 +457,9 @@ void Lightning::renderBolts(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
             // Clamp to buffer size
             uploadSize = boltDynamicVBSize;
         }
-        if (boltDynamicVBAllocInfo.pMappedData) {
-            std::memcpy(boltDynamicVBAllocInfo.pMappedData, bolt.segments.data(), uploadSize);
-        }
+        const VkDeviceSize offset = writeBufferSlot(boltDynamicVBAllocInfo, boltDynamicVBSize,
+                                                    slot++, bolt.segments.data(), uploadSize);
+        vkCmdBindVertexBuffers(cmd, 0, 1, &boltDynamicVB, &offset);
 
         // Push brightness
         vkCmdPushConstants(cmd, boltPipelineLayout,

@@ -892,7 +892,8 @@ bool TerrainRenderer::writeMaterialDescriptors(VkDescriptorSet set, const Terrai
     return true;
 }
 
-void TerrainRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const Camera& camera) {
+void TerrainRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const Camera& camera,
+                             const glm::mat4* cullViewProj) {
     if (chunks.empty() || !pipeline) {
         static int emptyLog = 0;
         if (++emptyLog <= 3)
@@ -940,8 +941,8 @@ void TerrainRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, c
 
     Frustum frustum;
     if (frustumCullingEnabled) {
-        glm::mat4 viewProj = camera.getProjectionMatrix() * camera.getViewMatrix();
-        frustum.extractFromMatrix(viewProj);
+        frustum.extractFromMatrix(cullViewProj ? *cullViewProj
+            : camera.getProjectionMatrix() * camera.getViewMatrix());
     }
 
     glm::vec3 camPos = camera.getPosition();
@@ -1054,12 +1055,14 @@ bool TerrainRenderer::initializeShadow(VkRenderPass shadowRenderPass) {
     const std::vector<VkVertexInputAttributeDescription> vertAttrs =
         toVkAttributes(kTerrainShadowVertexAttributes);
 
-    shadowPipeline_ = buildShadowPipeline(
+    // Solid: terrain never alpha-tests, so a fragment shader would only block
+    // the fast depth path.
+    shadowPipeline_ = buildSolidShadowPipeline(
         device, vkCtx->getPipelineCache(),
         vertShader.stageInfo(VK_SHADER_STAGE_VERTEX_BIT),
         fragShader.stageInfo(VK_SHADER_STAGE_FRAGMENT_BIT),
         vertBind, vertAttrs, shadowPipelineLayout_, shadowRenderPass,
-        vkCtx->useDynamicRendering());
+        vkCtx->useDynamicRendering(), "TerrainRenderer");
 
     vertShader.destroy();
     fragShader.destroy();

@@ -130,18 +130,7 @@ float beamHaze(vec3 p) {
                    mix(beamHash(i + vec3(0, 1, 1)), beamHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
-// The air between the camera and this point, out of the fog volume: rgb is
-// the light it scatters toward the camera, a how much of the point shows
-// through it. See VolumetricFog.
-vec4 fogVolumeAt(vec3 worldPos) {
-    vec4 clip = projection * view * vec4(worldPos, 1.0);
-    float depth = max(clip.w, 1e-4);
-    vec2 uv = clip.xy / depth * 0.5 + 0.5;
-    float slice = log(max(depth, volumetricParams.y) / volumetricParams.y) * volumetricParams.z;
-    // Each slice holds the air up to its far edge, so a point is read half a
-    // slice back from where it stands.
-    return textureLod(uFogVolume, vec3(uv, slice - 0.5 / volumetricParams.w), 0.0);
-}
+#include "fog_volume.glsli"
 
 // The zone's distance fog, then the air in front of it. The distance fog is
 // the far haze the sky is painted to meet, so it goes on first; the volume is
@@ -197,7 +186,8 @@ void main() {
         // light is already in the layer it is added to.
         vec3 skyColor = texColor.rgb;
         if (volumetricParams.x > 0.5) {
-            vec4 clip = projection * view * vec4(FragPos, 1.0);
+            // Vector first: projection * view is 64 more multiply-adds a pixel.
+            vec4 clip = projection * (view * vec4(FragPos, 1.0));
             vec4 air = fogVolumeSky(clip.xy / max(clip.w, 1e-4) * 0.5 + 0.5);
             skyColor = (blendMode >= 3) ? skyColor * air.a : skyColor * air.a + air.rgb;
         }
