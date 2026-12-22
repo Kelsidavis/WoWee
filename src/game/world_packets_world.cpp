@@ -95,7 +95,7 @@ bool SpellGoParser::parse(network::Packet& packet, SpellGoData& data) {
             char buf[4];
             std::snprintf(buf, sizeof(buf), "%02x ", raw[i]);
             hexCtx += buf;
-            if (i == missCountPos - 1) hexCtx += "[";
+            if (i == missCountPos - 1) hexCtx += '[';
             if (i == missCountPos) hexCtx += "] ";
         }
         LOG_WARNING("Spell go: suspect missCount=", static_cast<int>(rawMissCount),

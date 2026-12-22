@@ -367,7 +367,7 @@ std::vector<uint8_t> buildWardenCheckResponse(const std::vector<uint8_t>& reques
         std::string summary;
         for (int i = 0; i <= CT_UNKNOWN; ++i) {
             if (typeCounts[i] == 0) continue;
-            if (!summary.empty()) summary += " ";
+            if (!summary.empty()) summary += ' ';
             summary += std::string(kCheckTypeNames[i]) + "=" + std::to_string(typeCounts[i]);
         }
         std::string dump;

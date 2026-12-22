@@ -2513,7 +2513,7 @@ int lua_Tooltip_SetUnit(lua_State* L) {
                 const unsigned classId = (bytes0 >> 8) & 0xFFu;
                 if (const char* cls = wowee::addons::luaClassToken(classId)) {
                     (void)cls;
-                    levelLine += " ";
+                    levelLine += ' ';
                     levelLine += wowee::addons::kLuaClasses[classId];
                 }
             }
@@ -12102,14 +12102,14 @@ static void serializeLuaValue(lua_State* L, int idx, std::string& out, int inden
         }
         case LUA_TSTRING: {
             const char* s = lua_tostring(L, idx);
-            out += "\"";
+            out += '"';
             for (const char* p = s; *p; ++p) {
                 if (*p == '"' || *p == '\\') out += '\\';
                 else if (*p == '\n') { out += "\\n"; continue; }
                 else if (*p == '\r') continue;
                 out += *p;
             }
-            out += "\"";
+            out += '"';
             break;
         }
         case LUA_TTABLE:
@@ -12193,7 +12193,7 @@ bool LuaEngine::saveSavedVariables(const std::string& path, const std::vector<st
         if (storable) {
             output += name + " = ";
             serializeLuaValue(L_, lua_gettop(L_), output, 0);
-            output += "\n";
+            output += '\n';
         }
         lua_pop(L_, 2);
     }

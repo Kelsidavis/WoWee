@@ -47,8 +47,8 @@ void QuestPOILayer::render(const LayerContext& ctx) {
             if (uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f) anyOnMap = true;
             const float sx = ctx.imgMin.x + uv.x * ctx.displayW;
             const float sy = ctx.imgMin.y + uv.y * ctx.displayH;
-            screen.push_back(ImVec2(sx, sy));
-            flat.push_back(glm::vec2(sx, sy));
+            screen.emplace_back(sx, sy);
+            flat.emplace_back(sx, sy);
         }
         // An area belonging to another part of the world is not drawn at all;
         // one that only crosses the edge is drawn and cut off there, since

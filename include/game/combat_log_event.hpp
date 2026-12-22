@@ -110,7 +110,7 @@ inline std::vector<std::string> buildCombatLogEvent(const CombatLogEventInput& i
     // absorbed, critical, glancing, crushing.
     auto damageSuffix = [&](bool crit, bool glancing, bool crushing) {
         std::vector<std::string> out{amount};
-        if (wotlk) out.push_back("0");   // overkill
+        if (wotlk) out.emplace_back("0");   // overkill
         out.insert(out.end(), {physical, nil, nil, nil, std::string(eventBool(crit)),
                                std::string(eventBool(glancing)), std::string(eventBool(crushing))});
         return out;
@@ -180,7 +180,7 @@ inline std::vector<std::string> buildCombatLogEvent(const CombatLogEventInput& i
             event = hasSpell ? "SPELL_MISSED" : "SWING_MISSED";
             if (hasSpell) prefix = spellPrefix();
             suffix = {in.type == T::RESIST ? "RESIST" : "ABSORB"};
-            if (wotlk) suffix.push_back("0");
+            if (wotlk) suffix.emplace_back("0");
             break;
         default:
             return {};

@@ -35,7 +35,7 @@ struct GrassClearingSource {
 class GrassClearingField {
 public:
     /// Replace the field. Sources wholly outside the window are dropped.
-    void build(std::vector<GrassClearingSource> sources,
+    void build(const std::vector<GrassClearingSource>& sources,
                float minX, float minY, float maxX, float maxY);
     void clear();
 

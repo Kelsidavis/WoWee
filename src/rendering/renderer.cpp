@@ -2724,7 +2724,7 @@ void Renderer::updateGrassPopulation() {
         if (m2Renderer) {
             m2Renderer->collectGrassClearings(winMinX, winMinY, winMaxX, winMaxY, clearings);
         }
-        grassClearing_.build(std::move(clearings), winMinX, winMinY, winMaxX, winMaxY);
+        grassClearing_.build(clearings, winMinX, winMinY, winMaxX, winMaxY);
 
         grassBuilder_.begin(center.x, center.y, windowRadius, params,
                             GrassRenderer::kMaxBlades);

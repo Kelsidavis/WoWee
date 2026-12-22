@@ -1183,7 +1183,7 @@ void GameScreen::renderNameplates(game::GameHandler& gameHandler) {
 
         // HP % text centered on health bar (non-corpse, non-full-health for readability)
         if (!isCorpse && unit->getMaxHealth() > 0) {
-            int hpPct = static_cast<int>(healthPct * 100.0f + 0.5f);
+            int hpPct = static_cast<int>(std::lround(healthPct * 100.0f));
             char hpBuf[8];
             snprintf(hpBuf, sizeof(hpBuf), "%d%%", hpPct);
             ImVec2 hpTextSz = ImGui::CalcTextSize(hpBuf);
@@ -1772,7 +1772,7 @@ void GameScreen::stopRecording() {
     auto* renderer = services_.renderer;
     if (!renderer || !services_.gameHandler || !renderer->isRecording()) return;
     const auto stats = renderer->stopRecording();
-    const int seconds = static_cast<int>(stats.seconds + 0.5);
+    const int seconds = static_cast<int>(std::lround(stats.seconds));
     char length[32];
     std::snprintf(length, sizeof(length), "%d:%02d", seconds / 60, seconds % 60);
     std::string message = "Recording saved: " + recordingPath_ + " (" + length;

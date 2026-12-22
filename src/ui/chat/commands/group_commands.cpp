@@ -199,7 +199,7 @@ public:
             if (const char* difficulty = game::instanceDifficultyName(lo.difficulty)) {
                 name += " (";
                 name += difficulty;
-                name += ")";
+                name += ')';
             }
             // Days and hours, which is the granularity a lockout is read at.
             // A reset already past is possible - the server sends the time it

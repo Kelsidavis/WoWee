@@ -283,11 +283,11 @@ inline std::string formatCopperAmount(uint32_t amount) {
     std::string out;
     if (coins.gold > 0) out += std::to_string(coins.gold) + "g";
     if (coins.silver > 0) {
-        if (!out.empty()) out += " ";
+        if (!out.empty()) out += ' ';
         out += std::to_string(coins.silver) + "s";
     }
     if (coins.copper > 0 || out.empty()) {
-        if (!out.empty()) out += " ";
+        if (!out.empty()) out += ' ';
         out += std::to_string(coins.copper) + "c";
     }
     return out;

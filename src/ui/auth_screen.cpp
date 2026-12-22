@@ -1847,9 +1847,8 @@ void AuthScreen::renderLoginSettingsSheet(float screenW, float screenH) {
             // The names and the count both come from the one scale, so this
             // cannot go back to offering two entries of a three-entry setting
             // and writing the wrong index for the ones it did offer.
-            std::vector<std::string> names;
-            for (int i = 0; i < rendering::kPomQualityCount; ++i)
-                names.emplace_back(rendering::kPomQualityLabels[i]);
+            const std::vector<std::string> names(std::begin(rendering::kPomQualityLabels),
+                                                 std::end(rendering::kPomQualityLabels));
             int quality = std::clamp(loginGfx_.pomQuality, 0, rendering::kPomQualityCount - 1);
             if (ui_.dropdown("gfx.pomq", ra, rb, names[static_cast<size_t>(quality)], names,
                              &quality))

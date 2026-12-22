@@ -817,7 +817,7 @@ bool SettingsPanel::setSettingValue(const std::string& key, const std::string& v
     const bool on = settingIsOn(value);
 
     if (key == "graphicspreset") {
-        const int idx = std::clamp(static_cast<int>(v + 0.5), 0, 4);
+        const int idx = std::clamp(static_cast<int>(std::lround(v)), 0, 4);
         pendingGraphicsPreset = static_cast<GraphicsPreset>(idx);
         applySettingSideEffects(key);
         return true;
@@ -837,7 +837,7 @@ bool SettingsPanel::setSettingValue(const std::string& key, const std::string& v
     if (b->asBool) {
         this->*(b->asBool) = on;
     } else if (b->asInt) {
-        this->*(b->asInt) = static_cast<int>(clampedToSchema(key, v) + 0.5);
+        this->*(b->asInt) = static_cast<int>(std::lround(clampedToSchema(key, v)));
     } else {
         this->*(b->asFloat) = static_cast<float>(clampedToSchema(key, v));
     }

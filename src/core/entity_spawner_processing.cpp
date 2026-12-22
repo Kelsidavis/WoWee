@@ -984,10 +984,9 @@ void EntitySpawner::processGameObjectSpawnQueue() {
             // Launch async WMO load - file I/O + parse on background thread
             auto* am = assetManager_;
             PendingGameObjectSpawn capture = s;
-            std::string capturePath = modelPath;
             AsyncGameObjectLoad load;
             load.future = std::async(std::launch::async,
-                [am, capture, capturePath]() -> PreparedGameObjectWMO {
+                [am, capture, capturePath = modelPath]() -> PreparedGameObjectWMO {
                     PreparedGameObjectWMO result;
                     result.guid = capture.guid;
                     result.entry = capture.entry;
@@ -1043,7 +1042,7 @@ void EntitySpawner::processGameObjectSpawnQueue() {
                         }
                     }
 
-                    result.wmoModel = wmo;
+                    result.wmoModel = std::move(wmo);
                     result.valid = true;
                     return result;
                 });

@@ -415,6 +415,7 @@ void MapWindow::drawQuestPanel(float x, float width, float height, uint64_t now)
         group.quests.push_back(&quest);
     }
     std::vector<const std::pair<const int32_t, Group>*> order;
+    order.reserve(groups.size());
     for (const auto& entry : groups) order.push_back(&entry);
     std::stable_sort(order.begin(), order.end(), [&](const auto* a, const auto* b) {
         const bool aHere = a->first > 0 && static_cast<uint32_t>(a->first) == hereZone;

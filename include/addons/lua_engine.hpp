@@ -229,7 +229,7 @@ public:
     };
     PadKeyOutcome dispatchPadKey(const char* padKey, bool down = true);
     /// Whether the top keyboard frame blocks native keys (not controller commands).
-    bool keyboardFrameBlocksInput() const;
+    [[nodiscard]] bool keyboardFrameBlocksInput() const;
     /// Whether an edit box currently has focus, so the client knows not to
     /// treat the same keystrokes as movement.
     ///

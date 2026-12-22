@@ -28,6 +28,7 @@
 // the screens after it could be moved off ImGui the same way, but it is not
 // built out beyond what the login screen actually uses.
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -93,7 +94,7 @@ struct PaperTheme {
 /// with it need it, and neither of them owns it.
 inline ImU32 paperFade(ImU32 col, float a) {
     const float clamped = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
-    const ImU32 alpha = static_cast<ImU32>(clamped * 255.0f + 0.5f);
+    const ImU32 alpha = static_cast<ImU32>(std::lround(clamped * 255.0f));
     return (col & 0x00FFFFFFu) | (alpha << IM_COL32_A_SHIFT);
 }
 

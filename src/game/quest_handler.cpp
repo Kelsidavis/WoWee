@@ -2343,7 +2343,7 @@ void QuestHandler::classifyGossipQuests(bool updateQuestLog) {
                 if (said.insert(currentGossip_.npcGuid).second) {
                     std::string icons;
                     for (const auto& q : currentGossip_.quests) {
-                        if (!icons.empty()) icons += ",";
+                        if (!icons.empty()) icons += ',';
                         icons += std::to_string(q.questIcon);
                     }
                     LOG_WARNING("Questgiver 0x", std::hex, currentGossip_.npcGuid,

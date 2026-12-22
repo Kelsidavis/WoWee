@@ -1282,13 +1282,13 @@ void InventoryHandler::handleLootReleaseResponse(network::Packet& packet) {
 
 void InventoryHandler::handleLootRemoved(network::Packet& packet) {
     uint8_t slotIndex = packet.readUInt8();
-    for (auto it = currentLoot_.items.begin(); it != currentLoot_.items.end(); ++it) {
-        if (it->slotIndex == slotIndex) {
+    for (auto& item : currentLoot_.items) {
+        if (item.slotIndex == slotIndex) {
             // SMSG_ITEM_PUSH_RESULT is the authoritative inventory receipt and
             // emits the single "Received item" notification. Slot removal only
             // updates the open loot window; announcing here duplicated chat and
             // the loot sound for the same item.
-            it->looted = true;
+            item.looted = true;
             if (owner_.addonEventCallbackRef())
                 owner_.addonEventCallbackRef()("LOOT_SLOT_CLEARED", {std::to_string(slotIndex + 1)});
             break;

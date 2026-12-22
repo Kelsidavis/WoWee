@@ -403,7 +403,7 @@ bool TerrainRenderer::loadTerrain(const pipeline::TerrainMesh& mesh,
             }
 
             registerRtChunk(gpuChunk, chunk);
-            chunks.push_back(std::move(gpuChunk));
+            chunks.push_back(gpuChunk);
         }
     }
 
@@ -476,7 +476,7 @@ bool TerrainRenderer::loadTerrainIncremental(const pipeline::TerrainMesh& mesh,
         }
 
         registerRtChunk(gpuChunk, chunk);
-        chunks.push_back(std::move(gpuChunk));
+        chunks.push_back(gpuChunk);
         uploaded++;
     }
 

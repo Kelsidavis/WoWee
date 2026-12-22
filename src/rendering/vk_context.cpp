@@ -1045,7 +1045,7 @@ bool VkContext::createLogicalDevice() {
         return false;
     }
 
-    auto vkbDevice = devRet.value();
+    const auto& vkbDevice = devRet.value();
     device = vkbDevice.device;
 
     // Resolved once here rather than per barrier. The core name, since the
@@ -1507,8 +1507,8 @@ void VkContext::createGpuQueryPools() {
     info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
     info.queryType = VK_QUERY_TYPE_TIMESTAMP;
     info.queryCount = kMaxGpuMarks;
-    for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
-        if (vkCreateQueryPool(device, &info, nullptr, &gpuQueryPools_[i]) != VK_SUCCESS) {
+    for (auto& pool : gpuQueryPools_) {
+        if (vkCreateQueryPool(device, &info, nullptr, &pool) != VK_SUCCESS) {
             LOG_WARNING("Could not create the GPU timestamp pool; per-pass GPU "
                         "timings will be empty");
             gpuTimingSupported_ = false;

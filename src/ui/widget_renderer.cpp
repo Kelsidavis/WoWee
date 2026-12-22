@@ -40,7 +40,7 @@ constexpr VkDescriptorSet kMissing = VK_NULL_HANDLE;
 
 uint32_t packColor(const float rgba[4], float alpha) {
     auto ch = [](float v) {
-        return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
+        return static_cast<uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
     };
     return IM_COL32(ch(rgba[0]), ch(rgba[1]), ch(rgba[2]), ch(rgba[3] * alpha));
 }

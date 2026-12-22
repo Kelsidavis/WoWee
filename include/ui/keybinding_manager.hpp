@@ -46,23 +46,23 @@ public:
     enum class Device { KeyboardMouse, Controller };
     using Bindings = std::map<std::string, std::array<std::string, 2>>;
     Bindings& bindings() { return bindings_; }
-    const Bindings& bindings() const { return bindings_; }
+    [[nodiscard]] const Bindings& bindings() const { return bindings_; }
     Bindings& controllerBindings() { return controllerBindings_; }
-    const Bindings& controllerBindings() const { return controllerBindings_; }
+    [[nodiscard]] const Bindings& controllerBindings() const { return controllerBindings_; }
     Bindings& bindings(Device device) { return device == Device::Controller ? controllerBindings_ : bindings_; }
-    const Bindings& bindings(Device device) const { return device == Device::Controller ? controllerBindings_ : bindings_; }
+    [[nodiscard]] const Bindings& bindings(Device device) const { return device == Device::Controller ? controllerBindings_ : bindings_; }
     static Device deviceForKey(const std::string& key);
     static bool isControllerKey(const std::string& key) { return deviceForKey(key) == Device::Controller; }
     bool setBinding(const std::string& key, const std::string& command = "");
     bool loadBindings(const std::string& path);
     bool loadBindingsWithLegacy(const std::string& path, const std::string& legacyPath);
-    bool saveBindings(const std::string& path) const;
+    [[nodiscard]] bool saveBindings(const std::string& path) const;
     // Exact lookup for editing; runtime resolution prefers the chord, then its base.
-    std::string commandForKey(const std::string& key) const;
-    std::string resolveBindingKey(const std::string& key) const;
-    std::string resolveCommand(const std::string& key) const;
-    bool isCommandPressed(const std::string& command, bool repeat = false) const;
-    bool isCommandDown(const std::string& command) const;
+    [[nodiscard]] std::string commandForKey(const std::string& key) const;
+    [[nodiscard]] std::string resolveBindingKey(const std::string& key) const;
+    [[nodiscard]] std::string resolveCommand(const std::string& key) const;
+    [[nodiscard]] bool isCommandPressed(const std::string& command, bool repeat = false) const;
+    [[nodiscard]] bool isCommandDown(const std::string& command) const;
     static const char* commandForAction(Action action);
     static std::string keyName(ImGuiKey key);
     static ImGuiKey keyFromName(const std::string& name);
@@ -115,8 +115,8 @@ private:
     bool inputFocused_ = true;
     std::map<std::string, std::set<std::string>> virtualCommands_;
     std::set<std::string> virtualCommandPressed_;
-    std::pair<std::string, std::string> resolve(const std::string& key, bool fallback) const;
-    bool keyActive(const std::string& key, bool pressed, bool repeat = false) const;
+    [[nodiscard]] std::pair<std::string, std::string> resolve(const std::string& key, bool fallback) const;
+    [[nodiscard]] bool keyActive(const std::string& key, bool pressed, bool repeat = false) const;
     void initializeDefaults(Device device);
 };
 

@@ -26,7 +26,7 @@ const WoweeTrainer::Entry* WoweeTrainer::findByNpc(uint32_t npcId) const {
 std::string WoweeTrainer::kindMaskName(uint8_t k) {
     std::string s;
     if (k & Trainer) s += "trainer";
-    if (k & Vendor)  { if (!s.empty()) s += "+"; s += "vendor"; }
+    if (k & Vendor)  { if (!s.empty()) s += '+'; s += "vendor"; }
     if (s.empty())   s = "-";
     return s;
 }

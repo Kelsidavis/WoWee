@@ -229,7 +229,7 @@ private:
     bool applyRelocations();
     bool bindAPIs();
     bool initializeModule();
-    uint32_t resolveExport(uint32_t ordinal) const;
+    [[nodiscard]] uint32_t resolveExport(uint32_t ordinal) const;
 };
 
 

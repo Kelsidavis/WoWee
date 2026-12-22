@@ -70,7 +70,7 @@ std::string portBotCommandFor(const std::string& rawInput) {
 std::string portBotHelpText() {
     std::string aliases;
     for (const auto& dest : kPortBotDestinations) {
-        if (!aliases.empty()) aliases += " ";
+        if (!aliases.empty()) aliases += ' ';
         aliases += dest.shortAlias;
     }
     return "PortBot: /w PortBot <dest>. Aliases: " + aliases +

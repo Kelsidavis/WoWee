@@ -64,31 +64,31 @@ public:
     /// while, before any of these numbers mean anything - a zone streams in
     /// for several seconds after it is entered and every frame in that stretch
     /// belongs to the streaming, not to whatever pass happened to be off.
-    bool settling() const { return settledMs_ < settleMs_; }
+    [[nodiscard]] bool settling() const { return settledMs_ < settleMs_; }
 
     /// Is this pass switched off for the phase now running?
-    bool skip(AblationPass pass) const;
+    [[nodiscard]] bool skip(AblationPass pass) const;
 
     /// Still walking the list.
-    bool running() const { return phase_ < phaseCount(); }
+    [[nodiscard]] bool running() const { return phase_ < phaseCount(); }
 
     /// Which phase is running, for a caller that wants to say so.
-    AblationPass current() const;
+    [[nodiscard]] AblationPass current() const;
 
     /// The table. Empty until every phase has been held.
-    std::string report() const;
+    [[nodiscard]] std::string report() const;
 
     /// Number of phases in a run, the two baselines included.
     static std::size_t phaseCount();
 
     /// Which phase this is, counting from one, for saying so out loud.
-    std::size_t phaseNumber() const { return phase_ + 1; }
+    [[nodiscard]] std::size_t phaseNumber() const { return phase_ + 1; }
 
     /// Roughly how long a whole run takes, in milliseconds of world frames.
     /// The caller says this at the start so the run is not quit halfway - the
     /// first attempt at ten phases was abandoned eight phases in, with nothing
     /// logged the whole time to say how far it had got.
-    double expectedRunMs() const {
+    [[nodiscard]] double expectedRunMs() const {
         return settleMs_ + static_cast<double>(phaseCount()) * (warmupMs_ + phaseMs_);
     }
 

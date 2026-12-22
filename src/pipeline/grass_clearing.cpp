@@ -13,7 +13,7 @@ void GrassClearingField::clear() {
     rows_ = 0;
 }
 
-void GrassClearingField::build(std::vector<GrassClearingSource> sources,
+void GrassClearingField::build(const std::vector<GrassClearingSource>& sources,
                                float minX, float minY, float maxX, float maxY) {
     clear();
     if (maxX <= minX || maxY <= minY) return;

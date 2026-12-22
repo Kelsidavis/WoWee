@@ -139,7 +139,7 @@ std::string AssetSet::summary() const {
             if (i > 0) line += ", ";
             line += missing[i];
         }
-        line += ")";
+        line += ')';
     }
     return line;
 }

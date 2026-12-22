@@ -51,7 +51,7 @@ std::string quote(const std::string& s) {
             default:   out += c;
         }
     }
-    out += "\"";
+    out += '"';
     return out;
 }
 
@@ -197,7 +197,7 @@ struct Emitter {
         return quote(parentName + suffix);
     }
 
-    void line(const std::string& s) { result.lua += s; result.lua += "\n"; }
+    void line(const std::string& s) { result.lua += s; result.lua += '\n'; }
 
     void emitScripts(const XmlNode& scripts, const std::string& var) {
         for (const XmlNode& s : scripts.children) {
@@ -754,7 +754,7 @@ struct Emitter {
     ///
     /// Resolved at runtime, and through the whole chain, because a template may
     /// be declared in another file and this emitter sees one file at a time.
-    std::string frameTypeArg(const XmlNode& node) const {
+    [[nodiscard]] std::string frameTypeArg(const XmlNode& node) const {
         if (isFrameElement(node.name)) return quote(node.name);
         return "__WoweeFrameType(" + quote(node.name) + ", " +
                quote(node.attrOr("inherits", "")) + ")";
@@ -1257,7 +1257,7 @@ struct Emitter {
                          ", bottom=" + ins.attrOr("bottom", "0") + "}";
                 }
             }
-            t += "}";
+            t += '}';
             line(var + ":SetBackdrop(" + t + ")");
             break;  // one backdrop to a frame
         }

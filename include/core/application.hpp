@@ -111,10 +111,10 @@ public:
 
     /// What assets were found at startup. Taken once, because it walks the
     /// override tree and no screen should do that while it is being drawn.
-    const pipeline::AssetInventory& getAssetInventory() const { return assetInventory_; }
+    [[nodiscard]] const pipeline::AssetInventory& getAssetInventory() const { return assetInventory_; }
     /// Whether GitHub has a newer release than this build, asked once at
     /// startup. The login screen reads it; nothing else needs to.
-    const UpdateCheck& getUpdateCheck() const { return updateCheck_; }
+    [[nodiscard]] const UpdateCheck& getUpdateCheck() const { return updateCheck_; }
     pipeline::DBCLayout* getDBCLayout() { return dbcLayout_.get(); }
     bool setAssetExpansionOverride(const std::string& id);
     [[nodiscard]] const std::string& getAssetExpansionOverride() const { return assetExpansionOverrideId_; }

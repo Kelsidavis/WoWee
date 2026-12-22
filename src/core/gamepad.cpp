@@ -181,7 +181,7 @@ Gamepad::Kind Gamepad::kindOf(SDL_Gamepad* pad) {
 
 bool Gamepad::hasButton(SDL_GamepadButton button) const {
     if (!pad_ || button < 0 || button >= kButtonCount) return false;
-    return SDL_GamepadHasButton(pad_, button) == true;
+    return SDL_GamepadHasButton(pad_, button);
 }
 
 void Gamepad::openDevice(SDL_JoystickID joystickIndex) {

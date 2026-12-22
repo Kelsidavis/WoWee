@@ -18,7 +18,7 @@
 
 namespace wowee::ui {
 namespace {
-std::string trim(std::string value) {
+std::string trim(const std::string& value) {
     const auto first = value.find_first_not_of(" \t\r\n");
     if (first == std::string::npos) return "";
     return value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
