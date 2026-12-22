@@ -272,6 +272,27 @@ void WardenHandler::handleWardenData(network::Packet& packet) {
             return;
         }
         wardenState_ = WardenState::WAIT_MODULE_USE;
+
+        // The executable the checks are answered from, started on its way
+        // now. Reading and mapping it is some tens of milliseconds, and the
+        // first check request - seconds from here, in the world - used to
+        // spend them on the main thread as one dropped frame.
+        if (!wardenMemory_ && !wardenMemoryLoading_.valid()) {
+            std::string expansionId;
+            if (auto* reg = core::Application::getInstance().getExpansionRegistry()) {
+                if (const auto* profile = reg->getActive()) expansionId = profile->id;
+            }
+            wardenMemoryLoading_ = std::async(
+                std::launch::async,
+                [build = static_cast<uint16_t>(owner_.getBuild()),
+                 turtle = isActiveExpansion("turtle"), expansionId]() {
+                    auto memory = std::make_unique<WardenMemory>();
+                    if (!memory->load(build, turtle, expansionId)) {
+                        LOG_WARNING("Warden: Could not load WoW.exe for MEM_CHECK");
+                    }
+                    return memory;
+                });
+        }
     }
 
     // Decrypt the payload
@@ -584,8 +605,13 @@ void WardenHandler::handleWardenData(network::Packet& packet) {
                 break;
             }
 
-            // Memory checks are served from the WoW.exe image, loaded here on
-            // the main thread before anything reads it.
+            // Memory checks are served from the WoW.exe image. It has been
+            // loading since the session's first Warden packet and is taken
+            // here; a request that beats it waits for the rest of the load,
+            // which is no worse than loading it here was.
+            if (!wardenMemory_ && wardenMemoryLoading_.valid()) {
+                wardenMemory_ = wardenMemoryLoading_.get();
+            }
             if (!wardenMemory_) {
                 wardenMemory_ = std::make_unique<WardenMemory>();
                 std::string expansionId;

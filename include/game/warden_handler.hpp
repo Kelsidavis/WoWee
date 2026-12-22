@@ -65,6 +65,9 @@ private:
     bool wardenCharEnumBlockedLogged_ = false;
     std::unique_ptr<WardenCrypto> wardenCrypto_;
     std::unique_ptr<WardenMemory> wardenMemory_;
+    /// wardenMemory_ on its way: loaded off the main thread from the session's
+    /// first Warden packet, and taken by the first check request.
+    std::future<std::unique_ptr<WardenMemory>> wardenMemoryLoading_;
 
     // Warden module download state
     enum class WardenState {
