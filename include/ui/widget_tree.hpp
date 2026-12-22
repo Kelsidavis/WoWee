@@ -1027,6 +1027,20 @@ public:
     [[nodiscard]] bool visibilityIsPending(uint32_t id) const { return visibilityPending_.contains(id); }
     [[nodiscard]] bool sizeIsPending(uint32_t id) const { return sizePending_.contains(id); }
 
+    /// What sizes a label from its text or a texture from its image, called on
+    /// each of them immediately before it is placed.
+    ///
+    /// The renderer used to do this to every widget in the tree before every
+    /// layout - twenty-eight thousand of them, to keep seven hundred current.
+    /// A size only matters when the widget is placed: the pass places the ones
+    /// on screen, and a resolve places whatever a script or an anchor asks
+    /// about, so sizing at that moment reaches everything that is read and
+    /// nothing that is not. Never created here; the renderer sets it, and a
+    /// tree with none places things at the sizes they already have.
+    using Sizer = std::function<void(Widget&)>;
+    void setSizer(Sizer sizer) { sizer_ = std::move(sizer); }
+    [[nodiscard]] bool hasSizer() const { return static_cast<bool>(sizer_); }
+
     /// The widget published under this name, or null. Names are unique in
     /// FrameXML by convention, and the last one to claim a name wins, which is
     /// what a lookup by name means there too.
@@ -1073,6 +1087,7 @@ private:
     void noteReportable(const Widget& w);
     std::set<uint32_t> visibilityPending_;
     std::set<uint32_t> sizePending_;
+    Sizer sizer_;
     /// Resolve a widget after whatever its rect is measured from.
     void resolveChain(uint32_t id, float screenW, float screenH, int& depth);
 

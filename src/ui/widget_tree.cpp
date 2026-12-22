@@ -959,6 +959,10 @@ void WidgetTree::layoutWidgetSelf(uint32_t id, float screenW, float screenH) {
 void WidgetTree::placeWidget(uint32_t id, float screenW, float screenH) {
     Widget* w = get(id);
     if (!w) return;
+    // Its own size first, where it decides it; see setSizer.
+    if (sizer_ && (w->kind == WidgetKind::FontString || w->kind == WidgetKind::Texture)) {
+        sizer_(*w);
+    }
     w->resolvedGen = layoutGeneration_;
     const Widget* parent = get(w->parent);
 

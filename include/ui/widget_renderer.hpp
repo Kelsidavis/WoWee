@@ -10,6 +10,7 @@
 // same route the action bar already takes for its backpack button. Nothing new
 // is shipped; it is the player's own install being drawn.
 
+#include <memory>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -95,10 +96,12 @@ private:
     /// Gives a texture the dimensions of its own image on any axis nothing else
     /// decides. WoW's rule, and FrameXML depends on it - the friends list's
     /// status icon declares one anchor and no size whatsoever.
-    /// Labels and textures, in one pass. See sizeArtAndText.
-    void sizeArtAndText(WidgetTree& tree);
     void sizeTextureWidget(Widget* w);
-    void sizeFontStringWidget(Widget* w, ImFont* font);
+    void sizeFontStringWidget(Widget* w);
+    /// Outlives nothing but this renderer: the tree keeps the sizer it was
+    /// given, and holds this weakly so a tree that is placed after the
+    /// renderer has gone calls nothing.
+    std::shared_ptr<int> sizerAlive_ = std::make_shared<int>(0);
     void sizeTooltipWidget(Widget* w, ImFont* font, WidgetTree& tree);
     /// How big the picture is, without uploading it. No Vulkan context needed:
     /// asking a file its dimensions does not require a GPU, and requiring one

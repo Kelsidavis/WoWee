@@ -216,7 +216,7 @@ bool WidgetRenderer::textureSize(const std::string& path, float& w, float& h) {
 /// Only the axis that has nothing. A texture given a width by two anchors and
 /// left open vertically keeps the width and takes only the height, which is how
 /// a stretched border piece is meant to work.
-/// One texture, sized from its own image. See sizeArtAndText.
+/// One texture, sized from its own image. See WidgetTree::setSizer.
 void WidgetRenderer::sizeTextureWidget(Widget* w) {
     if (!assets_) return;
     if (w->texturePath.empty()) return;
@@ -243,8 +243,7 @@ void WidgetRenderer::sizeTextureWidget(Widget* w) {
     // dimensions - that is exactly the scroll bar middle, which would stop
     // stretching and become 31 by 256.
     // An axis that already has a size is not asked about its anchors: nearly
-    // every texture has both, and the anchor question is string work asked of
-    // all of them every frame.
+    // every texture has both, and the anchor question is string work.
     const bool needsW = w->width <= 0.0f && !anchorsSpanAxis(w->anchors, true);
     const bool needsH = w->height <= 0.0f && !anchorsSpanAxis(w->anchors, false);
     if (!needsW && !needsH) return;
@@ -254,8 +253,8 @@ void WidgetRenderer::sizeTextureWidget(Widget* w) {
     if (needsH) w->height = ih;
 }
 
-/// One label, sized from its own text. See sizeArtAndText.
-void WidgetRenderer::sizeFontStringWidget(Widget* w, ImFont* font) {
+/// One label, sized from its own text. See WidgetTree::setSizer.
+void WidgetRenderer::sizeFontStringWidget(Widget* w) {
     if (w->text.empty()) return;
 
     // A width with no height is a paragraph, not a request to be measured.
@@ -276,11 +275,11 @@ void WidgetRenderer::sizeFontStringWidget(Widget* w, ImFont* font) {
 
     // Whether it needs measuring at all is asked before anything that costs,
     // because for nearly every label on nearly every frame the answer is no.
-    // This runs for every font string in the interface each frame - several
-    // thousand with text - and the anchor question and the face lookup below
-    // are both string work: resolving point names, folding a font path to a
-    // key and hashing it. None of the ways out here writes anything, so
-    // taking them in this order gives the answers the other order gave.
+    // This runs for every label placed, every frame, and the anchor question
+    // and the face lookup below are both string work: resolving point names,
+    // folding a font path to a key and hashing it. None of the ways out here
+    // writes anything, so taking them in this order gives the answers the
+    // other order gave.
     const float size = interfaceFontSize(w->fontHeight);
 
     // Already the right size for this text, measured the way it would be
@@ -339,7 +338,7 @@ void WidgetRenderer::sizeFontStringWidget(Widget* w, ImFont* font) {
     // Same face too - the widget's own, then the interface default -
     // rather than whichever face this measure happened to be handed.
     ImFont* runFont = interfaceFaceOrDefault(w->fontFace);
-    if (!runFont) runFont = font;
+    if (!runFont) return;  // no font to measure with, and so nothing to draw with
     const auto measureRun = [&](const std::string& piece) {
         return runFont->CalcTextSizeA(size, FLT_MAX, 0.0f, piece.c_str()).x;
     };
@@ -384,7 +383,7 @@ void WidgetRenderer::sizeFontStringWidget(Widget* w, ImFont* font) {
 ///
 /// This one writes to widgets other than its own: it anchors and sizes
 /// each TextLeft font string the tooltip owns. That is why tooltips are
-/// still a pass of their own rather than folded into sizeArtAndText -
+/// still a pass of their own rather than sized as they are placed -
 /// every tooltip has to have placed its lines before any font string is
 /// measured, or a line whose id fell below its tooltip's would be
 /// measured against the size it had last frame.
@@ -594,31 +593,6 @@ void WidgetRenderer::sizeTooltipWidget(Widget* w, ImFont* font, WidgetTree& tree
         }
     }
 }
-
-/// Every label and every texture that decides its own size, in one pass.
-///
-/// These were two passes, each walking all 28018 widgets to act on the few
-/// thousand of its own kind. The work per widget is small and the walk is
-/// not: a Widget is a large struct, so two scans of the array is twice the
-/// memory traffic for the same answers. The two are independent - a label is
-/// measured from its own text and a texture from its own image, the kinds are
-/// disjoint, and neither writes to any widget but its own - so one scan
-/// dispatching on kind gives the same result.
-///
-/// Tooltips are deliberately not in here; see sizeTooltipWidget.
-void WidgetRenderer::sizeArtAndText(WidgetTree& tree) {
-    ImFont* font = interfaceFace("frizqt__");
-    if (!font) font = ImGui::GetFont();
-
-    for (size_t id = 1; id < tree.size(); ++id) {
-        Widget* w = tree.get(static_cast<uint32_t>(id));
-        if (!w) continue;
-        if (font && w->kind == WidgetKind::FontString) sizeFontStringWidget(w, font);
-        else if (w->kind == WidgetKind::Texture) sizeTextureWidget(w);
-    }
-}
-
-
 
 float WidgetRenderer::drawMarkupText(ImDrawList* dl, ImFont* font, float size,
                                      ImVec2 at, uint32_t fallback, float alpha,
@@ -1268,7 +1242,7 @@ void WidgetRenderer::layout(WidgetTree& tree, float screenW, float screenH) {
     // all. So it is measured rather than reasoned about.
     static const bool profile = core::envFlagEnabled("WOWEE_FRAME_PROFILE", false);
     struct PassTimes {
-        double sizing = 0.0, solve = 0.0;
+        double solve = 0.0;
         int frames = 0;
         double reportedAt = 0.0;
     };
@@ -1281,15 +1255,37 @@ void WidgetRenderer::layout(WidgetTree& tree, float screenW, float screenH) {
             std::chrono::steady_clock::now() - t0).count();
     };
 
-    // Labels and textures, in a single scan; see sizeArtAndText.
+    // Labels and textures are sized by the tree as it places them, through
+    // the sizer below; see WidgetTree::setSizer. A label is measured from its
+    // own text and a texture from its own image, and neither writes to any
+    // widget but its own, so the order they are reached in does not matter.
     //
-    // Tooltips are not sized here any more. This pass runs before FrameXML's
-    // OnUpdate handlers, and the micro button's tooltip is rebuilt by one of
-    // them every frame, so sizing it here measured the lines it had last
-    // frame and the draw then measured the lines it has now - two answers per
-    // frame, and the tooltip flicked between the two widths they gave it.
+    // Tooltips are not sized there. That would run before FrameXML's OnUpdate
+    // handlers, and the micro button's tooltip is rebuilt by one of them
+    // every frame, so sizing it then measured the lines it had last frame and
+    // the draw measured the lines it has now - two answers per frame, and the
+    // tooltip flicked between the two widths they gave it.
     // WidgetRenderer::draw sizes them once, after FrameXML has finished.
-    mark(times.sizing, [&] { sizeArtAndText(tree); });
+    if (!tree.hasSizer()) {
+        tree.setSizer([this, alive = std::weak_ptr<int>(sizerAlive_)](Widget& w) {
+            if (alive.expired()) return;
+            if (w.kind == WidgetKind::FontString) sizeFontStringWidget(&w);
+            else if (w.kind == WidgetKind::Texture) sizeTextureWidget(&w);
+        });
+    }
+
+    // WOWEE_UI_EAGER_SIZING=1 sizes every widget before the pass as well, the
+    // way this worked before. An A/B switch: a label that comes out a
+    // different size with it on is one that something reads without placing.
+    static const bool eagerSizing = core::envFlagEnabled("WOWEE_UI_EAGER_SIZING", false);
+    if (eagerSizing) {
+        for (size_t id = 1; id < tree.size(); ++id) {
+            Widget* w = tree.get(static_cast<uint32_t>(id));
+            if (!w) continue;
+            if (w->kind == WidgetKind::FontString) sizeFontStringWidget(w);
+            else if (w->kind == WidgetKind::Texture) sizeTextureWidget(w);
+        }
+    }
 
     mark(times.solve, [&] { tree.layout(screenW, screenH); });
 
@@ -1299,8 +1295,7 @@ void WidgetRenderer::layout(WidgetTree& tree, float screenW, float screenH) {
         if (now - times.reportedAt > 10.0 && times.frames > 0) {
             const double n = times.frames;
             LOG_WARNING("  WidgetRenderer::layout over ", times.frames,
-                        " frames: sizing ", times.sizing / n,
-                        "ms, anchor solve ", times.solve / n,
+                        " frames: sizing and anchor solve ", times.solve / n,
                         "ms/frame, over ", tree.size(), " widgets");
             LOG_WARNING("    of that solve: anchor walk ", tree.lastWalkMs(),
                         "ms, draw order ", tree.lastDrawOrderMs(),
