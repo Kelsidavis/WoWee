@@ -22,6 +22,9 @@ bool TransportClockSync::computePathTime(
 {
     uint32_t nowMs = static_cast<uint32_t>(elapsedTime * 1000.0);
     uint32_t durationMs = spline.durationMs();
+    // A route with no length has no time along it, and every branch below
+    // divides by its duration. The transport manager does not ask for one.
+    if (durationMs == 0) return false;
 
     // The server's own route clock wins over anything the client worked out for
     // itself. It publishes the phase as a fraction of the route period, so it
@@ -33,7 +36,7 @@ bool TransportClockSync::computePathTime(
     // Without it the client picked its own period, and a ferry whose period came
     // out shorter than the server's simply lapped its shore until the server's
     // schedule caught up.
-    if (transport.hasServerRouteClock && transport.routePeriodMs > 0 && durationMs > 0) {
+    if (transport.hasServerRouteClock && transport.routePeriodMs > 0) {
         const double sinceSampleMs =
             std::max(0.0, (elapsedTime - transport.routePhaseAtTime) * 1000.0);
         const double serverMs =

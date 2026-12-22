@@ -3528,7 +3528,7 @@ void WMORenderer::debugDumpGroupsAtPosition(float glX, float glY, float glZ) con
                     float gz = (instance.modelMatrix * glm::vec4(gHitLocal, 1.0f)).z;
                     gridFloorTris++;
                     const float gd = std::abs(gz - glZ);
-                    if (gd < gridClosestDist) { gridClosestDist = gz; gridClosestZ = gz; gridClosestDist = gd; }
+                    if (gd < gridClosestDist) { gridClosestZ = gz; gridClosestDist = gd; }
                 }
             }
 

@@ -327,8 +327,6 @@ void WorldLoader::loadMapGeometry(uint32_t mapId, const std::string& mapName,
         }
     }
 
-    bool terrainOk = false;
-
     if (isWMOOnlyMap) {
         // ---- WMO-only map (dungeon/raid/BG): load root WMO directly ----
         LOG_DEBUG("WMO-only map detected - loading root WMO: ", wdtInfo.rootWMOPath);
@@ -552,8 +550,6 @@ void WorldLoader::loadMapGeometry(uint32_t mapId, const std::string& mapName,
         LOG_DEBUG("  wmoRenderer models loaded: ", wmoRenderer->getLoadedModelCount());
         LOG_DEBUG("  wmoRenderer instances: ", wmoRenderer->getInstanceCount());
         LOG_DEBUG("  wmoRenderer floor cache: ", wmoRenderer->getFloorCacheSize());
-
-        terrainOk = true;  // Mark as OK so post-load setup runs
     } else {
         // ---- Normal ADT-based map ----
         // Compute ADT tile from canonical coordinates
@@ -564,7 +560,7 @@ void WorldLoader::loadMapGeometry(uint32_t mapId, const std::string& mapName,
                  spawnCanonical.x, ", ", spawnCanonical.y, ", ", spawnCanonical.z, ")");
 
         // Load the initial terrain tile
-        terrainOk = renderer_->loadTestTerrain(assetManager_, adtPath);
+        const bool terrainOk = renderer_->loadTestTerrain(assetManager_, adtPath);
         if (!terrainOk) {
             LOG_WARNING("Could not load terrain for online world - atmospheric rendering only");
         } else {
@@ -1303,13 +1299,12 @@ void WorldLoader::startWorldPreload(uint32_t mapId, const std::string& mapName,
     // Spawn worker threads (one per tile for maximum parallelism)
     auto cancelFlag = &worldPreload_->cancel;
     auto* am = assetManager_;
-    std::string mn = mapName;
 
     int numWorkers = std::min(static_cast<int>(jobs->size()), 4);
     auto nextJob = std::make_shared<std::atomic<int>>(0);
 
     for (int w = 0; w < numWorkers; w++) {
-        worldPreload_->workers.emplace_back([am, mn, jobs, nextJob, cancelFlag]() {
+        worldPreload_->workers.emplace_back([am, mn = mapName, jobs, nextJob, cancelFlag]() {
             while (!cancelFlag->load(std::memory_order_relaxed)) {
                 int idx = nextJob->fetch_add(1, std::memory_order_relaxed);
                 if (idx >= static_cast<int>(jobs->size())) break;

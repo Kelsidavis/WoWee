@@ -386,10 +386,8 @@ void EntityController::maybeDetectCoinageIndex(const FlatFieldMap& oldFields,
     if (candidates.empty()) return;
 
     uint16_t current = fieldIndex(UF::PLAYER_FIELD_COINAGE);
-    uint16_t chosen = candidates[0];
-    if (std::find(candidates.begin(), candidates.end(), current) != candidates.end()) {
-        chosen = current;
-    } else {
+    uint16_t chosen = current;
+    if (std::find(candidates.begin(), candidates.end(), current) == candidates.end()) {
         std::sort(candidates.begin(), candidates.end());
         chosen = candidates[0];
     }
