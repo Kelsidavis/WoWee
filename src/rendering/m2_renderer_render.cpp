@@ -1006,14 +1006,26 @@ void M2Renderer::dispatchCullCompute(VkCommandBuffer cmd, uint32_t frameIndex, c
 
     // Make writes available to the host after this frame's fence signals. The
     // CPU invalidates and reads them when this frame slot is reused.
-    VkMemoryBarrier2 barrier{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+    //
+    // Named for the one buffer the host reads. A barrier on all memory says
+    // the same to a desktop driver, and to MoltenVK it is an instruction to
+    // take a lock and ask every buffer and image the device holds whether it
+    // needs synchronising with the host - thousands of them, every frame, for
+    // a list of visibility bits.
+    if (cullOutputBuffer_[frameIndex] == VK_NULL_HANDLE) return;
+    VkBufferMemoryBarrier2 barrier{.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
     barrier.srcStageMask = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
     barrier.dstStageMask = VK_PIPELINE_STAGE_HOST_BIT;
     barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.buffer = cullOutputBuffer_[frameIndex];
+    barrier.offset = 0;
+    barrier.size = VK_WHOLE_SIZE;
     VkDependencyInfo dep{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-    dep.memoryBarrierCount = 1;
-    dep.pMemoryBarriers = &barrier;
+    dep.bufferMemoryBarrierCount = 1;
+    dep.pBufferMemoryBarriers = &barrier;
     cmdPipelineBarrier2(cmd, dep);
 }
 
