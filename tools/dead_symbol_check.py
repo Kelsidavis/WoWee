@@ -29,7 +29,8 @@ WHAT IT CANNOT SEE, AND WHY IT REPORTS RATHER THAN JUDGES
   * Constructors, destructors and operators, which are skipped outright.
 
 It also misses a call split across lines, where the name sits on a
-continuation with no statement keyword in front of it.
+continuation with no statement keyword in front of it - unless that line is
+the one that closes the call, which is told apart by its unbalanced bracket.
 
 **The counted surface is src/, include/, tests/ and tools/ - and tools/ holds
 516 more C++ files than anyone remembers, including the whole standalone world
@@ -155,8 +156,13 @@ def use_counts(names):
                 statement = bool(STATEMENT_START.match(line))
 
                 # The declaration itself is not a use. A statement that merely
-                # looks like one is.
-                if not statement and (DECL.match(line) or FREE_DECL.match(line)):
+                # looks like one is, and so is the last line of a call split
+                # over several: `    b, foo());` reads as a declaration of foo
+                # returning `b,`, but closes a bracket it never opened, which
+                # no declaration does.
+                continuation = line.count(")") > line.count("(")
+                if not statement and not continuation and (
+                        DECL.match(line) or FREE_DECL.match(line)):
                     continue
 
                 # A definition head, not a qualified call: `return
