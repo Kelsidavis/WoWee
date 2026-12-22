@@ -845,7 +845,13 @@ void GameHandler::update(float deltaTime) {
                                                                          : (classicLikeCombatSync ? game::HEARTBEAT_INTERVAL_MOVING_COMBAT
                                                                                                   : moveHeartbeatInterval_));
         if (movementHandler_ && movementHandler_->timeSinceLastMoveHeartbeatRef() >= heartbeatInterval) {
-            sendMovement(Opcode::MSG_MOVE_HEARTBEAT);
+            // Not from a standstill, where there is nothing new to say and
+            // some servers read the packet as the player walking away from
+            // what they are looting. The pre-WotLK combat cadence is the one
+            // exception: it is sent while standing on purpose.
+            if (classicLikeCombatSync || !movementHandler_->periodicHeartbeatIsRedundant()) {
+                sendMovement(Opcode::MSG_MOVE_HEARTBEAT);
+            }
             movementHandler_->timeSinceLastMoveHeartbeatRef() = 0.0f;
         }
 

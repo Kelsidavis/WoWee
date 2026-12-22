@@ -86,3 +86,87 @@ TEST_CASE("predicates do not interfere with each other", "[movementflags]") {
     CHECK_FALSE(info.isPlayerFlying());
     CHECK_FALSE(info.isPlayerRooted());
 }
+
+// ── The heartbeat a standing player does not owe ────────────────────────────
+//
+// MaNGOS Zero, One and Two release the player's loot on any movement packet,
+// so a heartbeat sent from a standstill closes the loot window. The original
+// client sends none there. These pin which heartbeats still have to go.
+
+using wowee::game::SentMovement;
+using wowee::game::heartbeatRepeatsLastMovement;
+
+namespace {
+
+MovementInfo standingAt(float x, float y, float z, float o, uint32_t flags = 0) {
+    MovementInfo info;
+    info.x = x;
+    info.y = y;
+    info.z = z;
+    info.orientation = o;
+    info.flags = flags;
+    return info;
+}
+
+SentMovement sentFrom(const MovementInfo& info) {
+    return SentMovement{info.x, info.y, info.z, info.orientation, info.flags};
+}
+
+}  // namespace
+
+TEST_CASE("a heartbeat from where the last packet left the player says nothing",
+          "[movementflags][heartbeat]") {
+    const MovementInfo now = standingAt(10.0f, 20.0f, 30.0f, 1.0f);
+    CHECK(heartbeatRepeatsLastMovement(now, sentFrom(now)));
+}
+
+TEST_CASE("a state held while standing does not make the heartbeat due",
+          "[movementflags][heartbeat]") {
+    // Rooted, hovering, able to fly: all of them a standing player can be, and
+    // the server heard each one in the packet that is being compared against.
+    for (const MovementFlags f : {MovementFlags::ROOT, MovementFlags::HOVER,
+                                  MovementFlags::CAN_FLY, MovementFlags::WATER_WALK,
+                                  MovementFlags::WALKING}) {
+        const MovementInfo now = standingAt(1.0f, 2.0f, 3.0f, 0.5f, bit(f));
+        INFO("flag " << bit(f));
+        CHECK(heartbeatRepeatsLastMovement(now, sentFrom(now)));
+    }
+}
+
+TEST_CASE("a player under way always owes the heartbeat", "[movementflags][heartbeat]") {
+    // Even with the position unchanged: running into a wall is still running.
+    for (const MovementFlags f : {MovementFlags::FORWARD, MovementFlags::BACKWARD,
+                                  MovementFlags::STRAFE_LEFT, MovementFlags::TURN_RIGHT,
+                                  MovementFlags::FALLING, MovementFlags::SWIMMING,
+                                  MovementFlags::DESCENDING}) {
+        const MovementInfo now = standingAt(1.0f, 2.0f, 3.0f, 0.5f, bit(f));
+        INFO("flag " << bit(f));
+        CHECK_FALSE(heartbeatRepeatsLastMovement(now, sentFrom(now)));
+    }
+}
+
+TEST_CASE("being moved with no flag to show for it is reported", "[movementflags][heartbeat]") {
+    const MovementInfo sent = standingAt(10.0f, 20.0f, 30.0f, 1.0f);
+    CHECK_FALSE(heartbeatRepeatsLastMovement(standingAt(10.5f, 20.0f, 30.0f, 1.0f), sentFrom(sent)));
+    CHECK_FALSE(heartbeatRepeatsLastMovement(standingAt(10.0f, 19.5f, 30.0f, 1.0f), sentFrom(sent)));
+    CHECK_FALSE(heartbeatRepeatsLastMovement(standingAt(10.0f, 20.0f, 30.2f, 1.0f), sentFrom(sent)));
+}
+
+TEST_CASE("turning on the spot is reported", "[movementflags][heartbeat]") {
+    const MovementInfo sent = standingAt(10.0f, 20.0f, 30.0f, 1.0f);
+    CHECK_FALSE(heartbeatRepeatsLastMovement(standingAt(10.0f, 20.0f, 30.0f, 1.5f), sentFrom(sent)));
+}
+
+TEST_CASE("the same facing a full turn apart is the same facing", "[movementflags][heartbeat]") {
+    const float twoPi = 6.28318530717958647692f;
+    const MovementInfo sent = standingAt(10.0f, 20.0f, 30.0f, 0.001f);
+    CHECK(heartbeatRepeatsLastMovement(standingAt(10.0f, 20.0f, 30.0f, twoPi - 0.001f),
+                                       sentFrom(sent)));
+}
+
+TEST_CASE("a flag the server has not heard is reported", "[movementflags][heartbeat]") {
+    const MovementInfo sent = standingAt(10.0f, 20.0f, 30.0f, 1.0f);
+    const MovementInfo now =
+        standingAt(10.0f, 20.0f, 30.0f, 1.0f, bit(MovementFlags::WATER_WALK));
+    CHECK_FALSE(heartbeatRepeatsLastMovement(now, sentFrom(sent)));
+}

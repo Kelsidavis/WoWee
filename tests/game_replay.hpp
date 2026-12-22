@@ -14,8 +14,8 @@
 // The packets are built by hand, field by field as the server writes them;
 // each test says which server function it copies.
 //
-// The socket is never connected; it only keeps what the client sends, for a
-// test to read back.
+// The socket is never connected to anything; it says it is, and only keeps
+// what the client sends, for a test to read back.
 
 #include <catch_amalgamated.hpp>
 
@@ -141,6 +141,12 @@ private:
 class SentPackets : public wowee::network::WorldSocket {
 public:
     void send(const wowee::network::Packet& packet) override { sent_.push_back(packet); }
+
+    // Open and silent, so a test can run the client's own update loop: the
+    // loop takes a socket that is not connected for a server that hung up, and
+    // leaves the world.
+    [[nodiscard]] bool isConnected() const override { return true; }
+    void update() override {}
 
     // Everything sent with this opcode, oldest first.
     [[nodiscard]] std::vector<wowee::network::Packet> of(Opcode opcode) const {

@@ -192,9 +192,13 @@ public:
     /// before any has.
     [[nodiscard]] bool lastSentPosition(glm::vec3& out) const {
         if (!hasSentMovement_) return false;
-        out = lastSentPos_;
+        out = glm::vec3(lastSent_.x, lastSent_.y, lastSent_.z);
         return true;
     }
+    /// Whether the periodic heartbeat has nothing to tell the server: the
+    /// player is standing where, and facing as, the last packet left them.
+    /// See heartbeatRepeatsLastMovement.
+    [[nodiscard]] bool periodicHeartbeatIsRedundant() const;
     void setServerMovementAllowed(bool v) { serverMovementAllowed_ = v; }
     uint32_t& monsterMovePacketsThisTickRef() { return monsterMovePacketsThisTick_; }
     uint32_t& monsterMovePacketsDroppedThisTickRef() { return monsterMovePacketsDroppedThisTick_; }
@@ -311,7 +315,7 @@ private:
     uint32_t lastHeartbeatFlags_ = 0;
     uint64_t lastHeartbeatTransportGuid_ = 0;
     uint32_t lastNonHeartbeatMoveSendTimeMs_ = 0;
-    glm::vec3 lastSentPos_{0.0f};
+    SentMovement lastSent_;
     bool hasSentMovement_ = false;
     /// Why movement is being held back from the server, said once per stretch
     /// of it. See sendMovement.

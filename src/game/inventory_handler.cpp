@@ -1263,6 +1263,13 @@ void InventoryHandler::handleLootResponse(network::Packet& packet) {
 void InventoryHandler::handleLootReleaseResponse(network::Packet& packet) {
     (void)packet;
     const uint64_t lootGuid = currentLoot_.lootGuid;
+    // The one way the window closes that the player did not ask for and this
+    // client did not decide. Said, because from the outside it is a window
+    // that shut by itself.
+    if (lootWindowOpen_ && !currentLoot_.nothingLeft()) {
+        LOG_WARNING("Loot: the server released 0x", std::hex, lootGuid, std::dec,
+                    " with loot still in the window");
+    }
     localLootState_.erase(lootGuid);
     lootWindowOpen_ = false;
     if (owner_.lootWindowCallbackRef()) owner_.lootWindowCallbackRef()(false);

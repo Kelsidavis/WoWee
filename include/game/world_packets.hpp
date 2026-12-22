@@ -10,6 +10,7 @@
 #include "game/flat_field_map.hpp"
 #include <array>
 #include <vector>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -498,6 +499,38 @@ struct MovementInfo {
         return (flags & flyMask) == flyMask;
     }
 };
+
+/// What the last movement packet that went out told the server.
+struct SentMovement {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float orientation = 0.0f;
+    uint32_t flags = 0;
+};
+
+/// Whether a heartbeat sent now would repeat what the server already has.
+///
+/// The original client sends heartbeats while it is under way and nothing
+/// while it stands. A heartbeat from a standstill is not harmless: MaNGOS
+/// Zero, One and Two take every movement packet for the player walking off
+/// and release whatever they are looting, so the loot window closed by itself
+/// within a heartbeat of opening.
+///
+/// Measured against the last packet of any kind rather than the last
+/// heartbeat - a MSG_MOVE_STOP has already said where the player came to
+/// rest. Anything that moved or turned them since, with no flag to show for
+/// it, still gets reported.
+[[nodiscard]] inline bool heartbeatRepeatsLastMovement(const MovementInfo& now,
+                                                       const SentMovement& sent) {
+    if ((now.flags & kLocomotionFlags) != 0) return false;
+    if (now.flags != sent.flags) return false;
+    constexpr float kTwoPi = 6.28318530717958647692f;
+    return std::abs(now.x - sent.x) < 0.01f &&
+           std::abs(now.y - sent.y) < 0.01f &&
+           std::abs(now.z - sent.z) < 0.01f &&
+           std::abs(std::remainder(now.orientation - sent.orientation, kTwoPi)) < 0.01f;
+}
 
 /**
  * Movement packet builder

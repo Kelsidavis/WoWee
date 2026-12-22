@@ -850,7 +850,8 @@ void MovementHandler::sendMovement(Opcode opcode) {
         ? owner_.getPacketParsers()->buildMovementPacket(opcode, wireInfo, owner_.getPlayerGuid())
         : MovementPacket::build(opcode, wireInfo, owner_.getPlayerGuid());
     owner_.getSocket()->send(packet);
-    lastSentPos_ = glm::vec3(movementInfo.x, movementInfo.y, movementInfo.z);
+    lastSent_ = SentMovement{movementInfo.x, movementInfo.y, movementInfo.z,
+                             movementInfo.orientation, movementInfo.flags};
     hasSentMovement_ = true;
     if (movementHeldReason_) {
         LOG_WARNING("Movement: sending again (was held while ", movementHeldReason_, ")");
@@ -867,6 +868,16 @@ void MovementHandler::sendMovement(Opcode opcode) {
     } else {
         lastNonHeartbeatMoveSendTimeMs_ = movementInfo.time;
     }
+}
+
+bool MovementHandler::periodicHeartbeatIsRedundant() const {
+    if (!hasSentMovement_) return false;
+    // A taxi and a transport both carry the player without a flag that says
+    // they are moving, and the position sent from a transport is composed at
+    // send time rather than read from movementInfo.
+    if (onTaxiFlight_ || taxiMountActive_ || taxiActivatePending_ || taxiClientActive_) return false;
+    if (owner_.isOnTransport()) return false;
+    return heartbeatRepeatsLastMovement(movementInfo, lastSent_);
 }
 
 // ============================================================
