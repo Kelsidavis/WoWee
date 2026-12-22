@@ -3,8 +3,6 @@
 #include "core/logger.hpp"
 #include "core/data_paths.hpp"
 #include <chrono>
-#include <thread>
-#include <atomic>
 #include <fstream>
 #include <cstring>
 #include <cstdlib>
@@ -81,7 +79,9 @@ bool WardenMemory::parsePE(const std::vector<uint8_t>& fileData) {
              " Sections=", std::dec, numSections);
 
     // Allocate flat image (zero-filled)
-    image_.resize(imageSize_, 0);
+    image_.assign(imageSize_, 0);
+    sectionStarts_.clear();
+    codePatternCache_.clear();
 
     // Copy headers
     uint32_t headerCopy = std::min({sizeOfHeaders, imageSize_, static_cast<uint32_t>(fileData.size())});
@@ -114,6 +114,7 @@ bool WardenMemory::parsePE(const std::vector<uint8_t>& fileData) {
         copySize = std::min({copySize, maxFromFile, maxFromImage});
 
         std::memcpy(image_.data() + virtualAddr, fileData.data() + rawDataOffset, copySize);
+        sectionStarts_.push_back(virtualAddr);
 
         LOG_INFO("WardenMemory:   Section '", secName,
                  "' VA=0x", std::hex, imageBase_ + virtualAddr,
@@ -979,16 +980,15 @@ void WardenMemory::verifyWardenScanEntries() {
 }
 
 bool WardenMemory::searchCodePattern(const uint8_t seed[4], const uint8_t expectedHash[20],
-                                     uint8_t patternLen, bool imageOnly,
-                                     uint32_t hintOffset, bool hintOnly) const {
+                                     uint8_t patternLen, uint32_t offset) const {
     if (!loaded_ || patternLen == 0) return false;
 
-    // Build cache key from all inputs: seed(4) + hash(20) + patLen(1) + imageOnly(1)
-    std::string cacheKey(26, '\0');
+    // seed(4) + hash(20) + patLen(1) + offset(4)
+    std::string cacheKey(29, '\0');
     std::memcpy(&cacheKey[0], seed, 4);
     std::memcpy(&cacheKey[4], expectedHash, 20);
-    cacheKey[24] = patternLen;
-    cacheKey[25] = imageOnly ? 1 : 0;
+    cacheKey[24] = static_cast<char>(patternLen);
+    std::memcpy(&cacheKey[25], &offset, 4);
 
     auto cacheIt = codePatternCache_.find(cacheKey);
     if (cacheIt != codePatternCache_.end()) {
@@ -996,117 +996,54 @@ bool WardenMemory::searchCodePattern(const uint8_t seed[4], const uint8_t expect
     }
 
     const WardenHmacSha1 hmac(seed, 4);
-
-    // --- Fast path: check the hint offset directly (single HMAC) ---
-    // The PAGE_A offset field is the RVA where the server expects the pattern.
-    if (hintOffset > 0 && hintOffset + patternLen <= imageSize_) {
-        if (hmac.matches(image_.data() + hintOffset, patternLen, expectedHash)) {
-            LOG_DEBUG("WardenMemory: Code pattern found at hint RVA 0x", std::hex,
-                        hintOffset, std::dec, " (direct hit)");
-            codePatternCache_[cacheKey] = true;
-            return true;
-        }
-    }
-
-    // --- Wider hint window: search ±4096 bytes around hint offset ---
-    if (hintOffset > 0) {
-        size_t winStart = (hintOffset > 4096) ? hintOffset - 4096 : 0;
-        size_t winEnd = std::min(static_cast<size_t>(hintOffset) + 4096 + patternLen,
-                                 static_cast<size_t>(imageSize_));
-        if (winEnd > winStart + patternLen) {
-            for (size_t i = winStart; i + patternLen <= winEnd; i++) {
-                if (i == hintOffset) continue; // already checked
-                if (hmac.matches(image_.data() + i, patternLen, expectedHash)) {
-                    LOG_DEBUG("WardenMemory: Code pattern found at RVA 0x", std::hex, i,
-                                std::dec, " (hint window, delta=", static_cast<int>(i) - static_cast<int>(hintOffset), ")");
-                    codePatternCache_[cacheKey] = true;
-                    return true;
-                }
-            }
-        }
-    }
-
-    // If hint-only mode, skip the expensive brute-force search.
-    if (hintOnly) return false;
-
-    // --- Brute-force fallback: search all PE sections ---
-    struct Range { size_t start; size_t end; };
-    std::vector<Range> ranges;
-
-    if (imageOnly && image_.size() >= 64) {
-        uint32_t peOffset = image_[0x3C] | (uint32_t(image_[0x3D]) << 8)
-                          | (uint32_t(image_[0x3E]) << 16) | (uint32_t(image_[0x3F]) << 24);
-        if (peOffset + 4 + 20 <= image_.size()) {
-            uint16_t numSections = image_[peOffset+4+2] | (uint16_t(image_[peOffset+4+3]) << 8);
-            uint16_t optHeaderSize = image_[peOffset+4+16] | (uint16_t(image_[peOffset+4+17]) << 8);
-            size_t secTable = peOffset + 4 + 20 + optHeaderSize;
-            for (uint16_t i = 0; i < numSections; i++) {
-                size_t secOfs = secTable + i * 40;
-                if (secOfs + 40 > image_.size()) break;
-                uint32_t va = image_[secOfs+12] | (uint32_t(image_[secOfs+13]) << 8)
-                            | (uint32_t(image_[secOfs+14]) << 16) | (uint32_t(image_[secOfs+15]) << 24);
-                uint32_t vsize = image_[secOfs+8] | (uint32_t(image_[secOfs+9]) << 8)
-                               | (uint32_t(image_[secOfs+10]) << 16) | (uint32_t(image_[secOfs+11]) << 24);
-                size_t rEnd = std::min(static_cast<size_t>(va + vsize), static_cast<size_t>(imageSize_));
-                if (va + patternLen <= rEnd)
-                    ranges.push_back({.start = va, .end = rEnd});
-            }
-        }
-    }
-
-    if (ranges.empty()) {
-        if (patternLen <= imageSize_)
-            ranges.push_back({.start = 0, .end = imageSize_});
-    }
-
-    auto bruteStart = std::chrono::steady_clock::now();
-    LOG_DEBUG("WardenMemory: Brute-force searching ", ranges.size(), " section(s), hint=0x",
-                std::hex, hintOffset, std::dec, " patLen=", static_cast<int>(patternLen));
-
-    // Every position of every section, split across the cores; a hit stops
-    // the rest. The answer is the same whichever thread finds it.
-    size_t totalPositions = 0;
-    for (const auto& r : ranges) totalPositions += r.end - r.start - patternLen + 1;
-    const unsigned threadCount = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
-    std::atomic<bool> found{false};
-    std::atomic<size_t> foundAt{0};
-    auto scan = [&](unsigned part) {
-        for (const auto& r : ranges) {
-            const size_t positions = r.end - r.start - patternLen + 1;
-            const size_t chunk = (positions + threadCount - 1) / threadCount;
-            const size_t begin = r.start + std::min(positions, size_t(part) * chunk);
-            const size_t end = r.start + std::min(positions, size_t(part + 1) * chunk);
-            for (size_t i = begin; i < end; ++i) {
-                if ((i & 0xFFF) == 0 && found.load(std::memory_order_relaxed)) return;
-                if (hmac.matches(image_.data() + i, patternLen, expectedHash)) {
-                    foundAt.store(i);
-                    found.store(true);
-                    return;
-                }
-            }
-        }
+    const auto matchesAt = [&](size_t at) {
+        return at + patternLen <= image_.size() &&
+               hmac.matches(image_.data() + at, patternLen, expectedHash);
     };
-    {
-        std::vector<std::thread> workers;
-        for (unsigned t = 1; t < threadCount; ++t) workers.emplace_back(scan, t);
-        scan(0);
-        for (auto& w : workers) w.join();
-    }
-    if (found) {
-        auto elapsed = std::chrono::duration<float>(
-            std::chrono::steady_clock::now() - bruteStart).count();
-        LOG_DEBUG("WardenMemory: Code pattern found at RVA 0x", std::hex, foundAt.load(), std::dec,
-                  " (", threadCount, " threads, ", elapsed, "s)");
-        codePatternCache_[cacheKey] = true;
-        return true;
+    const auto answer = [&](bool found) {
+        codePatternCache_[cacheKey] = found;
+        return found;
+    };
+
+    // Where the client itself looks. A code scan is not a search: the module
+    // hashes `patternLen` bytes at `offset` from the start of each executable
+    // memory segment and compares, one hash a segment. Every section's start
+    // is tried rather than .text alone, which costs five more hashes and does
+    // not depend on which of them a build marks executable.
+    for (uint32_t start : sectionStarts_) {
+        if (matchesAt(static_cast<size_t>(start) + offset)) {
+            LOG_DEBUG("WardenMemory: Code pattern found at RVA 0x", std::hex, start + offset,
+                      std::dec, " (section start 0x", std::hex, start, std::dec, ")");
+            return answer(true);
+        }
     }
 
-    auto elapsed = std::chrono::duration<float>(
-        std::chrono::steady_clock::now() - bruteStart).count();
-    LOG_DEBUG("WardenMemory: Code pattern NOT found after ", totalPositions, " positions in ",
-                ranges.size(), " section(s) on ", threadCount, " threads, took ", elapsed, "s");
-    codePatternCache_[cacheKey] = false;
-    return false;
+    // The offset read against the image base instead, and a page either side
+    // of it. Not what the client does, and kept because it is what this did
+    // before the scan was understood: a server whose scans passed on the
+    // strength of it should go on passing.
+    if (offset > 0) {
+        if (matchesAt(offset)) {
+            LOG_DEBUG("WardenMemory: Code pattern found at RVA 0x", std::hex, offset, std::dec);
+            return answer(true);
+        }
+        const size_t winStart = (offset > 4096) ? offset - 4096 : 0;
+        const size_t winEnd = std::min(static_cast<size_t>(offset) + 4096 + patternLen, image_.size());
+        for (size_t i = winStart; i + patternLen <= winEnd; i++) {
+            if (i == offset) continue;  // just tried
+            if (matchesAt(i)) {
+                LOG_DEBUG("WardenMemory: Code pattern found at RVA 0x", std::hex, i, std::dec,
+                          " (delta=", static_cast<int>(i) - static_cast<int>(offset), ")");
+                return answer(true);
+            }
+        }
+    }
+
+    // And nowhere else. This used to go on to hash every position of the
+    // image on every core - ten million HMACs, six seconds of processor time a
+    // scan - to give the answer the lines above already had: a pattern the
+    // client would not find at its offset is one the server is told is absent.
+    return answer(false);
 }
 
 } // namespace game

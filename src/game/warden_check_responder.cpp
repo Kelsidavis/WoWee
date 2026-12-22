@@ -1,5 +1,6 @@
 #include "game/warden_check_responder.hpp"
 #include "game/warden_constants.hpp"
+#include "game/warden_hmac.hpp"
 #include "game/warden_memory.hpp"
 #include "auth/crypto.hpp"
 #include "core/logger.hpp"
@@ -263,11 +264,15 @@ std::vector<uint8_t> buildWardenCheckResponse(const std::vector<uint8_t>& reques
                     if (isKnownWantedCodeScan(seed, sha1, off, patLen)) {
                         found = true;
                     } else if (ctx.memory && ctx.memory->isLoaded() && patLen > 0) {
-                        const bool hintOnly = (ct == CT_PAGE_A && ctx.turtle);
-                        found = ctx.memory->searchCodePattern(seed, sha1, patLen, ct == CT_PAGE_A, off, hintOnly);
-                        if (!found && !hintOnly && ctx.moduleImage && ctx.moduleImageSize >= patLen) {
+                        found = ctx.memory->searchCodePattern(seed, sha1, patLen, off);
+                        // The module's own code, which a server's sanity scans
+                        // look in. Small enough to try every position of.
+                        // Turtle's PAGE_A scans are of the executable alone.
+                        const bool skipModule = (ct == CT_PAGE_A && ctx.turtle);
+                        if (!found && !skipModule && ctx.moduleImage && ctx.moduleImageSize >= patLen) {
+                            const WardenHmacSha1 hmac(seed, 4);
                             for (size_t i = 0; i + patLen <= ctx.moduleImageSize; ++i) {
-                                if (hmacSha1Matches(seed, ctx.moduleImage + i, patLen, sha1)) { found = true; break; }
+                                if (hmac.matches(ctx.moduleImage + i, patLen, sha1)) { found = true; break; }
                             }
                         }
                     }

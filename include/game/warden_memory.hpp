@@ -44,18 +44,14 @@ public:
     [[nodiscard]] bool isLoaded() const { return loaded_; }
 
     /**
-     * Search PE image for a byte pattern matching HMAC-SHA1(seed, pattern).
-     * Used for FIND_MEM_IMAGE_CODE_BY_HASH and FIND_CODE_BY_HASH scans.
-     * @param seed 4-byte HMAC key
-     * @param expectedHash 20-byte expected HMAC-SHA1 digest
-     * @param patternLen Length of the pattern to search for
-     * @param imageOnly If true, search only executable sections (.text)
-     * @param hintOffset RVA hint from PAGE_A request - check this position first
-     * @return true if a matching pattern was found in the PE image
+     * Whether a code scan (FIND_CODE_BY_HASH, FIND_MEM_IMAGE_CODE_BY_HASH)
+     * finds its pattern in this image: `patternLen` bytes whose
+     * HMAC-SHA1 under `seed` is `expectedHash`, at `offset` from the start of
+     * a section. The client hashes that one place in each executable segment;
+     * it does not search for the pattern.
      */
     bool searchCodePattern(const uint8_t seed[4], const uint8_t expectedHash[20],
-                           uint8_t patternLen, bool imageOnly,
-                           uint32_t hintOffset = 0, bool hintOnly = false) const;
+                           uint8_t patternLen, uint32_t offset) const;
 
     /** Write a little-endian uint32 at the given virtual address in the PE image. */
     void writeLE32(uint32_t va, uint32_t value);
@@ -81,8 +77,11 @@ private:
     [[nodiscard]] std::string findWowExe(uint16_t build, const std::string& expansionId) const;
     static uint32_t expectedImageSizeForBuild(uint16_t build, bool isTurtle);
 
-    // Cache for searchCodePattern results to avoid repeated 5-second brute-force searches.
-    // Key: hex string of seed(4)+hash(20)+patLen(1)+imageOnly(1) = 26 bytes.
+    /// Where each section starts, as an offset into image_.
+    std::vector<uint32_t> sectionStarts_;
+
+    // What searchCodePattern has already answered, so a scan a server repeats
+    // is not hashed again. Key: seed(4) + hash(20) + patLen(1) + offset(4).
     mutable std::unordered_map<std::string, bool> codePatternCache_;
 };
 

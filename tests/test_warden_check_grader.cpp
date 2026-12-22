@@ -380,3 +380,102 @@ TEST_CASE("CMaNGOS build 8606 memory checks match the supplied 2.4.3 executable"
         CHECK(failures.empty());
     }
 }
+
+// ── Where a code scan looks ─────────────────────────────────────────────────
+//
+// The module does not search for a scan's pattern. It hashes the bytes at the
+// scan's offset from the start of each executable memory segment and compares
+// (vmangos, WardenScan.hpp: "scan the start of each executable memory
+// segment"). Answering by hashing every position of the executable instead
+// cost six seconds of processor time a scan, and could only add answers the
+// client would not give.
+
+namespace {
+
+// A PE32 image of 0x10000 bytes with one section, .text, at 0x1000. Enough
+// header for WardenMemory to map it; the section is filled so no two places
+// in it hold the same bytes.
+std::filesystem::path syntheticExe() {
+    std::vector<uint8_t> file(0x10000, 0);
+    auto put16 = [&](size_t at, uint16_t v) { file[at] = uint8_t(v); file[at + 1] = uint8_t(v >> 8); };
+    auto put32 = [&](size_t at, uint32_t v) { for (int i = 0; i < 4; ++i) file[at + i] = uint8_t(v >> (8 * i)); };
+    file[0] = 'M'; file[1] = 'Z';
+    const size_t pe = 0x80;
+    put32(0x3C, pe);
+    file[pe] = 'P'; file[pe + 1] = 'E';
+    const size_t coff = pe + 4;
+    put16(coff + 2, 1);         // sections
+    put16(coff + 16, 0xE0);     // optional header size
+    const size_t opt = coff + 20;
+    put16(opt, 0x10B);          // PE32
+    put32(opt + 28, 0x400000);  // image base
+    put32(opt + 56, 0x10000);   // image size
+    put32(opt + 60, 0x400);     // header size
+    const size_t sec = opt + 0xE0;
+    std::memcpy(&file[sec], ".text", 5);
+    put32(sec + 8, 0xF000);     // virtual size
+    put32(sec + 12, 0x1000);    // virtual address
+    put32(sec + 16, 0xF000);    // raw size
+    put32(sec + 20, 0x1000);    // raw offset
+    uint32_t x = 0x12345678u;
+    for (size_t i = 0x1000; i < file.size(); ++i) {
+        x = x * 1664525u + 1013904223u;
+        file[i] = uint8_t(x >> 24);
+    }
+    const auto path = std::filesystem::temp_directory_path() / "wowee_test_code_scan.exe";
+    std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(file.data()),
+                                                static_cast<std::streamsize>(file.size()));
+    return path;
+}
+
+// The scan a server would send for the 16 bytes at `at` in the mapped image.
+bool scanFinds(const WardenMemory& memory, const std::filesystem::path& exe, uint32_t at, uint32_t offset) {
+    std::ifstream f(exe, std::ios::binary);
+    const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const uint8_t seed[4] = {0xDE, 0xAD, 0xBE, 0xEF};
+    uint8_t hash[SHA_DIGEST_LENGTH];
+    unsigned int hashLen = 0;
+    HMAC(EVP_sha1(), seed, 4, bytes.data() + at, 16, hash, &hashLen);
+    return memory.searchCodePattern(seed, hash, 16, offset);
+}
+
+}  // namespace
+
+TEST_CASE("a code scan finds its pattern at its offset into the section", "[wardengrader][codescan]") {
+    const auto exe = syntheticExe();
+    WardenMemory memory;
+    REQUIRE(memory.loadFromFile(exe.string()));
+    // .text starts at 0x1000, so offset 0x8000 into it is 0x9000 in the image.
+    CHECK(scanFinds(memory, exe, 0x9000, 0x8000));
+}
+
+TEST_CASE("a code scan does not find a pattern that is somewhere else", "[wardengrader][codescan]") {
+    const auto exe = syntheticExe();
+    WardenMemory memory;
+    REQUIRE(memory.loadFromFile(exe.string()));
+    // The bytes at 0x9000 are in the image, and a scan pointed at offset 0x100
+    // is not looking there: the client would hash 0x1100 and say no.
+    CHECK_FALSE(scanFinds(memory, exe, 0x9000, 0x100));
+    // Nor one with no offset at all, which used to mean search everywhere.
+    CHECK_FALSE(scanFinds(memory, exe, 0x9000, 0));
+}
+
+TEST_CASE("a code scan still finds a pattern within a page of its offset from the image base",
+          "[wardengrader][codescan]") {
+    const auto exe = syntheticExe();
+    WardenMemory memory;
+    REQUIRE(memory.loadFromFile(exe.string()));
+    CHECK(scanFinds(memory, exe, 0x5000, 0x5000));
+    CHECK(scanFinds(memory, exe, 0x5000, 0x5000 - 0x800));
+    CHECK(scanFinds(memory, exe, 0x5000, 0x5000 + 0x800));
+}
+
+TEST_CASE("a repeated code scan gives the answer it gave before", "[wardengrader][codescan]") {
+    const auto exe = syntheticExe();
+    WardenMemory memory;
+    REQUIRE(memory.loadFromFile(exe.string()));
+    CHECK(scanFinds(memory, exe, 0x9000, 0x8000));
+    CHECK(scanFinds(memory, exe, 0x9000, 0x8000));
+    // The same bytes asked for at another offset are a different scan.
+    CHECK_FALSE(scanFinds(memory, exe, 0x9000, 0x100));
+}
