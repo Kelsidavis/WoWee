@@ -43,10 +43,8 @@ pack.json, so what a pack did is a question with an answer.
 """
 
 import argparse
-import hashlib
 import json
 import shutil
-import struct
 import sys
 from datetime import datetime, timezone
 from pathlib import Path

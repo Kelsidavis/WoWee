@@ -6,7 +6,6 @@ matching does not fail, it silently drops files, and the client only says so on
 a device. This runs without an extraction so it can run in CI.
 """
 
-import json
 import sys
 from pathlib import Path
 

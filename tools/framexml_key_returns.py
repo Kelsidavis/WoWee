@@ -208,7 +208,6 @@ def scan(files_text):
             if not kinds:
                 continue
             names = [v.strip() for v in m.group(1).split(",")]
-            tail = text[m.end(): m.end() + 1200]
             for pos, var in enumerate(names, start=1):
                 if pos > len(kinds):
                     continue

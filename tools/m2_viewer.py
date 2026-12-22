@@ -15,10 +15,8 @@ import shutil
 import struct
 import subprocess
 import sys
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
@@ -1323,8 +1321,6 @@ class M2ViewerWindow:
         from pygame.locals import (
             DOUBLEBUF, OPENGL, RESIZABLE, QUIT, KEYDOWN, MOUSEBUTTONDOWN,
             MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE,
-            K_SPACE, K_LEFT, K_RIGHT, K_PLUS, K_MINUS, K_EQUALS, K_r, K_w,
-            K_ESCAPE,
         )
 
         # Parse M2

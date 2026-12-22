@@ -194,7 +194,6 @@ def main():
 # click goes through, so reordering the two chunks would have stopped
 # targeting and right-click menus with nothing to say why.
 import collections as _collections
-import pathlib as _pathlib
 # Resolved from this file rather than the working directory. Both of the
 # paths below were relative to it, so the report crashed anywhere but the
 # repository root - which is where anything running it from a build

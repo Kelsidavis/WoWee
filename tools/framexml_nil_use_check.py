@@ -6,7 +6,7 @@ A call used straight in the expression is the same fault with no variable in
 between, and concatenation is a third raising context that neither covered:
 "text"..nil is an error in Lua, not the empty string.
 """
-import re, pathlib, collections, sys
+import re, pathlib, collections
 
 # Paths are resolved against the repository, not the working directory:
 # run from build/ these globs matched nothing and the report came out

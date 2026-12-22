@@ -31,7 +31,6 @@ CATEGORIES = {
     "sound": "Sound effects and music",
     "dbfilesclient": "DBC tables (the game's data tables)",
     "db": "DBC tables in CSV form",
-    "interface": "Interface art",
 }
 
 # Video and music live in their own archives and are worth naming separately,

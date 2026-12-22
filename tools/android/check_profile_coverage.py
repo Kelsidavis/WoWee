@@ -19,7 +19,6 @@ this narrows the risk rather than removing it.
 """
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path

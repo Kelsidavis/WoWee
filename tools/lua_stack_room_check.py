@@ -75,7 +75,6 @@ def main():
     scanned = 0
     for path in sorted(BINDINGS.glob("*.cpp")):
         text = path.read_text(errors="ignore")
-        base = text[:0]
         for name, start, body in functionsIn(text):
             scanned += 1
             if "lua_checkstack" in body:

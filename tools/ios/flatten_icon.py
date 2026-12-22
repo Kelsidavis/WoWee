@@ -117,8 +117,6 @@ def read_png(path):
 
 def write_png(path, width, height, pixels, with_alpha=True):
     """Write 8-bit pixels as a PNG (RGBA, or RGB when with_alpha is false)."""
-    channels = 4 if with_alpha else 3
-    stride = width * channels
     raw = bytearray()
     for y in range(height):
         raw.append(0)  # filter: none
