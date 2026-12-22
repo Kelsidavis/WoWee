@@ -350,6 +350,13 @@ private:
     bool createLogicalDevice();
     bool createAllocator();
     bool createSwapchain(int width, int height);
+    /// The swapchain this context asks the surface for: format, usage, image
+    /// count, transform and present mode. The first build and every rebuild
+    /// ask for the same thing, and differ only in what they do with the
+    /// swapchain being replaced.
+    vkb::Result<vkb::Swapchain> buildSwapchain(int width, int height, VkSwapchainKHR oldSwapchain);
+    /// Takes the handle, format, extent, images and views of a built swapchain.
+    void adoptSwapchain(vkb::Swapchain& built);
     void destroySwapchain();
     bool createCommandPools();
     bool createSyncObjects();

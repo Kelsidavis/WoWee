@@ -1312,15 +1312,11 @@ void VkContext::savePipelineCache() {
 /// caller is no worse off than before.
 /// Returns true when it asked for a transform the surface is not already using,
 /// which makes VK_SUBOPTIMAL_KHR the permanent answer from then on.
-
-
+///
+/// Not built for iOS, where the surface supports only the identity transform
+/// (Info.plist locks the app to landscape): buildSwapchain logs the surface's
+/// capabilities there instead.
 #if !defined(WOWEE_IOS)
-// Ask for a swapchain in the window's own orientation rather than the
-// surface's native one. A rotated display reports a non-identity transform,
-// and presenting without pre-transforming to match shows the image rotated;
-// on iOS the surface supports only the identity transform (Info.plist locks
-// the app to landscape), so the iOS path below skips this and logs the
-// capabilities instead.
 static bool requestIdentityTransform(vkb::SwapchainBuilder& builder,
                                      VkPhysicalDevice physicalDevice,
                                      VkSurfaceKHR surface) {
@@ -1339,7 +1335,8 @@ static bool requestIdentityTransform(vkb::SwapchainBuilder& builder,
 }
 #endif
 
-bool VkContext::createSwapchain(int width, int height) {
+vkb::Result<vkb::Swapchain> VkContext::buildSwapchain(int width, int height,
+                                                      VkSwapchainKHR oldSwapchain) {
     vkb::SwapchainBuilder swapchainBuilder{physicalDevice, device, surface};
 
     auto& builder = swapchainBuilder
@@ -1347,7 +1344,7 @@ bool VkContext::createSwapchain(int width, int height) {
         .set_desired_extent(static_cast<uint32_t>(width), static_cast<uint32_t>(height))
         .set_image_usage_flags(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
         .set_desired_min_image_count(2)
-        .set_old_swapchain(swapchain);
+        .set_old_swapchain(oldSwapchain);
 
 #if defined(WOWEE_IOS)
     // On iOS the surface supports only the identity transform, so there is no
@@ -1383,7 +1380,19 @@ bool VkContext::createSwapchain(int width, int height) {
                     vsync_ ? "FIFO (vsync on)" : "IMMEDIATE (vsync off)");
     }
 
-    auto swapRet = builder.build();
+    return builder.build();
+}
+
+void VkContext::adoptSwapchain(vkb::Swapchain& built) {
+    swapchain = built.swapchain;
+    swapchainFormat = built.image_format;
+    swapchainExtent = built.extent;
+    swapchainImages = built.get_images().value();
+    swapchainImageViews = built.get_image_views().value();
+}
+
+bool VkContext::createSwapchain(int width, int height) {
+    auto swapRet = buildSwapchain(width, height, swapchain);
 
     if (!swapRet) {
         LOG_ERROR("Failed to create Vulkan swapchain: ", swapRet.error().message());
@@ -1395,12 +1404,7 @@ bool VkContext::createSwapchain(int width, int height) {
         destroySwapchain();
     }
 
-    auto vkbSwap = swapRet.value();
-    swapchain = vkbSwap.swapchain;
-    swapchainFormat = vkbSwap.image_format;
-    swapchainExtent = vkbSwap.extent;
-    swapchainImages = vkbSwap.get_images().value();
-    swapchainImageViews = vkbSwap.get_image_views().value();
+    adoptSwapchain(swapRet.value());
 
     // Create framebuffers for ImGui render pass (created after ImGui resources)
     // Will be created in createImGuiResources or recreateSwapchain
@@ -2772,49 +2776,7 @@ bool VkContext::recreateSwapchain(int width, int height) {
 
     VkSwapchainKHR oldSwapchain = swapchain;
 
-    vkb::SwapchainBuilder swapchainBuilder{physicalDevice, device, surface};
-    auto& builder = swapchainBuilder
-        .set_desired_format({.format = VK_FORMAT_B8G8R8A8_UNORM, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR})
-        .set_desired_extent(static_cast<uint32_t>(width), static_cast<uint32_t>(height))
-        .set_image_usage_flags(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
-        .set_desired_min_image_count(2)
-        .set_old_swapchain(oldSwapchain);
-
-#if defined(WOWEE_IOS)
-    // On iOS the surface supports only the identity transform, so there is no
-    // pre-transform to request; log the capabilities so a run can verify that
-    // stayed true. (MoltenVK otherwise reports a portrait extent for a
-    // landscape window.)
-    VkSurfaceCapabilitiesKHR _caps{};
-    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &_caps) == VK_SUCCESS) {
-        LOG_WARNING("iOS surface: currentExtent=", _caps.currentExtent.width, "x", _caps.currentExtent.height,
-                    " currentTransform=0x", std::hex, _caps.currentTransform, std::dec,
-                    " supportedTransforms=0x", std::hex, _caps.supportedTransforms, std::dec);
-    }
-    presentsOffNativeTransform_ = false;
-#else
-    presentsOffNativeTransform_ = requestIdentityTransform(builder, physicalDevice, surface);
-#endif
-
-    if (vsync_) {
-        builder.set_desired_present_mode(VK_PRESENT_MODE_FIFO_KHR);
-    } else {
-        builder.set_desired_present_mode(VK_PRESENT_MODE_IMMEDIATE_KHR);
-        builder.add_fallback_present_mode(VK_PRESENT_MODE_MAILBOX_KHR);
-        builder.add_fallback_present_mode(VK_PRESENT_MODE_FIFO_RELAXED_KHR);
-    }
-
-    // Said when it changes, not on every rebuild: a window being dragged
-    // rebuilds the swapchain repeatedly and this would bury the log. A
-    // present mode is the difference between a frame rate held at the
-    // refresh and one that runs past it, so the changes are worth a line.
-    if (loggedPresentVsync_ != (vsync_ ? 1 : 0)) {
-        loggedPresentVsync_ = vsync_ ? 1 : 0;
-        LOG_WARNING("Swapchain present mode now ",
-                    vsync_ ? "FIFO (vsync on)" : "IMMEDIATE (vsync off)");
-    }
-
-    auto swapRet = builder.build();
+    auto swapRet = buildSwapchain(width, height, oldSwapchain);
 
     if (!swapRet) {
         // Destroy old swapchain now that we failed (it can't be used either)
@@ -2833,12 +2795,7 @@ bool VkContext::recreateSwapchain(int width, int height) {
         vkDestroySwapchainKHR(device, oldSwapchain, nullptr);
     }
 
-    auto vkbSwap = swapRet.value();
-    swapchain = vkbSwap.swapchain;
-    swapchainFormat = vkbSwap.image_format;
-    swapchainExtent = vkbSwap.extent;
-    swapchainImages = vkbSwap.get_images().value();
-    swapchainImageViews = vkbSwap.get_image_views().value();
+    adoptSwapchain(swapRet.value());
 
     // Resize per-image semaphore arrays if the swapchain image count changed
     {
