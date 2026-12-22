@@ -33,6 +33,7 @@
 #include <fstream>
 #include "core/app_clock.hpp"
 #include "core/config_paths.hpp"
+#include "core/coordinates.hpp"
 #include <filesystem>
 
 extern "C" {
@@ -11324,7 +11325,7 @@ void LuaEngine::dispatchMouse(float x, float y, float screenH, MouseButtons butt
                     const float radius = std::min(part->rectW, part->rectH) * 0.5f;
                     const float dx = x - cx, dy = y - cy;
                     if (radius > 0.0f) {
-                        float h = std::atan2(dy, dx) / 6.2831853f;
+                        float h = std::atan2(dy, dx) / core::coords::TWO_PI;
                         hsv[0] = h - std::floor(h);
                         hsv[1] = std::clamp(std::sqrt(dx * dx + dy * dy) / radius,
                                             0.0f, 1.0f);

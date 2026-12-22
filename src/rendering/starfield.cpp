@@ -5,6 +5,7 @@
 #include "rendering/vk_frame_data.hpp"
 #include "rendering/vk_utils.hpp"
 #include "core/logger.hpp"
+#include "core/coordinates.hpp"
 #include <glm/glm.hpp>
 #include <cmath>
 #include <random>
@@ -198,8 +199,8 @@ void StarField::generateStars() {
     // were never twice the same.
     std::mt19937 gen(0x57415245u);
     std::uniform_real_distribution<float> unitDist(0.0f, 1.0f);
-    std::uniform_real_distribution<float> thetaDist(0.0f, 2.0f * M_PI);  // 0-360 deg
-    std::uniform_real_distribution<float> twinkleDist(0.0f, 2.0f * M_PI);
+    std::uniform_real_distribution<float> thetaDist(0.0f, core::coords::TWO_PI);  // 0-360 deg
+    std::uniform_real_distribution<float> twinkleDist(0.0f, core::coords::TWO_PI);
 
     const float radius = 900.0f;  // Slightly larger than skybox
 

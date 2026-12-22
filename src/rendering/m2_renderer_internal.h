@@ -7,6 +7,7 @@
 #include "rendering/m2_track_sampler.hpp"
 #include "pipeline/m2_loader.hpp"
 #include "core/profiler.hpp"
+#include "core/coordinates.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtx/quaternion.hpp>
@@ -382,7 +383,7 @@ inline float lampFlicker(const glm::vec3& phaseSeed, float seconds,
     const glm::vec3 cell = glm::floor(phaseSeed);
     float h = std::sin(cell.x * 12.9898f + cell.y * 78.233f +
                        cell.z * 37.719f) * 43758.5453f;
-    const float phase = (h - std::floor(h)) * 6.2831853f;
+    const float phase = (h - std::floor(h)) * core::coords::TWO_PI;
     return base + slowAmp * std::sin(seconds * 1.70f + phase)
                 + fastAmp * std::sin(seconds * 3.90f + phase * 1.7f);
 }

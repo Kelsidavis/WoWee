@@ -4,6 +4,7 @@
 #include "rendering/vk_shader.hpp"
 #include "rendering/vk_utils.hpp"
 #include "core/logger.hpp"
+#include "core/coordinates.hpp"
 #include <glm/glm.hpp>
 #include <algorithm>
 #include <cmath>
@@ -243,7 +244,7 @@ void ScreenCapture::drawIndicator(VkCommandBuffer cmd, VkFramebuffer overlayFram
     const float radius = std::max(5.0f, 9.0f * scale);
     const glm::vec2 centre(static_cast<float>(extent.width) - 30.0f * scale, 30.0f * scale);
     // A slow pulse, a second from bright to dim and back.
-    const float opacity = 0.6f + 0.4f * (0.5f + 0.5f * std::cos(seconds * 6.2831853f));
+    const float opacity = 0.6f + 0.4f * (0.5f + 0.5f * std::cos(seconds * core::coords::TWO_PI));
     const glm::vec4 push(centre, radius, opacity);
 
     VkRenderPassBeginInfo rp{.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};

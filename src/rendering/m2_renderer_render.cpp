@@ -23,6 +23,7 @@
 #include "pipeline/blp_loader.hpp"
 #include "core/logger.hpp"
 #include "core/profiler.hpp"
+#include "core/coordinates.hpp"
 #include <chrono>
 #include <cctype>
 #include <glm/gtc/matrix_transform.hpp>
@@ -419,13 +420,12 @@ void M2Renderer::update(float deltaTime, const glm::vec3& cameraPos, const glm::
 
     // --- Spin instance portals ---
     static constexpr float PORTAL_SPIN_SPEED = 1.2f; // radians/sec
-    static constexpr float kTwoPi = 6.2831853f;
     for (size_t idx : portalInstanceIndices_) {
         if (idx >= instances.size()) continue;
         auto& inst = instances[idx];
         inst.portalSpinAngle += PORTAL_SPIN_SPEED * deltaTime;
-        if (inst.portalSpinAngle > kTwoPi)
-            inst.portalSpinAngle -= kTwoPi;
+        if (inst.portalSpinAngle > core::coords::TWO_PI)
+            inst.portalSpinAngle -= core::coords::TWO_PI;
         inst.rotation.z = inst.portalSpinAngle;
         inst.updateModelMatrix();
     }

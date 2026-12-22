@@ -2,6 +2,7 @@
 
 #include "ui/interface_fonts.hpp"
 #include "ui/text_edit.hpp"
+#include "core/coordinates.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,8 +12,6 @@
 namespace wowee::ui {
 
 namespace {
-
-constexpr float kPi = 3.14159265358979f;
 
 /// A number in [-1, 1] that depends only on `seed`.
 ///
@@ -225,7 +224,7 @@ void PaperUI::rule(ImVec2 a, ImVec2 b, ImU32 col, float thickness, uint32_t seed
         const float t = static_cast<float>(i) / static_cast<float>(segments);
         // Tapered to nothing at both ends, so a line still starts and stops
         // where it was asked to even though the middle of it wanders.
-        const float taper = std::sin(t * kPi);
+        const float taper = std::sin(t * core::coords::PI);
         const float off = amplitude * taper * jitterAt(seed * 131u + static_cast<uint32_t>(i));
         points[i] = ImVec2(a.x + dx * t + nx * off, a.y + dy * t + ny * off);
     }
@@ -299,8 +298,8 @@ void PaperUI::drawSheetBody(ImDrawList* dl, ImVec2 a, ImVec2 b, bool taped) {
         dl->AddLine(p0, p1, IM_COL32(0xFF, 0xFF, 0xFF, 0x55), px(1));
         dl->AddLine(p3, p2, IM_COL32(0x6B, 0x58, 0x3C, 0x33), px(1));
     };
-    strip(ImVec2(a.x, a.y), -kPi * 0.25f);
-    strip(ImVec2(b.x, a.y), kPi * 0.25f);
+    strip(ImVec2(a.x, a.y), -core::coords::PI * 0.25f);
+    strip(ImVec2(b.x, a.y), core::coords::PI * 0.25f);
 }
 
 void PaperUI::scrim(float alpha) {
@@ -555,7 +554,7 @@ void PaperUI::drawGlyph(ImDrawList* dl, ImVec2 c, float r, Glyph glyph, ImU32 co
         case Glyph::Gear: {
             dl->AddCircle(c, r * 0.52f, col, 0, t);
             for (int i = 0; i < 8; ++i) {
-                const float ang = static_cast<float>(i) * (kPi * 0.25f);
+                const float ang = static_cast<float>(i) * (core::coords::PI * 0.25f);
                 const ImVec2 in(c.x + std::cos(ang) * r * 0.58f, c.y + std::sin(ang) * r * 0.58f);
                 const ImVec2 out(c.x + std::cos(ang) * r * 0.98f, c.y + std::sin(ang) * r * 0.98f);
                 dl->AddLine(in, out, col, t);

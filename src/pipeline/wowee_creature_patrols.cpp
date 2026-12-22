@@ -1,5 +1,6 @@
 #include "pipeline/wowee_creature_patrols.hpp"
 #include "pipeline/wowee_binary_io.hpp"
+#include "core/coordinates.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -241,9 +242,8 @@ WoweeCreaturePatrol WoweeCreaturePatrolLoader::makeBoss(
     auto buildCircle = [&](float cx, float cy, float cz,
                             float radius, int n) {
         std::vector<P::Waypoint> out;
-        const float pi2 = 6.28318530718f;
         for (int k = 0; k < n; ++k) {
-            float a = pi2 * (static_cast<float>(k) /
+            float a = core::coords::TWO_PI * (static_cast<float>(k) /
                               static_cast<float>(n));
             P::Waypoint w;
             w.x = cx + radius * std::cos(a);

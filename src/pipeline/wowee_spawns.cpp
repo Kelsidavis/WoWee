@@ -123,7 +123,7 @@ WoweeSpawns WoweeSpawnsLoader::makeCamp(const std::string& catalogName) {
     // the same template entry id and the same wander radius.
     const float ringR = 4.0f;
     for (int k = 0; k < 4; ++k) {
-        float a = (k / 4.0f) * 6.2831853f;
+        float a = (k / 4.0f) * core::coords::TWO_PI;
         WoweeSpawns::Entry e;
         e.kind = WoweeSpawns::Creature;
         e.entryId = 1000;

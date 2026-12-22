@@ -1699,10 +1699,8 @@ void MovementHandler::handleMonsterMove(network::Packet& packet) {
             float travelLen = std::sqrt(travelDx * travelDx + travelDy * travelDy);
             if (travelLen > 0.5f) {
                 float travelAngle = std::atan2(-travelDy, travelDx);
-                float diff = orientation - travelAngle;
-                while (diff >  static_cast<float>(M_PI)) diff -= 2.0f * static_cast<float>(M_PI);
-                while (diff < -static_cast<float>(M_PI)) diff += 2.0f * static_cast<float>(M_PI);
-                if (std::abs(diff) > static_cast<float>(M_PI) * 0.5f) {
+                const float diff = core::coords::normalizeAngleRad(orientation - travelAngle);
+                if (std::abs(diff) > core::coords::PI * 0.5f) {
                     orientation = travelAngle;
                 }
             }
@@ -2883,9 +2881,7 @@ void MovementHandler::updateClientTaxi(float deltaTime) {
     float pitch = std::asin(std::clamp(tangentNorm.z, -1.0f, 1.0f));
 
     float currentOrientation = movementInfo.orientation;
-    float orientDiff = targetOrientation - currentOrientation;
-    while (orientDiff > core::coords::PI) orientDiff -= core::coords::TWO_PI;
-    while (orientDiff < -core::coords::PI) orientDiff += core::coords::TWO_PI;
+    const float orientDiff = core::coords::normalizeAngleRad(targetOrientation - currentOrientation);
     float roll = -orientDiff * 2.5f;
     roll = std::clamp(roll, -0.7f, 0.7f);
 

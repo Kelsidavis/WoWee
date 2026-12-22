@@ -6,6 +6,7 @@
 #include "rendering/vk_frame_data.hpp"
 #include "rendering/vk_utils.hpp"
 #include "core/logger.hpp"
+#include "core/coordinates.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <cmath>
 
@@ -201,7 +202,7 @@ void Clouds::generateMesh() {
         float ringRadius = RADIUS * std::sin(phi);
 
         for (int seg = 0; seg <= SEGMENTS; ++seg) {
-            float theta = (seg / static_cast<float>(SEGMENTS)) * (2.0f * static_cast<float>(M_PI));
+            float theta = (seg / static_cast<float>(SEGMENTS)) * core::coords::TWO_PI;
             float x = ringRadius * std::cos(theta);
             float y = ringRadius * std::sin(theta);
             vertices_.emplace_back(x, y, altZ);

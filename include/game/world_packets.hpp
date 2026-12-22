@@ -1,6 +1,7 @@
 #pragma once
 
 #include "network/packet.hpp"
+#include "core/coordinates.hpp"
 #include "game/item_text.hpp"
 #include "game/opcodes.hpp"
 #include "game/character.hpp"
@@ -525,11 +526,10 @@ struct SentMovement {
                                                        const SentMovement& sent) {
     if ((now.flags & kLocomotionFlags) != 0) return false;
     if (now.flags != sent.flags) return false;
-    constexpr float kTwoPi = 6.28318530717958647692f;
     return std::abs(now.x - sent.x) < 0.01f &&
            std::abs(now.y - sent.y) < 0.01f &&
            std::abs(now.z - sent.z) < 0.01f &&
-           std::abs(std::remainder(now.orientation - sent.orientation, kTwoPi)) < 0.01f;
+           std::abs(core::coords::normalizeAngleRad(now.orientation - sent.orientation)) < 0.01f;
 }
 
 /**

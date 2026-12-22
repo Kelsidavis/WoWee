@@ -18,6 +18,7 @@
 #include "core/logger.hpp"
 
 #include "imgui.h"
+#include "core/coordinates.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -985,7 +986,7 @@ void WidgetRenderer::drawColorPicker(ImDrawList* dl, const WidgetTree& tree,
             // The middle, which is every hue at no saturation: white.
             dl->PrimWriteVtx(ImVec2(cx, cy), uv, IM_COL32_WHITE);
             for (int seg = 0; seg < kSectors; ++seg) {
-                const float a = 6.2831853f * static_cast<float>(seg) / kSectors;
+                const float a = core::coords::TWO_PI * static_cast<float>(seg) / kSectors;
                 const float rim[3] = {static_cast<float>(seg) / kSectors, 1.0f, 1.0f};
                 float rgb[3];
                 hsvToRgb(rim, rgb);
@@ -1027,7 +1028,7 @@ void WidgetRenderer::drawColorPicker(ImDrawList* dl, const WidgetTree& tree,
             rectOf(*wheel, wx0, wy0, wx1, wy1);
             const float cx = (wx0 + wx1) * 0.5f, cy = (wy0 + wy1) * 0.5f;
             const float radius = std::min(wx1 - wx0, wy1 - wy0) * 0.5f;
-            const float angle = hsv[0] * 6.2831853f;
+            const float angle = hsv[0] * core::coords::TWO_PI;
             const float px = cx + std::cos(angle) * hsv[1] * radius;
             const float py = cy - std::sin(angle) * hsv[1] * radius;
             const float hw = (x1 - x0) * 0.5f, hh = (y1 - y0) * 0.5f;
@@ -1117,7 +1118,6 @@ void WidgetRenderer::drawCooldown(ImDrawList* dl, const Widget& w,
     // clipped to the frame so the overrun does not spill onto its neighbours.
     const ImVec2 centre((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
     const float radius = std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-    constexpr float kTwoPi = 6.2831853f;
     constexpr int kSegments = 48;
     const int used = std::max(1, static_cast<int>(kSegments * remaining));
 
@@ -1127,8 +1127,8 @@ void WidgetRenderer::drawCooldown(ImDrawList* dl, const Widget& w,
     for (int i = 0; i <= used; ++i) {
         // -pi/2 starts at the top; positive sweep runs clockwise on a screen
         // whose y grows downward.
-        const float a = -kTwoPi * 0.25f +
-                        kTwoPi * remaining * (static_cast<float>(i) / used);
+        const float a = -core::coords::TWO_PI * 0.25f +
+                        core::coords::TWO_PI * remaining * (static_cast<float>(i) / used);
         dl->PathLineTo(ImVec2(centre.x + std::cos(a) * radius,
                               centre.y + std::sin(a) * radius));
     }
@@ -1136,7 +1136,7 @@ void WidgetRenderer::drawCooldown(ImDrawList* dl, const Widget& w,
     if (w.cooldownDrawEdge) {
         // One bright spoke along the leading edge, which is what makes a slow
         // sweep readable at a glance.
-        const float edge = -kTwoPi * 0.25f + kTwoPi * remaining;
+        const float edge = -core::coords::TWO_PI * 0.25f + core::coords::TWO_PI * remaining;
         dl->AddLine(centre,
                     ImVec2(centre.x + std::cos(edge) * radius,
                            centre.y + std::sin(edge) * radius),
@@ -2876,7 +2876,7 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
                                  ImVec2((uv0.x + uv1.x) * 0.5f, (uv0.y + uv1.y) * 0.5f),
                                  col);
                 for (int i = 0; i < kSegments; ++i) {
-                    const float a = static_cast<float>(i) / kSegments * 6.2831853f;
+                    const float a = static_cast<float>(i) / kSegments * core::coords::TWO_PI;
                     const float cs = std::cos(a);
                     const float sn = std::sin(a);
                     dl->PrimWriteVtx(

@@ -490,8 +490,8 @@ static int lua_GetPlayerFacing(lua_State* L) {
     if (gh) {
         float facing = core::coords::canonicalToServerYaw(gh->getMovementInfo().orientation);
         // Normalize to [0, 2π)
-        while (facing < 0) facing += 6.2831853f;
-        while (facing >= 6.2831853f) facing -= 6.2831853f;
+        while (facing < 0) facing += core::coords::TWO_PI;
+        while (facing >= core::coords::TWO_PI) facing -= core::coords::TWO_PI;
         lua_pushnumber(L, facing);
     } else {
         lua_pushnumber(L, 0);
