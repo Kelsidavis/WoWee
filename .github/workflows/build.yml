@@ -747,6 +747,15 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+        # Gradle's downloaded plugins and libraries, kept between runs. Without
+        # them every run fetched several hundred files from Maven Central, which
+        # answers a runner's shared address with 429 often enough to fail the
+        # job before anything had been compiled.
+        cache: gradle
+        cache-dependency-path: |
+          android/*.gradle
+          android/app/*.gradle
+          android/gradle/wrapper/gradle-wrapper.properties
 
     - name: Install the NDK the project pins
       run: |
@@ -766,6 +775,22 @@ jobs:
       run: |
         export ANDROID_NDK_ROOT="${ANDROID_HOME}/ndk/28.2.13676358"
         tools/build-android-deps.sh arm64-v8a
+
+    - name: Resolve the Gradle plugins
+      working-directory: android
+      run: |
+        export ANDROID_NDK_ROOT="${ANDROID_HOME}/ndk/28.2.13676358"
+        # On its own and patiently, when the cache above did not have them. A
+        # 429 clears in minutes rather than seconds - three tries half a minute
+        # apart all met one - and waiting here repeats nothing already built.
+        for attempt in 1 2 3 4 5 6; do
+          if ./gradlew --no-daemon help > /dev/null; then
+            exit 0
+          fi
+          echo "Gradle could not resolve its plugins on attempt ${attempt}; waiting..."
+          sleep $((attempt * 60))
+        done
+        exit 1
 
     - name: Build the APK
       working-directory: android
