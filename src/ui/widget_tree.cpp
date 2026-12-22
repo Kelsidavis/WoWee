@@ -189,6 +189,15 @@ void WidgetTree::setParent(uint32_t id, uint32_t newParent) {
     }
     w->parent = newParent;
     get(newParent)->children.push_back(id);
+
+    // It may have been visible where it was, and so may everything inside it.
+    // A hidden frame above its new place has to mark its subtree again.
+    for (uint32_t up = newParent; up != 0;) {
+        Widget* p = get(up);
+        if (!p) break;
+        p->hiddenSubtreeMarked = false;
+        up = p->parent;
+    }
 }
 
 void WidgetTree::markScrollFrame(uint32_t id) {
@@ -869,9 +878,23 @@ void WidgetTree::layoutWidget(uint32_t id, float screenW, float screenH) {
     // and every ancestor shown - so placing them is arithmetic for something
     // that is neither drawn nor measured against. Of the 28018 widgets this
     // pass walked, 666 were visible; the other 97% were the 3.4ms.
-    if (const Widget* self = get(id); self && !self->visibleChain) {
-        markSubtreeHidden(id);
-        return;
+    //
+    // And once they have been marked they stay marked. Nothing but this pass
+    // makes a widget visible, and it does not go below a hidden frame, so a
+    // frame that was hidden last pass and is hidden still has nothing under
+    // it left to mark - which is nearly all of them, every frame: the walk
+    // that marked them again was most of what was left of this pass. A frame
+    // moved in underneath from somewhere visible is the one thing that can
+    // bring a visible flag with it, and setParent says so.
+    if (Widget* self = get(id)) {
+        if (!self->visibleChain) {
+            if (!self->hiddenSubtreeMarked) {
+                markSubtreeHidden(id);
+                if (Widget* marked = get(id)) marked->hiddenSubtreeMarked = true;
+            }
+            return;
+        }
+        self->hiddenSubtreeMarked = false;
     }
 
     // Resolving a child can create widgets, which reallocates widgets_ and

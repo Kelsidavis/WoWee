@@ -636,6 +636,10 @@ struct Widget {
     /// animation system.
     bool  visibleChain = false;
     bool  visible = false;      ///< visibleChain, and anchored somewhere
+    /// Hidden, and everything beneath already marked hidden by the layout
+    /// pass, so the next pass need not walk it to say so again. Cleared when
+    /// the frame is laid out visible and when something is reparented under it.
+    bool  hiddenSubtreeMarked = false;
     /// Whether the interface has been told this is on screen. Visibility is
     /// not a property a frame sets - it is shown, and every ancestor shown too
     /// - so becoming visible has to be noticed rather than announced at the
