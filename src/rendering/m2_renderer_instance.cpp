@@ -285,21 +285,8 @@ void M2Renderer::removeInstance(uint32_t instanceId) {
 
     // Rebuild the lightweight auxiliary index vectors (smoke, portal, etc.)
     // These are small vectors of indices that are rebuilt cheaply.
-    smokeInstanceIndices_.clear();
-    portalInstanceIndices_.clear();
-    animatedInstanceIndices_.clear();
-    particleOnlyInstanceIndices_.clear();
-    particleInstanceIndices_.clear();
-    for (size_t i = 0; i < instances.size(); i++) {
-        auto& ri = instances[i];
-        if (ri.cachedIsSmoke) smokeInstanceIndices_.push_back(i);
-        if (ri.cachedIsInstancePortal) portalInstanceIndices_.push_back(i);
-        if (ri.cachedHasParticleEmitters) particleInstanceIndices_.push_back(i);
-        if (ri.cachedHasAnimation && !ri.cachedDisableAnimation)
-            animatedInstanceIndices_.push_back(i);
-        else if (ri.cachedHasParticleEmitters)
-            particleOnlyInstanceIndices_.push_back(i);
-    }
+    clearKindIndices();
+    for (size_t i = 0; i < instances.size(); i++) fileKindIndices(instances[i], i);
 }
 
 void M2Renderer::setInstanceIsGameObject(uint32_t instanceId, bool isGameObject) {
@@ -437,11 +424,7 @@ void M2Renderer::clear() {
     for (auto& ids : cullSubmittedIds_) ids.clear();
     for (auto& ids : cullReadableIds_) ids.clear();
     smokeParticles.clear();
-    smokeInstanceIndices_.clear();
-    portalInstanceIndices_.clear();
-    animatedInstanceIndices_.clear();
-    particleOnlyInstanceIndices_.clear();
-    particleInstanceIndices_.clear();
+    clearKindIndices();
     smokeEmitAccum = 0.0f;
 
     // Clear texture cache so stale textures don't block loads for the next
@@ -469,11 +452,7 @@ void M2Renderer::clearInstances() {
     instanceDedupMap_.clear();
     for (auto& ids : cullSubmittedIds_) ids.clear();
     for (auto& ids : cullReadableIds_) ids.clear();
-    smokeInstanceIndices_.clear();
-    portalInstanceIndices_.clear();
-    animatedInstanceIndices_.clear();
-    particleOnlyInstanceIndices_.clear();
-    particleInstanceIndices_.clear();
+    clearKindIndices();
     smokeParticles.clear();
     smokeEmitAccum = 0.0f;
 }
@@ -487,17 +466,54 @@ void M2Renderer::resetQueryStats() {
     queryCallCount = 0;
 }
 
+void M2Renderer::cacheModelFlags(M2Instance& instance, const M2ModelGPU& model) {
+    instance.cachedHasAnimation = model.hasAnimation;
+    instance.cachedDisableAnimation = model.disableAnimation;
+    instance.cachedIsSmoke = model.isSmoke;
+    instance.cachedHasParticleEmitters = !model.particleEmitters.empty();
+    instance.cachedBoundRadius = model.boundRadius;
+    instance.cachedIsGroundDetail = model.isGroundDetail;
+    instance.cachedIsInvisibleTrap = model.isInvisibleTrap;
+    instance.cachedIsSkyBird = model.isSkyBird;
+    instance.cachedIsLightBeam = model.isLightBeam;
+    instance.cachedIsTransportDoodad = model.isTransportDoodad;
+    instance.cachedIsBoat = model.isBoat;
+    instance.cachedShadowWindFoliage = model.shadowWindFoliage;
+    instance.cachedIsLightSource = model.isLanternLike || model.isTorch ||
+                                   model.isBrazierOrFire || model.isForge ||
+                                   model.isLavaModel;
+    instance.cachedIsValid = model.isValid();
+    instance.cachedModel = &model;
+}
+
+void M2Renderer::clearKindIndices() {
+    smokeInstanceIndices_.clear();
+    portalInstanceIndices_.clear();
+    animatedInstanceIndices_.clear();
+    particleOnlyInstanceIndices_.clear();
+    particleInstanceIndices_.clear();
+    lightInstanceIndices_.clear();
+}
+
+void M2Renderer::fileKindIndices(const M2Instance& instance, size_t idx) {
+    if (instance.cachedIsSmoke) smokeInstanceIndices_.push_back(idx);
+    if (instance.cachedIsInstancePortal) portalInstanceIndices_.push_back(idx);
+    if (instance.cachedHasParticleEmitters) particleInstanceIndices_.push_back(idx);
+    if (instance.cachedHasAnimation && !instance.cachedDisableAnimation) {
+        animatedInstanceIndices_.push_back(idx);
+    } else if (instance.cachedHasParticleEmitters) {
+        particleOnlyInstanceIndices_.push_back(idx);
+    }
+    if (instance.cachedIsLightSource) lightInstanceIndices_.push_back(idx);
+}
+
 void M2Renderer::rebuildSpatialIndex() {
     spatialGrid.clear();
     instanceIndexById.clear();
     boneSeedInstanceByModel_.clear();
     instanceDedupMap_.clear();
     instanceIndexById.reserve(instances.size());
-    smokeInstanceIndices_.clear();
-    portalInstanceIndices_.clear();
-    animatedInstanceIndices_.clear();
-    particleOnlyInstanceIndices_.clear();
-    particleInstanceIndices_.clear();
+    clearKindIndices();
 
     for (size_t i = 0; i < instances.size(); i++) {
         auto& inst = instances[i];
@@ -516,20 +532,7 @@ void M2Renderer::rebuildSpatialIndex() {
             instanceDedupMap_[dk] = inst.id;
         }
 
-        if (inst.cachedIsSmoke) {
-            smokeInstanceIndices_.push_back(i);
-        }
-        if (inst.cachedIsInstancePortal) {
-            portalInstanceIndices_.push_back(i);
-        }
-        if (inst.cachedHasParticleEmitters) {
-            particleInstanceIndices_.push_back(i);
-        }
-        if (inst.cachedHasAnimation && !inst.cachedDisableAnimation) {
-            animatedInstanceIndices_.push_back(i);
-        } else if (inst.cachedHasParticleEmitters) {
-            particleOnlyInstanceIndices_.push_back(i);
-        }
+        fileKindIndices(inst, i);
 
         insertBounds(spatialGrid, inst.worldBoundsMin, inst.worldBoundsMax, inst.id);
     }

@@ -152,21 +152,10 @@ uint32_t M2Renderer::createInstance(uint32_t modelId, const glm::vec3& position,
     getTightCollisionBounds(mdlRef, localMin, localMax);
     transformAABB(instance.modelMatrix, localMin, localMax, instance.worldBoundsMin, instance.worldBoundsMax);
 
-    // Cache model flags on instance to avoid per-frame hash lookups
-    instance.cachedHasAnimation = mdlRef.hasAnimation;
-    instance.cachedDisableAnimation = mdlRef.disableAnimation;
-    instance.cachedIsSmoke = mdlRef.isSmoke;
-    instance.cachedHasParticleEmitters = !mdlRef.particleEmitters.empty();
-    instance.cachedBoundRadius = mdlRef.boundRadius;
-    instance.cachedIsGroundDetail = mdlRef.isGroundDetail;
-    instance.cachedIsInvisibleTrap = mdlRef.isInvisibleTrap;
+    cacheModelFlags(instance, mdlRef);
+    // Only an instance placed by position spins: the spin rebuilds the model
+    // matrix from position and rotation, which one placed by matrix has not got.
     instance.cachedIsInstancePortal = mdlRef.isInstancePortal;
-    instance.cachedIsSkyBird = mdlRef.isSkyBird;
-    instance.cachedIsLightBeam = mdlRef.isLightBeam;
-    instance.cachedIsTransportDoodad = mdlRef.isTransportDoodad;
-    instance.cachedIsBoat = mdlRef.isBoat;
-    instance.cachedIsValid = mdlRef.isValid();
-    instance.cachedModel = &mdlRef;
     instance.recomputeCachedCullFactors();
 
     // Initialize animation: play first sequence (usually Stand/Idle)
@@ -193,21 +182,7 @@ uint32_t M2Renderer::createInstance(uint32_t modelId, const glm::vec3& position,
     censusInstance(instance);
     instances.push_back(instance);
     size_t idx = instances.size() - 1;
-    // Track special instances for fast-path iteration
-    if (mdlRef.isSmoke) {
-        smokeInstanceIndices_.push_back(idx);
-    }
-    if (mdlRef.isInstancePortal) {
-        portalInstanceIndices_.push_back(idx);
-    }
-    if (!mdlRef.particleEmitters.empty()) {
-        particleInstanceIndices_.push_back(idx);
-    }
-    if (mdlRef.hasAnimation && !mdlRef.disableAnimation) {
-        animatedInstanceIndices_.push_back(idx);
-    } else if (!mdlRef.particleEmitters.empty()) {
-        particleOnlyInstanceIndices_.push_back(idx);
-    }
+    fileKindIndices(instances[idx], idx);
     instanceIndexById[instance.id] = idx;
     insertBounds(spatialGrid, instance.worldBoundsMin, instance.worldBoundsMax, instance.id);
 
@@ -255,21 +230,8 @@ uint32_t M2Renderer::createInstanceWithMatrix(uint32_t modelId, const glm::mat4&
     glm::vec3 localMin, localMax;
     getTightCollisionBounds(models[modelId], localMin, localMax);
     transformAABB(instance.modelMatrix, localMin, localMax, instance.worldBoundsMin, instance.worldBoundsMax);
-    // Cache model flags on instance to avoid per-frame hash lookups
     const auto& mdl2 = models[modelId];
-    instance.cachedHasAnimation = mdl2.hasAnimation;
-    instance.cachedDisableAnimation = mdl2.disableAnimation;
-    instance.cachedIsSmoke = mdl2.isSmoke;
-    instance.cachedHasParticleEmitters = !mdl2.particleEmitters.empty();
-    instance.cachedBoundRadius = mdl2.boundRadius;
-    instance.cachedIsGroundDetail = mdl2.isGroundDetail;
-    instance.cachedIsInvisibleTrap = mdl2.isInvisibleTrap;
-    instance.cachedIsSkyBird = mdl2.isSkyBird;
-    instance.cachedIsLightBeam = mdl2.isLightBeam;
-    instance.cachedIsTransportDoodad = mdl2.isTransportDoodad;
-    instance.cachedIsBoat = mdl2.isBoat;
-    instance.cachedIsValid = mdl2.isValid();
-    instance.cachedModel = &mdl2;
+    cacheModelFlags(instance, mdl2);
     instance.recomputeCachedCullFactors();
 
     // Initialize animation
@@ -301,17 +263,7 @@ uint32_t M2Renderer::createInstanceWithMatrix(uint32_t modelId, const glm::mat4&
     censusInstance(instance);
     instances.push_back(instance);
     size_t idx = instances.size() - 1;
-    if (mdl2.isSmoke) {
-        smokeInstanceIndices_.push_back(idx);
-    }
-    if (!mdl2.particleEmitters.empty()) {
-        particleInstanceIndices_.push_back(idx);
-    }
-    if (mdl2.hasAnimation && !mdl2.disableAnimation) {
-        animatedInstanceIndices_.push_back(idx);
-    } else if (!mdl2.particleEmitters.empty()) {
-        particleOnlyInstanceIndices_.push_back(idx);
-    }
+    fileKindIndices(instances[idx], idx);
     instanceIndexById[instance.id] = idx;
     insertBounds(spatialGrid, instance.worldBoundsMin, instance.worldBoundsMax, instance.id);
 
@@ -2461,7 +2413,6 @@ void M2Renderer::renderShadow(VkCommandBuffer cmd, const glm::mat4& lightSpaceMa
         if (!instance.cachedIsValid || instance.cachedIsSmoke ||
             instance.cachedIsInvisibleTrap) continue;
         if (!instance.cachedModel) continue;
-        const M2ModelGPU& model = *instance.cachedModel;
 
         // Cull casters against the light-space ortho footprint, not a
         // world-space sphere around the player. The shadow frustum extends
@@ -2473,11 +2424,14 @@ void M2Renderer::renderShadow(VkCommandBuffer cmd, const glm::mat4& lightSpaceMa
         // Orthographic projection: w == 1, NDC directly comparable.
         // Inflate by the model's bounding sphere converted to NDC
         // (shadowRadius ≈ frustum half-extent; overshoot is harmless).
-        const float margin = (model.boundRadius * instance.scale) / shadowRadius * 1.5f;
+        const float margin = (instance.cachedBoundRadius * instance.scale) / shadowRadius * 1.5f;
         if (std::abs(clip.x) > 1.0f + margin || std::abs(clip.y) > 1.0f + margin) continue;
         if (clip.z < -margin || clip.z > 1.0f + margin) continue;
 
-        shadowCasters_[model.shadowWindFoliage ? 1 : 0].emplace_back(instance.modelId, i);
+        // The instance's own copies of the model's radius and sway flag: this
+        // loop visits every instance, and following each to its model was a
+        // second memory read apiece for two values that never change.
+        shadowCasters_[instance.cachedShadowWindFoliage ? 1 : 0].emplace_back(instance.modelId, i);
     }
     for (auto& bucket : shadowCasters_) {
         std::sort(bucket.begin(), bucket.end());

@@ -245,11 +245,63 @@ struct M2Particle {
  * Instance of an M2 model in the world
  */
 struct M2Instance {
+    // ── Read for every instance, every frame ──────────────────────────────
+    //
+    // The cull upload, the shadow pass and the draw each walk every instance
+    // there is - forty thousand in a zone - and want a handful of fields from
+    // each. Kept together at the front, a walk reads the first two cache
+    // lines of an instance; spread through the struct as they were, it read
+    // the first and two more four hundred bytes further on.
     uint32_t id = 0;     // Unique instance ID
     uint32_t modelId;
     glm::vec3 position;
-    glm::vec3 rotation;  // Euler angles in degrees
     float scale;
+    glm::vec3 cachedCullCenter{0.0f};              // transformed visual-bounds center
+    float cachedPaddedRadius = 0.0f;              // sphere radius used by the cull compute
+    // Pre-computed per-instance cull factors (depend only on static flags + scale +
+    // bound radius), populated by recomputeCachedCullFactors(). The per-frame SSBO
+    // upload just multiplies by the smoothed render distance and packs the rest.
+    float cachedEffectiveMaxDistSqFactor = 1.0f;  // multiplied by maxRenderDistanceSq each frame
+    float cachedBoundRadius = 0.0f;
+    float cachedVisualRadius = 0.0f;               // transformed visual-bounds half diagonal
+    const M2ModelGPU* cachedModel = nullptr;  // Avoid per-frame hash lookups
+    // Cached model flags (set at creation to avoid per-frame hash lookups)
+    bool cachedHasAnimation = false;
+    bool cachedDisableAnimation = false;
+    bool cachedIsSmoke = false;
+    bool cachedHasParticleEmitters = false;
+    bool cachedIsGroundDetail = false;
+    bool cachedIsInvisibleTrap = false;
+    bool cachedIsInstancePortal = false;
+    bool cachedIsSkyBird = false;
+    bool cachedIsLightBeam = false;
+    bool cachedIsTransportDoodad = false;
+    bool cachedIsBoat = false;
+    /// The model sways in the wind in the shadow pass; M2ModelGPU's flag,
+    /// kept here so choosing a caster's pass does not reach for the model.
+    bool cachedShadowWindFoliage = false;
+    /// A lantern, torch, brazier, forge or lava: see gatherLocalLights.
+    bool cachedIsLightSource = false;
+    bool cachedIsValid = false;
+    // Result of the most recent GPU cull dispatch that actually covered this
+    // instance, matched back by instance ID (never by array index - see
+    // cullSubmittedIds_).  Defaults to visible so an instance created after the
+    // in-flight dispatch draws immediately instead of waiting ~2 frames for its
+    // first cull result.
+    uint8_t lastCullVisible = 1;
+    // Consecutive frames this instance has been culled (capped at 3), used for
+    // the HiZ `previouslyVisible` hysteresis.  Defaults to 2 ("not recently
+    // visible") so a freshly spawned instance skips the HiZ test rather than
+    // being judged against depth data that never contained it.
+    uint8_t hizPrevCulledFrames = 2;
+    // Server game object (mailbox, chest, node, door): exempt from the adaptive
+    // ambient-doodad distance, which collapses to ~200 units in a city and hid
+    // interactable objects long before the server stopped sending them.
+    // Set by the spawner; see M2_GAME_OBJECT_MIN_RENDER_DISTANCE.
+    bool isGameObject = false;
+
+    // ── The rest ───────────────────────────────────────────────────────────
+    glm::vec3 rotation;  // Euler angles in degrees
     glm::mat4 modelMatrix;
     glm::mat4 invModelMatrix;
     // Its RtScene instance and the matrix last given to it; see syncRtScene.
@@ -307,58 +359,20 @@ struct M2Instance {
     std::vector<std::deque<RibbonEdge>> ribbonEdges;
     std::vector<float> ribbonEdgeAccumulators; // fractional edge counter per emitter
 
-    // Cached model flags (set at creation to avoid per-frame hash lookups)
-    bool cachedHasAnimation = false;
-    bool cachedDisableAnimation = false;
-    bool cachedIsSmoke = false;
-    bool cachedHasParticleEmitters = false;
-    bool cachedIsGroundDetail = false;
-    bool cachedIsInvisibleTrap = false;
-    bool cachedIsInstancePortal = false;
-    bool cachedIsSkyBird = false;
-    bool cachedIsLightBeam = false;
-    bool cachedIsTransportDoodad = false;
-    bool cachedIsBoat = false;
     // Whether the boat sits on water: -1 not known yet, 0 no, 1 afloat.
     int8_t afloat = -1;
     uint8_t afloatTries = 0;
     float afloatRecheck = 0.0f;
-    bool cachedIsValid = false;
     bool skipCollision = false;    // Fully non-collidable visual/effect instance
     bool skipWallCollision = false; // Keep authored floors, suppress only wall blocking
-    float cachedBoundRadius = 0.0f;
-    glm::vec3 cachedCullCenter{0.0f};              // transformed visual-bounds center
-    float cachedVisualRadius = 0.0f;               // transformed visual-bounds half diagonal
-    // Pre-computed per-instance cull factors (depend only on static flags + scale +
-    // bound radius), populated by recomputeCachedCullFactors(). The per-frame SSBO
-    // upload just multiplies by the smoothed render distance and packs the rest.
-    float cachedEffectiveMaxDistSqFactor = 1.0f;  // multiplied by maxRenderDistanceSq each frame
     /// +1 playing forward, -1 playing back. See M2ModelGPU::pingPongAnim.
     float animDir = 1.0f;
     /// The reversing clock, for the bones named in pingPongBones. The ordinary
     /// animTime beside it keeps looping, so the same model can sweep a beam
     /// back and forth while its propeller turns one way.
     float animTimeAlt = 0.0f;
-    float cachedPaddedRadius = 0.0f;              // sphere radius used by the cull compute
     float portalSpinAngle = 0.0f;  // Accumulated spin angle for portal rotation
-    const M2ModelGPU* cachedModel = nullptr;  // Avoid per-frame hash lookups
 
-    // Result of the most recent GPU cull dispatch that actually covered this
-    // instance, matched back by instance ID (never by array index - see
-    // cullSubmittedIds_).  Defaults to visible so an instance created after the
-    // in-flight dispatch draws immediately instead of waiting ~2 frames for its
-    // first cull result.
-    uint8_t lastCullVisible = 1;
-    // Consecutive frames this instance has been culled (capped at 3), used for
-    // the HiZ `previouslyVisible` hysteresis.  Defaults to 2 ("not recently
-    // visible") so a freshly spawned instance skips the HiZ test rather than
-    // being judged against depth data that never contained it.
-    uint8_t hizPrevCulledFrames = 2;
-    // Server game object (mailbox, chest, node, door): exempt from the adaptive
-    // ambient-doodad distance, which collapses to ~200 units in a city and hid
-    // interactable objects long before the server stopped sending them.
-    // Set by the spawner; see M2_GAME_OBJECT_MIN_RENDER_DISTANCE.
-    bool isGameObject = false;
 
     void recomputeCachedCullFactors();
 
@@ -1148,6 +1162,20 @@ private:
     std::vector<SmokeParticle> smokeParticles;
     std::vector<size_t> smokeInstanceIndices_;  // Indices into instances[] for smoke emitters
     std::vector<size_t> portalInstanceIndices_; // Indices into instances[] for spinning portals
+    /// Lanterns, torches, braziers, forges and lava: what gatherLocalLights
+    /// looks through, in place of every instance there is.
+    std::vector<size_t> lightInstanceIndices_;
+
+    /// The model's flags an instance keeps its own copy of, so a walk over
+    /// every instance does not reach for each one's model. Everything but
+    /// cachedIsInstancePortal, which only an instance placed by position has.
+    static void cacheModelFlags(M2Instance& instance, const M2ModelGPU& model);
+    /// The lists above and the animated and particle lists: emptied, and one
+    /// instance filed under each kind it is. Every place that builds or
+    /// rebuilds `instances` goes through these two, which is what lets a list
+    /// be added without finding all six of them.
+    void clearKindIndices();
+    void fileKindIndices(const M2Instance& instance, size_t idx);
     static constexpr int MAX_SMOKE_PARTICLES = 1000;
     float smokeEmitAccum = 0.0f;
     std::mt19937 smokeRng{42};

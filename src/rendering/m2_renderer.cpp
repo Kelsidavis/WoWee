@@ -121,7 +121,11 @@ uint32_t M2Renderer::gatherLocalLights(const glm::vec3& cameraPos,
     };
     std::vector<Candidate> candidates;
 
-    for (const auto& instance : instances) {
+    // The light sources alone. This used to ask every instance in the world
+    // whether its model was one, every frame, to find the few dozen that are.
+    for (const size_t lightIdx : lightInstanceIndices_) {
+        if (lightIdx >= instances.size()) continue;
+        const auto& instance = instances[lightIdx];
         const M2ModelGPU* model = instance.cachedModel;
         if (!model || (!model->isLanternLike && !model->isTorch &&
                        !model->isBrazierOrFire && !model->isForge &&
