@@ -99,6 +99,8 @@ WidgetTree::WidgetTree() {
 void WidgetTree::reset() {
     widgets_.clear();
     missedNames_.clear();
+    visibilityPending_.clear();
+    sizePending_.clear();
     drawOrder_.clear();
     linkRects_.clear();
     scrollFrames_.clear();
@@ -158,6 +160,8 @@ uint32_t WidgetTree::create(WidgetKind kind, uint32_t parent, const std::string&
         w.effLevel = widgets_[parent].effLevel + 1;
         w.effStrata = widgets_[parent].effStrata;
     }
+    // A frame's first size report is of the size it was made with.
+    noteReportable(w);
     return id;
 }
 
@@ -250,6 +254,7 @@ void WidgetTree::hideOrphanedTooltips() {
         tip->shown = false;
         tip->visible = false;
         tip->visibleChain = false;
+        noteReportable(*tip);
     }
 }
 
@@ -374,6 +379,7 @@ void WidgetTree::setWidth(uint32_t id, float width) {
     // The layout overwrites it from the anchors, which is the final answer
     // where anchors decide the size.
     w->rectW = width;
+    noteReportable(*w);
 }
 
 void WidgetTree::setHeight(uint32_t id, float height) {
@@ -401,6 +407,7 @@ void WidgetTree::setHeight(uint32_t id, float height) {
     }
     w->height = height;
     w->rectH = height;
+    noteReportable(*w);
 }
 
 void WidgetTree::pinToCurrentPosition(uint32_t id) {
@@ -801,6 +808,7 @@ void WidgetTree::layout(float pixelW, float pixelH) {
     rootW.effStrata = rootW.strata;
     rootW.effLevel = 0;
     rootW.effScale = 1.0f;
+    noteReportable(rootW);
 
     // UIParent fills the screen and is laid out here rather than by anchors:
     // it is created before any XML is read, so it has none, and a frame with
@@ -819,6 +827,7 @@ void WidgetTree::layout(float pixelW, float pixelH) {
         ui->effStrata = ui->strata;
         ui->effLevel = 0;
         ui->effScale = 1.0f;
+        noteReportable(*ui);
         for (uint32_t child : ui->children) layoutWidget(child, screenW, screenH);
     }
 
@@ -866,6 +875,7 @@ void WidgetTree::markSubtreeHidden(uint32_t id) {
             // pass did not claim.
             c->visibleChain = false;
             c->visible = false;
+            noteReportable(*c);
         }
         markSubtreeHidden(child);
     }
@@ -917,7 +927,36 @@ void WidgetTree::layoutWidget(uint32_t id, float screenW, float screenH) {
     }
 }
 
+void WidgetTree::noteReportable(const Widget& w) {
+    if (w.visible != w.reportedVisible) visibilityPending_.insert(w.id);
+    if (w.kind == WidgetKind::Frame &&
+        (w.rectW != w.lastReportedW || w.rectH != w.lastReportedH)) {
+        sizePending_.insert(w.id);
+    }
+}
+
+uint32_t WidgetTree::takeVisibilityPending(uint32_t after) {
+    const auto next = visibilityPending_.upper_bound(after);
+    if (next == visibilityPending_.end()) return 0;
+    const uint32_t id = *next;
+    visibilityPending_.erase(next);
+    return id;
+}
+
+uint32_t WidgetTree::takeSizePending(uint32_t after) {
+    const auto next = sizePending_.upper_bound(after);
+    if (next == sizePending_.end()) return 0;
+    const uint32_t id = *next;
+    sizePending_.erase(next);
+    return id;
+}
+
 void WidgetTree::layoutWidgetSelf(uint32_t id, float screenW, float screenH) {
+    placeWidget(id, screenW, screenH);
+    if (const Widget* w = get(id)) noteReportable(*w);
+}
+
+void WidgetTree::placeWidget(uint32_t id, float screenW, float screenH) {
     Widget* w = get(id);
     if (!w) return;
     w->resolvedGen = layoutGeneration_;

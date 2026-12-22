@@ -22,6 +22,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -1000,6 +1001,32 @@ public:
     [[nodiscard]] const std::vector<uint32_t>& keyboardFrames() const { return keyboardFrames_; }
     [[nodiscard]] const std::vector<uint32_t>& playerPortraits() const { return portraitsFor("player"); }
 
+    /// The next widget whose OnShow or OnHide may be owed, and the next frame
+    /// whose OnSizeChanged may be: the smallest filed id above `after`, taken
+    /// off the list, or 0 when there is none.
+    ///
+    /// Both passes used to find these by asking every widget, every frame,
+    /// whether it was drawn the last time anyone looked or was the size it
+    /// last reported - twenty-eight thousand questions to find the handful
+    /// that had changed, and usually none. Everything that changes an answer
+    /// files the widget instead: the layout wherever it writes `visible` or a
+    /// rect, Show and Hide through noteShownToggle, and creation, because a
+    /// frame's first report is of the size it was made with.
+    ///
+    /// Ascending and one at a time rather than a list handed over, because
+    /// the handlers these passes run can file more: one above the id being
+    /// handled is reached in the same pass and one below it waits for the
+    /// next, which is what walking every id in order did.
+    uint32_t takeVisibilityPending(uint32_t after);
+    uint32_t takeSizePending(uint32_t after);
+    /// Show or Hide counted a toggle on this widget; see Widget::shownToggles.
+    void noteShownToggle(uint32_t id) { visibilityPending_.insert(id); }
+    void noteSizePending(uint32_t id) { sizePending_.insert(id); }
+    /// Whether a widget is filed, for the check that compares these lists
+    /// with the walk they replaced (WOWEE_UI_PENDING_CHECK).
+    [[nodiscard]] bool visibilityIsPending(uint32_t id) const { return visibilityPending_.contains(id); }
+    [[nodiscard]] bool sizeIsPending(uint32_t id) const { return sizePending_.contains(id); }
+
     /// The widget published under this name, or null. Names are unique in
     /// FrameXML by convention, and the last one to claim a name wins, which is
     /// what a lookup by name means there too.
@@ -1038,6 +1065,14 @@ private:
     /// The same, without descending into the children. What a single-widget
     /// resolve needs, and the body of the recursive one.
     void layoutWidgetSelf(uint32_t id, float screenW, float screenH);
+    /// layoutWidgetSelf's work; the wrapper adds the note below to every way
+    /// out of it.
+    void placeWidget(uint32_t id, float screenW, float screenH);
+    /// File a widget for the two passes that tell the interface what changed,
+    /// if it has anything for them. See takeVisibilityPending.
+    void noteReportable(const Widget& w);
+    std::set<uint32_t> visibilityPending_;
+    std::set<uint32_t> sizePending_;
     /// Resolve a widget after whatever its rect is measured from.
     void resolveChain(uint32_t id, float screenW, float screenH, int& depth);
 
