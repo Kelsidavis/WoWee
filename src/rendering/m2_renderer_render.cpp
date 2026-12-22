@@ -879,26 +879,31 @@ void M2Renderer::dispatchCullCompute(VkCommandBuffer cmd, uint32_t frameIndex, c
     // become the readable set.  Done before the upload loop overwrites them, and
     // after the early-out above, so "readable" always describes the last dispatch
     // actually recorded on this slot.
+    //
+    // The IDs themselves are written in the upload loop below, in the one
+    // walk over the instances rather than a walk of its own before it.
+    uint32_t* submittedIds = nullptr;
     if (frameIndex < 2) {
         cullReadableIds_[frameIndex].swap(cullSubmittedIds_[frameIndex]);
-        cullSubmittedIds_[frameIndex].clear();
-        cullSubmittedIds_[frameIndex].reserve(numInstances);
-        for (uint32_t i = 0; i < numInstances; i++)
-            cullSubmittedIds_[frameIndex].push_back(instances[i].id);
+        cullSubmittedIds_[frameIndex].resize(numInstances);
+        submittedIds = cullSubmittedIds_[frameIndex].data();
     }
 
     // --- Upload per-instance cull data (SSBO, binding 1) ---
     // The per-instance radius math used to be recomputed here every frame; it's
     // now precomputed once by recomputeCachedCullFactors() since it depends only
     // on static instance state (scale, bound radius, animation/ground flags).
-    if (cullInputMapped_[frameIndex]) {
-        auto* input = static_cast<CullInstanceGPU*>(cullInputMapped_[frameIndex]);
+    auto* input = static_cast<CullInstanceGPU*>(cullInputMapped_[frameIndex]);
+    if (input || submittedIds) {
+        const float viewDistance = cappedViewDistance();
         for (uint32_t i = 0; i < numInstances; i++) {
             const auto& inst = instances[i];
+            if (submittedIds) submittedIds[i] = inst.id;
+            if (!input) continue;
             float effectiveMaxDistSq = rendering::m2InstanceMaxDistSq(
                 maxRenderDistanceSq, inst.cachedEffectiveMaxDistSqFactor,
                 inst.isGameObject, rendering::M2_GAME_OBJECT_MIN_RENDER_DISTANCE,
-                cappedViewDistance(),
+                viewDistance,
                 inst.cachedIsGroundDetail, groundDetailMaxDistance_);
             if (inst.cachedIsSkyBird && inst.cachedHasAnimation && !inst.cachedDisableAnimation) {
                 constexpr float kBirdMaxDistSq =

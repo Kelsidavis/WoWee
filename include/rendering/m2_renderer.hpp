@@ -251,20 +251,13 @@ struct M2Instance {
     // there is - forty thousand in a zone - and want a handful of fields from
     // each. Kept together at the front, a walk reads the first two cache
     // lines of an instance; spread through the struct as they were, it read
-    // the first and two more four hundred bytes further on.
+    // the first and two more four hundred bytes further on. The flags come
+    // before the cull sphere so that everything the cull upload wants - the
+    // id, the flags, the sphere and its distance factor - is in the first.
     uint32_t id = 0;     // Unique instance ID
     uint32_t modelId;
     glm::vec3 position;
     float scale;
-    glm::vec3 cachedCullCenter{0.0f};              // transformed visual-bounds center
-    float cachedPaddedRadius = 0.0f;              // sphere radius used by the cull compute
-    // Pre-computed per-instance cull factors (depend only on static flags + scale +
-    // bound radius), populated by recomputeCachedCullFactors(). The per-frame SSBO
-    // upload just multiplies by the smoothed render distance and packs the rest.
-    float cachedEffectiveMaxDistSqFactor = 1.0f;  // multiplied by maxRenderDistanceSq each frame
-    float cachedBoundRadius = 0.0f;
-    float cachedVisualRadius = 0.0f;               // transformed visual-bounds half diagonal
-    const M2ModelGPU* cachedModel = nullptr;  // Avoid per-frame hash lookups
     // Cached model flags (set at creation to avoid per-frame hash lookups)
     bool cachedHasAnimation = false;
     bool cachedDisableAnimation = false;
@@ -299,6 +292,15 @@ struct M2Instance {
     // interactable objects long before the server stopped sending them.
     // Set by the spawner; see M2_GAME_OBJECT_MIN_RENDER_DISTANCE.
     bool isGameObject = false;
+    glm::vec3 cachedCullCenter{0.0f};              // transformed visual-bounds center
+    float cachedPaddedRadius = 0.0f;              // sphere radius used by the cull compute
+    // Pre-computed per-instance cull factors (depend only on static flags + scale +
+    // bound radius), populated by recomputeCachedCullFactors(). The per-frame SSBO
+    // upload just multiplies by the smoothed render distance and packs the rest.
+    float cachedEffectiveMaxDistSqFactor = 1.0f;  // multiplied by maxRenderDistanceSq each frame
+    float cachedBoundRadius = 0.0f;
+    float cachedVisualRadius = 0.0f;               // transformed visual-bounds half diagonal
+    const M2ModelGPU* cachedModel = nullptr;  // Avoid per-frame hash lookups
 
     // ── The rest ───────────────────────────────────────────────────────────
     glm::vec3 rotation;  // Euler angles in degrees
