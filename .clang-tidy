@@ -48,8 +48,10 @@
 #   readability-misplaced-array-index (3)
 #       all container()[key] = value. The check looks for index[array].
 #   bugprone-switch-missing-default-case (4)
+#   bugprone-unhandled-code-paths
 #       the switched-over variable already holds its intended default, eg
-#       float maxDist = 28.0f. A default label would restate it.
+#       float maxDist = 28.0f. A default label would restate it. LLVM 23
+#       reports the same findings under the second name.
 #   bugprone-misplaced-widening-cast (3)
 #       static_cast<size_t>(bookPage() + 1), over values bounded by a page
 #       or id count.
@@ -80,6 +82,16 @@
 #       find at the end of them, and a brace put in the wrong place compiles
 #       and says nothing. The 462 findings the other checks still report are
 #       worth reading; leaving this one on buries them.
+#   bugprone-signed-bitwise (1143)
+#       new under bugprone in LLVM 23. Sampled rather than read in full: 82
+#       of them, one in thirteen. Nearly all were a mask or shift of an
+#       unsigned value by an int literal - (packed >> 6) & 0x1F, 1u << 11,
+#       hitInfo & 0x00000200 - or flags of a C API whose enumerators are
+#       int: Vulkan usage bits, ImGui window flags, miniaudio sound flags.
+#       There the literal is what is signed, and it is never negative. The
+#       rest shift a bit index or a count held in an int, which is never
+#       negative either - except grass_population's cell coordinates, where
+#       the arithmetic shift C++20 guarantees is the floor division wanted.
 #   performance-inefficient-string-concatenation (40)
 #       none is the s = s + x accumulation this check exists to catch.
 #       All forty build one string from pieces in a single expression -- an
@@ -137,10 +149,12 @@ Checks: >
   -readability-non-const-parameter, 
   -readability-misplaced-array-index, 
   -bugprone-switch-missing-default-case, 
+  -bugprone-unhandled-code-paths, 
   -bugprone-misplaced-widening-cast,
   -performance-trivially-destructible,
   -bugprone-exception-escape,
   -bugprone-throwing-static-initialization,
+  -bugprone-signed-bitwise,
   -performance-inefficient-string-concatenation
 
 WarningsAsErrors: ''
