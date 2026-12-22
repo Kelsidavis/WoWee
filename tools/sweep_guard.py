@@ -154,7 +154,7 @@ CHECKS = [
     # comes down as they are implemented or greyed, and must never go up: a new
     # control wired to nothing is the thing being watched for.
     ("dead_setting_check.py",
-     r"^settings with no reader and still on a panel: (\d+) of", 1,
+     r"^settings with no reader and still on a panel: (\d+) of", 0,
      "option panel controls whose CVar nothing reads"),
     # Both halves still write to the chat window. The handler adds a line and
     # fires the event; chatframe.lua's own branch formats the same fact from
@@ -239,7 +239,7 @@ CHECKS = [
     # was motionScriptsWhileDisabled, which was not inert: nothing here ever
     # suppressed motion scripts, so every greyed control answered the mouse.
     ("declared_vs_read_check.py",
-     r"attributes declared, (\d+) the emitter never names", 16,
+     r"attributes declared, (\d+) the emitter never names", 15,
      "XML attributes the emitter never reads"),
     # The other half. An attribute the emitter ignores is a wrong value on a
     # frame; an element it ignores is a frame, region or animation that never
@@ -282,7 +282,7 @@ CHECKS = [
     # have. MacOptionsFrame was shown and updated to check the first of those -
     # it draws without raising, so the arithmetic worry there is not real.
     ("declared_vs_read_check.py",
-     r"CVars named, (\d+) the client never answers", 41,
+     r"CVars named, (\d+) the client never answers", 39,
      "CVars the client never answers, so they read as off"),
     # The half of that list that raises rather than reading as off. A CVar the
     # interface only tests survives answering nothing - the branch behind it
@@ -587,10 +587,11 @@ CHECKS = [
     # release it is talking about is this client, not the game. Thirty-five
     # since 2026-09-22: setAutoFaceTarget, the Combat page's debug setting
     # pushed to the game each frame beside setAutoLoot and setAutoRepair - a
-    # client setting, not a capability FrameXML is missing. The thirty-sixth
-    # is the one to look at.
+    # client setting, not a capability FrameXML is missing. Twenty-four on
+    # 2026-12-22, with more of those windows gone; the twenty-fifth is the one
+    # to look at.
     ("framexml_unreachable_verbs.py",
-     r"^(\d+) verbs this client's own windows can reach", 35,
+     r"^(\d+) verbs this client's own windows can reach", 24,
      "verbs only this client's own windows could reach"),
     # Emote tokens FrameXML can hand DoEmote that it cannot answer. One,
     # named "unused", which is a placeholder in FrameXML's own list. It was
@@ -644,7 +645,7 @@ CHECKS = [
     # the packet that does carry them is the turn-in one, which arrives only
     # when the player is already standing at the NPC.
     ("framexml_live_stubs.py",
-     r"^\d+ bindings, \d+ of them stubs, (\d+) reached from a handed-over element", 128,
+     r"^\d+ bindings, \d+ of them stubs, (\d+) reached from a handed-over element", 108,
      "stubs reachable from an element FrameXML draws"),
     # Bindings that read fewer arguments than the interface passes. The only
     # sweep here that asks whether an answer used everything it was told -
@@ -945,10 +946,10 @@ CHECKS = [
     # comes from the interface - but the arms are told apart by whether the
     # condition contains a comparison, and a named bool has none.
     ("silent_refusal_check.py",
-     r"^(\d+) state or lookup refusal", 22,
+     r"^(\d+) state or lookup refusal", 21,
      "action bindings that refuse on missing state and say nothing"),
     ("silent_refusal_check.py",
-     r"^(\d+) argument-bound refusal", 27,
+     r"^(\d+) argument-bound refusal", 26,
      "action bindings that refuse an out-of-range argument and say nothing"),
     # Zero, and it stays there: a refusal with a line already written is one
     # word from being useful, so there is no reason to carry any.
@@ -982,12 +983,11 @@ CHECKS = [
      "members written locally while every reader forwards"),
     # A function whose last caller moved away compiles, links and passes every
     # test. 102 members and six free functions had, across the GameHandler
-    # decomposition and the FrameXML transition; what is left at two is a pair
-    # the scan cannot see through, a call on a continuation line and a
-    # multi-line qualified one. The .w* format headers are counted separately
-    # because an unused accessor there is API rather than dead weight.
+    # decomposition and the FrameXML transition. Zero now. The .w* format
+    # headers are counted separately because an unused accessor there is API
+    # rather than dead weight.
     ("dead_symbol_check.py",
-     r"^(\d+) of those outside the \.w\* format headers", 2,
+     r"^(\d+) of those outside the \.w\* format headers", 0,
      "declared functions with no caller"),
     # `return 8` hands back the top eight of the stack, so a pop between the
     # values a binding built and its return slides the window down onto
@@ -1014,7 +1014,7 @@ CHECKS = [
     # largest entries are registration tables whose entries are inline lambdas.
     # The ceiling comes down as functions are split and must not go up.
     ("long_function_check.py",
-     r"^(\d+) function\(s\) over \d+ code lines", 30,
+     r"^(\d+) function\(s\) over \d+ code lines", 29,
      "functions too long to hold in one's head"),
     ("duplicate_block_check.py",
      r"^(\d+) file pair\(s\) sharing code", 0,
