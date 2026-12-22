@@ -98,9 +98,11 @@ WidgetTree::WidgetTree() {
 
 void WidgetTree::reset() {
     widgets_.clear();
+    missedNames_.clear();
     drawOrder_.clear();
     linkRects_.clear();
     scrollFrames_.clear();
+    messageFrames_.clear();
     keyboardFrames_.clear();
     ownedTooltips_.clear();
     portraitsByUnit_.clear();
@@ -196,6 +198,13 @@ void WidgetTree::markScrollFrame(uint32_t id) {
     scrollFrames_.push_back(id);
 }
 
+void WidgetTree::markMessageFrame(uint32_t id) {
+    Widget* w = get(id);
+    if (!w || w->isMessageFrame) return;
+    w->isMessageFrame = true;
+    messageFrames_.push_back(id);
+}
+
 void WidgetTree::setKeyboardEnabled(uint32_t id, bool enabled) {
     Widget* w = get(id);
     if (!w) return;
@@ -285,13 +294,28 @@ const std::vector<uint32_t>& WidgetTree::portraitsFor(const std::string& unit) c
 //
 // Worth revisiting only with a measurement of lookups at runtime rather than
 // during load, where the tree is full and each scan is longest.
+//
+// That measurement, taken in the world on 2026-12-22: the scan was a
+// millisecond of a fourteen millisecond frame, and none of it was finding
+// anything. The model stages ask for eight frames by name every frame, and
+// the ones that belong to an addon that has not loaded yet - the inspect
+// window's, the stable's, the auction house's dressing room - are not there
+// to be found, so each was a walk over all twenty-eight thousand widgets to
+// say so again. A name is only ever given at creation, so a name that was
+// missing is still missing until the tree grows, and that is remembered
+// here. Nothing is indexed and nothing is added to the creation path.
 Widget* WidgetTree::findByName(std::string_view name) {
     if (name.empty()) return nullptr;
+    if (const auto missed = missedNames_.find(name);
+        missed != missedNames_.end() && missed->second == widgets_.size()) {
+        return nullptr;
+    }
     // Backwards, so the last frame to take the name is the one found - the
     // same rule as the global it was published under.
     for (auto& widget : std::views::reverse(widgets_)) {
         if (widget.id != 0 && widget.name == name) return &widget;
     }
+    missedNames_.insert_or_assign(std::string(name), widgets_.size());
     return nullptr;
 }
 

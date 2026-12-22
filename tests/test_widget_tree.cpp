@@ -2796,6 +2796,49 @@ TEST_CASE("A second load after a reset draws one interface, not two", "[widget][
     CHECK(second == first);
 }
 
+// ── A name nothing carries yet ──────────────────────────────────────────────
+//
+// The client asks for the inspect window's model frame, the stable's and the
+// auction house's every frame, and until their addons load there is no such
+// frame. findByName remembers that it found nothing until the tree grows,
+// rather than walking every widget to find nothing again.
+
+TEST_CASE("A name that was missing is found once a frame takes it", "[widget][name]") {
+    WidgetTree tree;
+    CHECK(tree.findByName("InspectModelFrame") == nullptr);
+    CHECK(tree.findByName("InspectModelFrame") == nullptr);
+
+    const uint32_t other = tree.create(WidgetKind::Frame, tree.uiParentId(), "PlayerFrame");
+    CHECK(tree.findByName("InspectModelFrame") == nullptr);
+    CHECK(tree.findByName("PlayerFrame") == tree.get(other));
+
+    const uint32_t inspect = tree.create(WidgetKind::Frame, tree.uiParentId(), "InspectModelFrame");
+    REQUIRE(tree.findByName("InspectModelFrame") != nullptr);
+    CHECK(tree.findByName("InspectModelFrame")->id == inspect);
+}
+
+TEST_CASE("A name missed before a reset is looked for again after it", "[widget][name][reset]") {
+    WidgetTree tree;
+    // One frame, then a miss recorded against a tree of that size.
+    tree.create(WidgetKind::Frame, tree.uiParentId(), "PlayerFrame");
+    CHECK(tree.findByName("PetModelFrame") == nullptr);
+
+    // The reset hands the ids back, so the next load reaches the same size
+    // with a different frame in that place.
+    tree.reset();
+    const uint32_t pet = tree.create(WidgetKind::Frame, tree.uiParentId(), "PetModelFrame");
+    REQUIRE(tree.findByName("PetModelFrame") != nullptr);
+    CHECK(tree.findByName("PetModelFrame")->id == pet);
+}
+
+TEST_CASE("The last frame to take a name is still the one found", "[widget][name]") {
+    WidgetTree tree;
+    CHECK(tree.findByName("Minimap") == nullptr);
+    tree.create(WidgetKind::Frame, tree.uiParentId(), "Minimap");
+    const uint32_t second = tree.create(WidgetKind::Frame, tree.uiParentId(), "Minimap");
+    CHECK(tree.findByName("Minimap")->id == second);
+}
+
 // ── SimpleHTML ──────────────────────────────────────────────────────────────
 
 // A SimpleHTML holds its text on the frame rather than in a font string child,

@@ -20,9 +20,11 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace wowee {
@@ -978,6 +980,12 @@ public:
     /// same omission and new ones would arrive with the same bug.
     void hideOrphanedTooltips();
     [[nodiscard]] const std::vector<uint32_t>& scrollFrames() const { return scrollFrames_; }
+    /// A frame that has been sent a message: the chat windows, the error
+    /// frame, the raid warning. Listed because their lines age every frame,
+    /// and finding the dozen of them by walking the whole tree was most of
+    /// what ageing them cost.
+    void markMessageFrame(uint32_t id);
+    [[nodiscard]] const std::vector<uint32_t>& messageFrames() const { return messageFrames_; }
     /// EnableKeyboard, recorded here as well as on the widget. The focus probe
     /// every binding poll consults asks for the topmost keyboard frame, and
     /// scanning the whole tree for it - tens of thousands of widgets once
@@ -1102,6 +1110,7 @@ private:
     float userScale_ = 1.0f;
 #endif
     std::vector<uint32_t> scrollFrames_;
+    std::vector<uint32_t> messageFrames_;
     /// Ids that ever called EnableKeyboard(true), ascending. See keyboardFrames.
     std::vector<uint32_t> keyboardFrames_;
     /// Which unit each portrait texture is showing, and the reverse. Two maps
@@ -1132,6 +1141,16 @@ private:
     uint32_t sizingWid_ = 0;
     std::string sizingPoint_;
     uint32_t nextOrder_ = 1;
+
+    /// Names findByName did not find, with the size the tree had when it
+    /// looked. See findByName.
+    struct NameHash {
+        using is_transparent = void;
+        size_t operator()(std::string_view s) const noexcept {
+            return std::hash<std::string_view>{}(s);
+        }
+    };
+    std::unordered_map<std::string, size_t, NameHash, std::equal_to<>> missedNames_;
     std::vector<const Widget*> drawOrder_;
 };
 
