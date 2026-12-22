@@ -1192,10 +1192,12 @@ void WMORenderer::setInstancePosition(uint32_t instanceId, const glm::vec3& posi
     auto idxIt = instanceIndexById.find(instanceId);
     if (idxIt == instanceIndexById.end()) return;
     auto& inst = instances[idxIt->second];
+    const glm::vec3 filedMin = inst.worldBoundsMin;
+    const glm::vec3 filedMax = inst.worldBoundsMax;
     inst.position = position;
     inst.updateModelMatrix();
     refreshInstanceBounds(inst);
-    rebuildSpatialIndex();
+    refileBounds(spatialGrid, filedMin, filedMax, inst.worldBoundsMin, inst.worldBoundsMax, inst.id);
 }
 
 void WMORenderer::setInstanceIsTransport(uint32_t instanceId, bool isTransport) {
@@ -1214,6 +1216,8 @@ void WMORenderer::setInstanceTransform(uint32_t instanceId, const glm::mat4& tra
     auto idxIt = instanceIndexById.find(instanceId);
     if (idxIt == instanceIndexById.end()) return;
     auto& inst = instances[idxIt->second];
+    const glm::vec3 filedMin = inst.worldBoundsMin;
+    const glm::vec3 filedMax = inst.worldBoundsMax;
 
     // Decompose transform to position/rotation/scale
     inst.position = glm::vec3(transform[3]);
@@ -1245,7 +1249,11 @@ void WMORenderer::setInstanceTransform(uint32_t instanceId, const glm::mat4& tra
         }
     }
 
-    rebuildSpatialIndex();
+    // Only the cells this one instance is filed under can have changed, and
+    // usually not even those. Rebuilding the whole index here cleared and
+    // refilled every WMO's cells once per moving transport per frame - a ship
+    // under sail anywhere on the map cost every frame half a millisecond.
+    refileBounds(spatialGrid, filedMin, filedMax, inst.worldBoundsMin, inst.worldBoundsMax, inst.id);
 }
 
 void WMORenderer::addDoodadToInstance(uint32_t instanceId, uint32_t m2InstanceId, const glm::mat4& localTransform) {
