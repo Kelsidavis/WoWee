@@ -1504,7 +1504,10 @@ void WidgetRenderer::reportWidgetDiagnostics(WidgetTree& tree,
     // automatic checkpoint ever coincides with that.
     static bool sawCharacterSheet = false;
     if (!sawCharacterSheet) {
-        if (const Widget* sheet = tree.findByName("CharacterFrame");
+        // By a kept id: this asks every frame until the sheet is first opened,
+        // and by name alone that was a walk over most of the tree each time.
+        static uint32_t characterSheetId = 0;
+        if (const Widget* sheet = tree.findByName("CharacterFrame", characterSheetId);
             sheet && sheet->visible) {
             sawCharacterSheet = true;
             frameXmlRequestCheck();

@@ -337,6 +337,13 @@ const Widget* WidgetTree::findByName(std::string_view name) const {
     return const_cast<WidgetTree*>(this)->findByName(name);
 }
 
+Widget* WidgetTree::findByName(std::string_view name, uint32_t& cachedId) {
+    if (Widget* kept = get(cachedId); kept && kept->id != 0 && kept->name == name) return kept;
+    Widget* found = findByName(name);
+    cachedId = found ? found->id : 0;
+    return found;
+}
+
 Widget* WidgetTree::get(uint32_t id) {
     if (id == 0 || id >= widgets_.size()) return nullptr;
     return &widgets_[id];

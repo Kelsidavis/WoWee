@@ -1046,6 +1046,12 @@ public:
     /// what a lookup by name means there too.
     Widget* findByName(std::string_view name);
     [[nodiscard]] const Widget* findByName(std::string_view name) const;
+    /// The same, for something asked for every frame: `cachedId` is the
+    /// caller's to keep, and is believed for as long as the widget it names
+    /// still carries the name. A lookup by name walks the tree from the end,
+    /// and a frame made early - most of the ones asked for by name are - is
+    /// nearly all of it away.
+    Widget* findByName(std::string_view name, uint32_t& cachedId);
 
     /// The height the interface is authored against. Blizzard's own number.
 

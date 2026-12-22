@@ -4364,12 +4364,7 @@ void Application::render() {
             runRenderStage("addonWidgets/models", [&] {
             if (gameHandler && assetManager) {
                 auto& widgets = engine->widgets();
-                ui::Widget* portrait = portraitWidgetId_
-                    ? widgets.get(portraitWidgetId_) : nullptr;
-                if (!portrait || portrait->name != "PlayerPortrait") {
-                    portrait = widgets.findByName("PlayerPortrait");
-                    portraitWidgetId_ = portrait ? portrait->id : 0;
-                }
+                ui::Widget* portrait = widgets.findByName("PlayerPortrait", portraitWidgetId_);
                 // Only while something is going to show it. This is a whole
                 // offscreen character pass, and running it for a frame that
                 // FrameXML has not been given costs a model render and a
@@ -4392,12 +4387,7 @@ void Application::render() {
                     if (wmap->takeViewChanged() && gameHandler) {
                         gameHandler->fireAddonEvent("WORLD_MAP_UPDATE", {});
                     }
-                    ui::Widget* wm = worldMapWidgetId_
-                        ? widgets.get(worldMapWidgetId_) : nullptr;
-                    if (!wm || wm->name != "WorldMapDetailFrame") {
-                        wm = widgets.findByName("WorldMapDetailFrame");
-                        worldMapWidgetId_ = wm ? wm->id : 0;
-                    }
+                    ui::Widget* wm = widgets.findByName("WorldMapDetailFrame", worldMapWidgetId_);
                     if (wm && wm->visible && wm->rectW > 0.0f && wm->rectH > 0.0f) {
                         const float sc = widgets.uiScale();
                         wmap->setFrameRect(wm->left * sc,
@@ -4409,12 +4399,7 @@ void Application::render() {
                 }
 
                 if (auto* map = renderer->getMinimap()) {
-                    ui::Widget* mm = minimapWidgetId_
-                        ? widgets.get(minimapWidgetId_) : nullptr;
-                    if (!mm || mm->name != "Minimap") {
-                        mm = widgets.findByName("Minimap");
-                        minimapWidgetId_ = mm ? mm->id : 0;
-                    }
+                    ui::Widget* mm = widgets.findByName("Minimap", minimapWidgetId_);
                     if (mm && mm->visible && mm->rectW > 0.0f && mm->rectH > 0.0f) {
                         const float sc = widgets.uiScale();
                         map->setScreenRect(mm->left * sc,
@@ -4499,12 +4484,7 @@ void Application::render() {
                 // rendered only while a frame is there to show it, and told to
                 // the widget every frame because the render target is rebuilt
                 // whenever the model is.
-                ui::Widget* doll = paperdollWidgetId_
-                    ? widgets.get(paperdollWidgetId_) : nullptr;
-                if (!doll || doll->name != "CharacterModelFrame") {
-                    doll = widgets.findByName("CharacterModelFrame");
-                    paperdollWidgetId_ = doll ? doll->id : 0;
-                }
+                ui::Widget* doll = widgets.findByName("CharacterModelFrame", paperdollWidgetId_);
                 if (doll && doll->visible) {
                     sizeFor(paperdollModel_, doll);
                     paperdollModel_.setFraming(ui::UnitPortrait::Framing::FullBody);
@@ -4544,12 +4524,7 @@ void Application::render() {
                 };
                 // NOLINTEND(modernize-use-designated-initializers)
                 for (const DressUp& room : kDressUps) {
-                    ui::Widget* dressUp = *room.widgetId
-                        ? widgets.get(*room.widgetId) : nullptr;
-                    if (!dressUp || dressUp->name != room.name) {
-                        dressUp = widgets.findByName(room.name);
-                        *room.widgetId = dressUp ? dressUp->id : 0;
-                    }
+                    ui::Widget* dressUp = widgets.findByName(room.name, *room.widgetId);
                     bool shown = false;
                     if (dressUp && dressUp->visible) {
                         const game::Character* self = nullptr;
@@ -4633,11 +4608,7 @@ void Application::render() {
                 };
                 // NOLINTEND(modernize-use-designated-initializers)
                 for (const CreatureModel& cm : kCreatureModels) {
-                    ui::Widget* frame = *cm.widgetId ? widgets.get(*cm.widgetId) : nullptr;
-                    if (!frame || frame->name != cm.name) {
-                        frame = widgets.findByName(cm.name);
-                        *cm.widgetId = frame ? frame->id : 0;
-                    }
+                    ui::Widget* frame = widgets.findByName(cm.name, *cm.widgetId);
                     bool shown = false;
                     if (frame && frame->visible && frame->modelDisplayId != 0 &&
                         entitySpawner_) {
@@ -4661,12 +4632,7 @@ void Application::render() {
                 // The pet tab's figure: the pet at full length, from the same
                 // display id its portrait is drawn from.
                 {
-                    ui::Widget* petModel = petModelWidgetId_
-                        ? widgets.get(petModelWidgetId_) : nullptr;
-                    if (!petModel || petModel->name != "PetModelFrame") {
-                        petModel = widgets.findByName("PetModelFrame");
-                        petModelWidgetId_ = petModel ? petModel->id : 0;
-                    }
+                    ui::Widget* petModel = widgets.findByName("PetModelFrame", petModelWidgetId_);
                     bool shown = false;
                     if (petModel && petModel->visible) {
                         std::string modelPath;
@@ -4701,12 +4667,7 @@ void Application::render() {
                 // it was opened on while the target moves on, and the inspect
                 // result is where that guid already lives.
                 {
-                    ui::Widget* inspectModel = inspectModelWidgetId_
-                        ? widgets.get(inspectModelWidgetId_) : nullptr;
-                    if (!inspectModel || inspectModel->name != "InspectModelFrame") {
-                        inspectModel = widgets.findByName("InspectModelFrame");
-                        inspectModelWidgetId_ = inspectModel ? inspectModel->id : 0;
-                    }
+                    ui::Widget* inspectModel = widgets.findByName("InspectModelFrame", inspectModelWidgetId_);
                     bool shown = false;
                     if (inspectModel && inspectModel->visible) {
                         const auto* result = gameHandler->getInspectResult();
