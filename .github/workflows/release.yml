@@ -140,6 +140,13 @@ jobs:
 
     - name: Install dependencies
       run: |
+        # The Intel image keeps python.org's launchers in /usr/local/bin, which
+        # is Homebrew's prefix there. ffmpeg depends on a Homebrew python of
+        # the same version; it builds, cannot link over them, and brew install
+        # exits 1 with everything else installed.
+        if [ "$(brew --prefix)" = /usr/local ]; then
+          find /usr/local/bin -lname '*/Library/Frameworks/Python.framework/*' -delete
+        fi
         brew install cmake pkg-config sdl3 glm openssl@3 zlib ffmpeg unicorn \
           stormlib vulkan-loader vulkan-headers molten-vk shaderc
 
@@ -610,7 +617,16 @@ jobs:
       working-directory: android
       run: |
         export ANDROID_NDK_ROOT="${ANDROID_HOME}/ndk/28.2.13676358"
-        ./gradlew :app:assembleRelease --no-daemon
+        # Maven Central rate-limits the runners' shared addresses now and then;
+        # a 429 on one .pom fails dependency resolution outright.
+        for attempt in 1 2 3; do
+          if ./gradlew :app:assembleRelease --no-daemon; then
+            exit 0
+          fi
+          echo "Gradle build failed on attempt ${attempt}; retrying..."
+          sleep $((attempt * 30))
+        done
+        exit 1
 
     - name: Name it after the tag
       run: |
