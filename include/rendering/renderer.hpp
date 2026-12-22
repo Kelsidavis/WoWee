@@ -553,6 +553,9 @@ private:
     VkExtent2D sceneRenderExtent() const;
     void recordRtLighting(VkImage sceneDepth, VkExtent2D sceneExtent, bool depthIsMsaa);
     bool rtRecordedThisFrame_ = false;
+    /// The scene pass's end was given a GPU mark this frame; see the scene
+    /// closed hook. Decides what the mark after post-processing is called.
+    bool sceneGpuMarked_ = false;
     float volumetricFogDensity_ = 1.0f;
     /// Whether this frame builds the volume, decided where the per-frame block
     /// is written so the block's switch and the dispatch cannot disagree.

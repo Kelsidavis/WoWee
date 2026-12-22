@@ -857,7 +857,16 @@ bool Renderer::initialize(core::Window* win) {
     // The ray traced lighting normally records where the water leaves the
     // scene pass. A multisampled scene in an off-screen target never leaves
     // it early, so the pass records here instead, as the upscaler takes over.
-    postProcessPipeline_->setSceneClosedHook([this](VkCommandBuffer) {
+    postProcessPipeline_->setSceneClosedHook([this](VkCommandBuffer cmd) {
+        // The scene pass has closed and the upscaler's passes have not begun:
+        // the one place the GPU clock can tell the two apart. Without a mark
+        // here the next one is written after the upscaler, and the profile
+        // reported the whole scene and the upscaler together as
+        // "post-process" - the largest line in it, naming the smaller half.
+        if (vkCtx) {
+            vkCtx->gpuMark(cmd, "scene");
+            sceneGpuMarked_ = true;
+        }
         if (rtRecordedThisFrame_ || !postProcessPipeline_) return;
         recordRtLighting(postProcessPipeline_->getSceneDepthImage(),
                          postProcessPipeline_->getSceneRenderExtent(),
@@ -1439,7 +1448,13 @@ void Renderer::endFrame() {
     // After the end, not before: when nothing post-processed, the pass still
     // open is the scene pass, begun for secondary buffers, and a checkpoint or
     // timestamp recorded inline into it is invalid.
-    if (postProcessPipeline_ && vkCtx) vkCtx->gpuMark(currentCmd, "post-process");
+    // Named for what the gap before it holds: the upscaler alone when the
+    // scene was marked as its pass closed, and the scene itself when nothing
+    // post-processed and this is the first mark since it began.
+    if (postProcessPipeline_ && vkCtx) {
+        vkCtx->gpuMark(currentCmd, sceneGpuMarked_ ? "post-process" : "scene");
+    }
+    sceneGpuMarked_ = false;
 
     // Only when water could not be moved out of the scene pass (MSAA). Otherwise
     // renderWorld already took the copy at the one point in the frame where the
