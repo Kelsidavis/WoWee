@@ -242,10 +242,11 @@ void WidgetRenderer::sizeTextureWidget(Widget* w) {
     // stretched between two others must not be pulled back to its file's
     // dimensions - that is exactly the scroll bar middle, which would stop
     // stretching and become 31 by 256.
-    const bool spanX = anchorsSpanAxis(w->anchors, true);
-    const bool spanY = anchorsSpanAxis(w->anchors, false);
-    const bool needsW = w->width <= 0.0f && !spanX;
-    const bool needsH = w->height <= 0.0f && !spanY;
+    // An axis that already has a size is not asked about its anchors: nearly
+    // every texture has both, and the anchor question is string work asked of
+    // all of them every frame.
+    const bool needsW = w->width <= 0.0f && !anchorsSpanAxis(w->anchors, true);
+    const bool needsH = w->height <= 0.0f && !anchorsSpanAxis(w->anchors, false);
     if (!needsW && !needsH) return;
     float iw = 0.0f, ih = 0.0f;
     if (!textureSize(w->texturePath, iw, ih)) return;
@@ -256,27 +257,6 @@ void WidgetRenderer::sizeTextureWidget(Widget* w) {
 /// One label, sized from its own text. See sizeArtAndText.
 void WidgetRenderer::sizeFontStringWidget(Widget* w, ImFont* font) {
     if (w->text.empty()) return;
-    // Anchors that span an axis give the size on that axis, and the string
-    // does not get a say about it. Asked per axis, the way the texture
-    // sizing above asks it - anchorsSpanAxis exists for exactly this and
-    // this loop was counting instead.
-    //
-    // Counting is wrong whenever two anchors pin the same axis, or pin one
-    // axis twice and the other not at all. Every options category button
-    // is that: OptionsList_DisplayButton does
-    // `button.text:SetPoint("LEFT", 8, 2)` on a ButtonText that already
-    // carries one, so the label had two anchors, neither of which says how
-    // tall it is - and the measure that would have said was skipped. The
-    // label kept height 0 and drew nothing.
-    //
-    // That emptied the category list of every options frame at once:
-    // Video, Interface and Audio all list their categories with this
-    // button. The entries were there and the buttons were there; the names
-    // were invisible, so nothing could be read or clicked, and no setting
-    // added to the schema could be reached however correctly it registered.
-    const bool spansX = anchorsSpanAxis(w->anchors, true);
-    const bool spansY = anchorsSpanAxis(w->anchors, false);
-    if (spansX && spansY) return;
 
     // A width with no height is a paragraph, not a request to be measured.
     //
@@ -294,23 +274,14 @@ void WidgetRenderer::sizeFontStringWidget(Widget* w, ImFont* font) {
         w->wrapsToWidth ||
         (!w->autoSized && w->width > 0.0f && w->height <= 0.0f);
 
-    // The size the draw will use, not a flat twelve.
-    //
-    // A label with no fontHeight of its own is drawn at the current font
-    // size and was measured at twelve, so wherever those differ the rect
-    // came out narrower than the glyphs that go in it and the text ran out
-    // of its right edge. The money frame is where it shows: the number is
-    // anchored to end exactly where the coin icon begins, so the overspill
-    // lands on top of the coin.
-    //
-    // Same face too - the widget's own, then the interface default -
-    // rather than whichever face this measure happened to be handed.
-    ImFont* runFont = interfaceFaceOrDefault(w->fontFace);
-    if (!runFont) runFont = font;
+    // Whether it needs measuring at all is asked before anything that costs,
+    // because for nearly every label on nearly every frame the answer is no.
+    // This runs for every font string in the interface each frame - several
+    // thousand with text - and the anchor question and the face lookup below
+    // are both string work: resolving point names, folding a font path to a
+    // key and hashing it. None of the ways out here writes anything, so
+    // taking them in this order gives the answers the other order gave.
     const float size = interfaceFontSize(w->fontHeight);
-    const auto measureRun = [&](const std::string& piece) {
-        return runFont->CalcTextSizeA(size, FLT_MAX, 0.0f, piece.c_str()).x;
-    };
 
     // Already the right size for this text, measured the way it would be
     // measured now. A label that has changed what it says is measured
@@ -333,6 +304,45 @@ void WidgetRenderer::sizeFontStringWidget(Widget* w, ImFont* font) {
         if (w->autoSized && sameMeasurement) return;
         if (!w->autoSized && w->width > 0.0f && w->height > 0.0f) return;
     }
+
+    // Anchors that span an axis give the size on that axis, and the string
+    // does not get a say about it. Asked per axis, the way the texture
+    // sizing above asks it - anchorsSpanAxis exists for exactly this and
+    // this loop was counting instead.
+    //
+    // Counting is wrong whenever two anchors pin the same axis, or pin one
+    // axis twice and the other not at all. Every options category button
+    // is that: OptionsList_DisplayButton does
+    // `button.text:SetPoint("LEFT", 8, 2)` on a ButtonText that already
+    // carries one, so the label had two anchors, neither of which says how
+    // tall it is - and the measure that would have said was skipped. The
+    // label kept height 0 and drew nothing.
+    //
+    // That emptied the category list of every options frame at once:
+    // Video, Interface and Audio all list their categories with this
+    // button. The entries were there and the buttons were there; the names
+    // were invisible, so nothing could be read or clicked, and no setting
+    // added to the schema could be reached however correctly it registered.
+    const bool spansX = anchorsSpanAxis(w->anchors, true);
+    const bool spansY = anchorsSpanAxis(w->anchors, false);
+    if (spansX && spansY) return;
+
+    // The size the draw will use, not a flat twelve.
+    //
+    // A label with no fontHeight of its own is drawn at the current font
+    // size and was measured at twelve, so wherever those differ the rect
+    // came out narrower than the glyphs that go in it and the text ran out
+    // of its right edge. The money frame is where it shows: the number is
+    // anchored to end exactly where the coin icon begins, so the overspill
+    // lands on top of the coin.
+    //
+    // Same face too - the widget's own, then the interface default -
+    // rather than whichever face this measure happened to be handed.
+    ImFont* runFont = interfaceFaceOrDefault(w->fontFace);
+    if (!runFont) runFont = font;
+    const auto measureRun = [&](const std::string& piece) {
+        return runFont->CalcTextSizeA(size, FLT_MAX, 0.0f, piece.c_str()).x;
+    };
 
     if (paragraph) {
         // The width stays as declared and the height follows the wrap.
