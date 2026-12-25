@@ -15,4 +15,5 @@
 	path = extern/FidelityFX-FSR2
 	url = https://github.com/Kelsidavis/FidelityFX-FSR2.git
 	shallow = true
+	update = none
 	ignore = dirty

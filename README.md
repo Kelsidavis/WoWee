@@ -103,10 +103,12 @@ macOS). Unicorn enables Warden execution. StormLib is needed by
 client; without it the client still builds, with those left out.
 
 **Linux** needs no libraries and no compiler on your machine. The build runs in
-a container and ends as an AppImage that carries its own libraries, so
-[Docker](https://docs.docker.com/get-docker/) or Podman and a Vulkan 1.3 graphics
-driver are all there is to install. The package lists for compiling natively on
-Ubuntu, Debian, Fedora and Arch, which only development needs, are in the
+a container and ends as an AppImage that carries its own libraries, so git,
+[Docker](https://docs.docker.com/get-docker/) or Podman, and a Vulkan 1.3
+graphics driver are all there is to install. git does more than clone: the
+container scripts ask it for the version the build reports, as the container
+cannot. The package lists for compiling natively on Ubuntu, Debian, Fedora and
+Arch, which only development needs, are in the
 [complete build guide](BUILD_INSTRUCTIONS.md).
 
 <details>
@@ -143,7 +145,10 @@ are AppImages, and the container builds the same:
 
 It leaves `build/linux/wowee-<version>-<arch>.AppImage` and nothing else. The
 first run builds the container image and compiles everything, which takes a
-while; later runs compile only what changed.
+while; later runs compile only what changed. The AppImages, the container's
+and the releases alike, are built on Ubuntu 26.04 and need glibc 2.43 or newer
+(Ubuntu 26.04, Fedora 44 and later); on an older distribution, build natively
+with the [complete build guide](BUILD_INSTRUCTIONS.md).
 
 **macOS and Windows:**
 
@@ -351,7 +356,8 @@ warnings.
 ## Container builds
 
 Docker or Podman can build all supported targets without installing a host
-toolchain:
+toolchain; besides, they need only git, for the clone and its submodules and for
+the version the build reports:
 
 ```bash
 ./container/run-linux.sh    # build/linux/wowee-<version>-<arch>.AppImage
@@ -360,7 +366,7 @@ toolchain:
 ```
 
 PowerShell equivalents are included. The Linux build leaves only the AppImage;
-its build tree stays in the Docker volume `wowee-linux-build`. macOS defaults to
+its build tree stays in a Docker volume, one per checkout. macOS defaults to
 ARM64; set `MACOS_ARCH=x86_64` for Intel. See
 [Container Builds](container/README.md) for all options.
 

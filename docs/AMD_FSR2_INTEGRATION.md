@@ -17,7 +17,7 @@ FidelityFX SDK checkout path (framegen extern):
 
 `extern/FidelityFX-SDK` (WoWee's fork)
 
-`build.sh` / `rebuild.sh` (and the PowerShell equivalents) fetch both when missing, at the commits the repository records for those submodules, but the default configure does not use them until one of the build flags below is turned on.
+Cloning with submodules and `git submodule update` leave both out. `build.sh` / `rebuild.sh` (and the PowerShell equivalents) fetch both when missing, at the commits the repository records for those submodules, but the default configure does not use them until one of the build flags below is turned on.
 
 Override knobs for local build scripts:
 

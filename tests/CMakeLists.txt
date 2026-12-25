@@ -563,6 +563,12 @@ if(Python3_Interpreter_FOUND AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_appimage_tools.py)
 endif()
 
+if(Python3_Interpreter_FOUND)
+    add_test(NAME git_version
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_git_version.py
+                     ${CMAKE_COMMAND})
+endif()
+
 # ── unicorn_stub_compiles ────────────────────────────────────────
 # Unicorn is optional and every build here has it, so the stub branch the
 # Warden emulator falls back to compiles in no configuration anyone runs. It

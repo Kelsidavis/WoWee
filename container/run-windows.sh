@@ -5,8 +5,6 @@
 #   ./container/run-windows.sh [--rebuild-image]
 #
 # Environment variables:
-#   WOWEE_FFX_SDK_REPO  - FidelityFX SDK git repo URL (passed through to container)
-#   WOWEE_FFX_SDK_REF   - FidelityFX SDK git ref / tag      (passed through to container)
 #   REBUILD_IMAGE       - Set to 1 to force a fresh docker build (same as --rebuild-image)
 #
 # Toolchain: LLVM-MinGW (Clang + LLD) targeting x86_64-w64-mingw32-ucrt
@@ -49,13 +47,16 @@ fi
 # Create output directory on the host
 mkdir -p "$BUILD_OUTPUT"
 
+# What the client's version is made from. Worked out here: the container builds a
+# copy without .git, and a worktree's .git points outside the mount.
+WOWEE_GIT_DESCRIBE="$("${SCRIPT_DIR}/git-describe.sh" "${PROJECT_ROOT}")"
+
 echo "==> Starting Windows cross-compile build (output: ${BUILD_OUTPUT})"
 
 docker run --rm \
   --mount "type=bind,src=${PROJECT_ROOT},dst=/src,readonly" \
   --mount "type=bind,src=${BUILD_OUTPUT},dst=/out" \
-  ${WOWEE_FFX_SDK_REPO:+--env "WOWEE_FFX_SDK_REPO=${WOWEE_FFX_SDK_REPO}"} \
-  ${WOWEE_FFX_SDK_REF:+--env "WOWEE_FFX_SDK_REF=${WOWEE_FFX_SDK_REF}"} \
+  --env "WOWEE_GIT_DESCRIBE=${WOWEE_GIT_DESCRIBE}" \
   "$IMAGE_NAME"
 
 echo "==> Windows cross-compile build complete. Artifacts in: ${BUILD_OUTPUT}"

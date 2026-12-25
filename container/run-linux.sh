@@ -6,13 +6,10 @@
 # Usage (run from project root):
 #   ./container/run-linux.sh [--rebuild-image]
 #
-# The CMake build tree is kept in the Docker volume wowee-linux-build, so a
-# second run compiles only what changed. `docker volume rm wowee-linux-build`
-# starts over.
+# The CMake build tree is kept in a Docker volume, one per checkout, so a second run
+# compiles only what changed. `docker volume rm <the name it prints>` starts over.
 #
 # Environment variables:
-#   WOWEE_FFX_SDK_REPO  - FidelityFX SDK git repo URL (passed through to container)
-#   WOWEE_FFX_SDK_REF   - FidelityFX SDK git ref / tag      (passed through to container)
 #   REBUILD_IMAGE       - Set to 1 to force a fresh docker build (same as --rebuild-image)
 
 set -euo pipefail
@@ -21,12 +18,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 IMAGE_NAME="wowee-builder-linux"
-BUILD_VOLUME="wowee-linux-build"
+# One per checkout: they are all built at the same path in the container, so ninja
+# would take another's newer objects for up to date.
+BUILD_VOLUME="wowee-linux-build-$(printf '%s' "$PROJECT_ROOT" | cksum | cut -d' ' -f1)"
 BUILD_OUTPUT="${PROJECT_ROOT}/build/linux"
 
 # Revision label of the builder image: an image without the current one is
 # rebuilt instead of run. Changing it rebuilds every existing image.
-IMAGE_REV="appimage-1"
+IMAGE_REV="ubuntu-26.04-2"
 
 # Parse arguments
 REBUILD_IMAGE="${REBUILD_IMAGE:-0}"
@@ -44,8 +43,8 @@ if ! command -v docker &>/dev/null; then
 fi
 
 image_is_current() {
-  docker image inspect --format '{{.Config.Labels}}' "$IMAGE_NAME" 2>/dev/null \
-    | grep -q "wowee.builder.rev:${IMAGE_REV}"
+  [[ -n "$(docker images -q --filter "reference=${IMAGE_NAME}:latest" \
+        --filter "label=wowee.builder.rev=${IMAGE_REV}")" ]]
 }
 
 # Build the image (skip if present, current, and --rebuild-image not given)
@@ -63,14 +62,17 @@ fi
 # Create output directory on the host
 mkdir -p "$BUILD_OUTPUT"
 
-echo "==> Starting Linux build (output: ${BUILD_OUTPUT})"
+# What the client's version and the AppImage's name are made from. Worked out here:
+# the image has no git, and a worktree's .git points outside the mount.
+WOWEE_GIT_DESCRIBE="$("${SCRIPT_DIR}/git-describe.sh" "${PROJECT_ROOT}")"
+
+echo "==> Starting Linux build (output: ${BUILD_OUTPUT}, build tree: volume ${BUILD_VOLUME})"
 
 docker run --rm \
   --mount "type=bind,src=${PROJECT_ROOT},dst=/src,readonly" \
   --mount "type=bind,src=${BUILD_OUTPUT},dst=/out" \
   --mount "type=volume,src=${BUILD_VOLUME},dst=/build" \
-  ${WOWEE_FFX_SDK_REPO:+--env "WOWEE_FFX_SDK_REPO=${WOWEE_FFX_SDK_REPO}"} \
-  ${WOWEE_FFX_SDK_REF:+--env "WOWEE_FFX_SDK_REF=${WOWEE_FFX_SDK_REF}"} \
+  --env "WOWEE_GIT_DESCRIBE=${WOWEE_GIT_DESCRIBE}" \
   "$IMAGE_NAME"
 
 # An unmatched pattern must give an empty array, not itself, for the check below.

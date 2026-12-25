@@ -21,7 +21,6 @@
 #include "core/application.hpp"
 #include "core/config_paths.hpp"
 #include "core/logger.hpp"
-#include "core/version.hpp"
 #include "rendering/renderer.hpp"
 #include "rendering/lens_flare.hpp"
 #include "rendering/post_process_pipeline.hpp"

@@ -146,7 +146,7 @@ struct ADTTerrain {
     // Water/liquid data (from MH2O chunk)
     struct WaterLayer {
         uint16_t liquidType;      // Type of liquid (0=water, 1=ocean, 2=magma, 3=slime)
-        uint16_t flags;
+        uint16_t flags = 0;
         float minHeight;
         float maxHeight;
         uint8_t x;                // X offset within chunk (0-7)

@@ -5,13 +5,8 @@
 # Usage (run from project root):
 #   .\container\run-linux.ps1 [-RebuildImage]
 #
-# The CMake build tree is kept in the Docker volume wowee-linux-build, so a
-# second run compiles only what changed. `docker volume rm wowee-linux-build`
-# starts over.
-#
-# Environment variables:
-#   WOWEE_FFX_SDK_REPO  - FidelityFX SDK git repo URL (passed through to container)
-#   WOWEE_FFX_SDK_REF   - FidelityFX SDK git ref / tag      (passed through to container)
+# The CMake build tree is kept in a Docker volume, one per checkout, so a second run
+# compiles only what changed. `docker volume rm <the name it prints>` starts over.
 
 param(
     [switch]$RebuildImage
@@ -23,12 +18,15 @@ $ScriptDir   = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $ProjectRoot = (Resolve-Path "$ScriptDir\..").Path
 
 $ImageName   = "wowee-builder-linux"
-$BuildVolume = "wowee-linux-build"
+# One per checkout: they are all built at the same path in the container, so ninja
+# would take another's newer objects for up to date.
+$rootHash    = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($ProjectRoot))
+$BuildVolume = "wowee-linux-build-" + [BitConverter]::ToString($rootHash, 0, 4).Replace("-", "").ToLower()
 $BuildOutput = "$ProjectRoot\build\linux"
 
 # Revision label of the builder image: an image without the current one is
 # rebuilt instead of run. Changing it rebuilds every existing image.
-$ImageRev    = "appimage-1"
+$ImageRev    = "ubuntu-26.04-2"
 
 # Verify Docker is available
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
@@ -36,9 +34,9 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
-# Is the image there, and does it carry the current revision label?
-$labels = docker image inspect --format '{{.Config.Labels}}' $ImageName 2>$null
-$imageCurrent = ($LASTEXITCODE -eq 0) -and ("$labels" -like "*wowee.builder.rev:$ImageRev*")
+# The image's ID, if it is there with the current revision label. Not from `docker
+# image inspect`, whose "No such image" on stderr stops Windows PowerShell here.
+$imageCurrent = docker images -q --filter "reference=${ImageName}:latest" --filter "label=wowee.builder.rev=$ImageRev"
 
 # Build the image (skip if present, current, and -RebuildImage not given)
 if ($RebuildImage -or -not $imageCurrent) {
@@ -56,23 +54,20 @@ if ($RebuildImage -or -not $imageCurrent) {
 # Create output directory on the host
 New-Item -ItemType Directory -Force -Path $BuildOutput | Out-Null
 
-Write-Host "==> Starting Linux build (output: $BuildOutput)"
+# What the client's version and the AppImage's name are made from. Worked out here:
+# the image has no git, and a worktree's .git points outside the mount.
+$GitDescribe = & "$ScriptDir\git-describe.ps1" $ProjectRoot
+
+Write-Host "==> Starting Linux build (output: $BuildOutput, build tree: volume $BuildVolume)"
 
 $dockerArgs = @(
     "run", "--rm",
     "--mount", "type=bind,src=$ProjectRoot,dst=/src,readonly",
     "--mount", "type=bind,src=$BuildOutput,dst=/out",
-    "--mount", "type=volume,src=$BuildVolume,dst=/build"
+    "--mount", "type=volume,src=$BuildVolume,dst=/build",
+    "--env", "WOWEE_GIT_DESCRIBE=$GitDescribe",
+    $ImageName
 )
-
-if ($env:WOWEE_FFX_SDK_REPO) {
-    $dockerArgs += @("--env", "WOWEE_FFX_SDK_REPO=$env:WOWEE_FFX_SDK_REPO")
-}
-if ($env:WOWEE_FFX_SDK_REF) {
-    $dockerArgs += @("--env", "WOWEE_FFX_SDK_REF=$env:WOWEE_FFX_SDK_REF")
-}
-
-$dockerArgs += $ImageName
 
 & docker @dockerArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

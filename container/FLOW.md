@@ -11,6 +11,10 @@ Each platform follows the same two-phase pattern:
 1. **Image Build** (one-time, cached by Docker) - installs compilers, toolchains, and pre-builds vcpkg dependencies.
 2. **Container Run** (each build) - copies source into the container, runs CMake configure + build, outputs artifacts to the host.
 
+In between, the launcher asks the host's git what the version is made from
+(`git-describe.sh` or `.ps1`), as the copy built in the container has no `.git`,
+and passes it in as `WOWEE_GIT_DESCRIBE`; see [Version](README.md#version).
+
 ```
 Host                              Docker
 ─────────────────────────────────────────────────────────────
@@ -21,11 +25,12 @@ run-{platform}.sh/.ps1
   │                                 ├─ install vcpkg + packages
   │                                 └─ COPY build-{platform}.sh
   │
+  ├─ git-describe.sh/.ps1
+  │
   └─ docker run                   build-{platform}.sh (entrypoint)
        ├─ bind /src (readonly)      ├─ tar copy source → /wowee-build-src
-       └─ bind /out (writable)      ├─ git clone FidelityFX SDKs
-                                    ├─ cmake -S . -B /out
-                                    ├─ cmake --build /out
+       ├─ bind /out (writable)      ├─ cmake -S . -B /out
+       └─ env WOWEE_GIT_DESCRIBE    ├─ cmake --build /out
                                     └─ artifacts appear in /out
 ```
 
@@ -39,20 +44,20 @@ AppImage appears in `/out`; see [Linux Build Flow](#linux-build-flow).
 **Image:** `wowee-builder-linux`  
 **Dockerfile:** `builder-linux.Dockerfile`  
 **Toolchain:** GCC + Ninja (native amd64)  
-**Base:** Ubuntu 24.04
+**Base:** Ubuntu 26.04
 
 ### Docker Image Build Steps
 
 | Step | What | Why |
 |------|------|-----|
-| 1 | `apt-get install` cmake, ninja-build, build-essential, pkg-config, git, python3, ca-certificates, curl | Core build tools; ca-certificates for the https clones, curl for `build-appimage.sh` |
-| 2 | `apt-get install` glslc, glslang-tools, spirv-tools | Vulkan shader compilation; CMake calls glslc |
-| 3 | `apt-get install` libglm-dev, libssl-dev, zlib1g-dev | Runtime dependencies (system packages) |
-| 4 | `apt-get install` libavformat-dev, libavcodec-dev, libswscale-dev, libavutil-dev | FFmpeg libraries |
-| 5 | `apt-get install` libvulkan-dev, vulkan-tools | Vulkan SDK |
-| 6 | `apt-get install` libstorm-dev, libunicorn-dev | MPQ archive + CPU emulation |
-| 7 | `apt-get install` libx11-dev, libxext-dev, libxkbcommon-dev, libwayland-dev, libdecor-0-dev and the other X11 headers | What SDL3 needs to build its video backends |
-| 8 | Build SDL3 `release-3.2.24` from source and install it as a `.deb` | Ubuntu 24.04 has no libsdl3-dev; a package lets linuxdeploy find its licence |
+| 1 | `ADD` linuxdeploy, appimagetool and the AppImage runtime for the image's architecture, checked against their SHA-256 hashes | `build-appimage.sh` uses them (`LINUXDEPLOY`, `APPIMAGETOOL`, `APPIMAGE_RUNTIME`) instead of downloading them, so the image needs no curl or CA bundle |
+| 2 | `dpkg -i` an empty `mesa-libgallium` of the version in the archive | Stands in for the shared core of the Mesa drivers and the LLVM it brings (some 210 MB), which `libgbm1`, a dependency of SDL3, and the Mesa EGL and GLX packages depend on and no build loads; skipped if the archive has no such package |
+| 3 | `apt-get install` g++, make, cmake, ninja-build, pkgconf, file, python3 | Build tools; `file` for linuxdeploy, python3 for the opcode tables (`tools/gen_opcode_registry.py`). g++ and make rather than build-essential, whose dpkg-dev brings perl: Ninja needs no make, but GCC runs link-time optimization on one core without it |
+| 4 | `apt-get install` glslc | Vulkan shader compilation; CMake calls glslc |
+| 5 | `apt-get install` libsdl3-dev | SDL3, packaged since Ubuntu 25.04; it brings the X11, Wayland and audio headers along |
+| 6 | `apt-get install` libvulkan-dev, libx11-dev, libglm-dev, libssl-dev, zlib1g-dev | Vulkan headers and loader, libX11 (the client links it), the other system libraries |
+| 7 | `apt-get install` libavformat-dev, libavcodec-dev, libswscale-dev, libavutil-dev | FFmpeg libraries |
+| 8 | `apt-get install` libstorm-dev, libunicorn-dev | MPQ archive + CPU emulation |
 | 9 | COPY `build-linux.sh` → `/build-platform.sh` | Container entrypoint |
 
 `run-linux.sh` builds the image with the label `wowee.builder.rev` and rebuilds
@@ -61,24 +66,28 @@ an image that lacks the current value.
 ### Container Run Steps (build-linux.sh)
 
 ```
-1. tar copy /src → /wowee-build-src (excludes build/, .git/, large Data/ dirs)
-2. git clone FidelityFX-FSR2 (if missing)
-3. git clone FidelityFX-SDK (if missing)
-4. cmake configure:
+0. empty /build if an image with another distribution or GCC left it
+     (recorded in /build/.wowee-builder)
+1. tar copy /src → /wowee-build-src (without what source-excludes.txt lists)
+2. cmake configure:
      -G Ninja
      -DCMAKE_BUILD_TYPE=Release
      -DCMAKE_C_COMPILER=gcc
      -DCMAKE_CXX_COMPILER=g++
      -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
      -DWOWEE_BUILD_TESTS=OFF  (the unit tests are not built or run here)
-5. cmake --build /build (parallel)
-6. container/appimage/build-appimage.sh /build
-     (tracked Data/ files and the version come from the mounted /src checkout)
-7. replace /out/wowee-*.AppImage with the new one
+3. cmake --build /build (parallel)
+4. container/appimage/build-appimage.sh /build
+     (Data/opcodes/ and the expansion profiles come from the mounted /src
+     checkout; the version in the file name, like the client's, comes from
+     WOWEE_GIT_DESCRIBE)
+5. replace /out/wowee-*.AppImage with the new one
 ```
 
-The CMake build tree is in the Docker volume `wowee-linux-build`, mounted at
-`/build`, so later runs only recompile what changed.
+Nothing is fetched while it runs, so the container needs no network access.
+
+The CMake build tree is in a Docker volume, one per checkout, mounted at `/build`,
+so later runs only recompile what changed.
 
 ### Output
 - `build/linux/wowee-<version>-<arch>.AppImage`
@@ -157,8 +166,7 @@ set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE /opt/osxcross-toolchain.cmake)
 2. Pick vcpkg triplet: arm64-osx-cross or x64-osx-cross
 3. Auto-detect darwin target from osxcross binaries
 4. tar copy /src → /wowee-build-src
-5. git clone FidelityFX-FSR2 + FidelityFX-SDK (if missing)
-6. cmake configure:
+5. cmake configure:
      -G Ninja
      -DCMAKE_BUILD_TYPE=Release
      -DCMAKE_SYSTEM_NAME=Darwin
@@ -168,7 +176,7 @@ set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE /opt/osxcross-toolchain.cmake)
      -DCMAKE_TOOLCHAIN_FILE=vcpkg.cmake
      -DVCPKG_TARGET_TRIPLET=arm64-osx-cross
      -DVCPKG_OVERLAY_TRIPLETS=/opt/vcpkg-triplets
-7. cmake --build (parallel)
+6. cmake --build (parallel)
 ```
 
 ### CMakeLists.txt Integration
@@ -207,13 +215,12 @@ The main CMakeLists.txt has a macOS cross-compile branch that:
 ```
 1. Set up no-op powershell.exe (if not already present)
 2. tar copy /src → /wowee-build-src
-3. git clone FidelityFX-FSR2 + FidelityFX-SDK (if missing)
-4. Generate Vulkan import library:
+3. Generate Vulkan import library:
      a. Extract vk* symbols from vulkan_core.h
      b. Create vulkan-1.def file
      c. Run dlltool to create libvulkan-1.a
-5. Lock PKG_CONFIG_LIBDIR to vcpkg packages only
-6. cmake configure:
+4. Lock PKG_CONFIG_LIBDIR to vcpkg packages only
+5. cmake configure:
      -G Ninja
      -DCMAKE_BUILD_TYPE=Release
      -DCMAKE_SYSTEM_NAME=Windows
@@ -224,7 +231,7 @@ The main CMakeLists.txt has a macOS cross-compile branch that:
      -DCMAKE_TOOLCHAIN_FILE=vcpkg.cmake
      -DVCPKG_TARGET_TRIPLET=x64-mingw-static
      -DVCPKG_APPLOCAL_DEPS=OFF
-7. cmake --build (parallel)
+6. cmake --build (parallel)
 ```
 
 ### Vulkan Import Library Generation
@@ -246,36 +253,14 @@ This allows the linker to resolve Vulkan symbols at build time, while deferring 
 
 ### Source Tree Copy
 
-All three platforms use the same tar-based copy with exclusions:
+All three platforms use the same tar-based copy:
 ```bash
-tar -C /src \
-    --exclude='./build' --exclude='./logs' --exclude='./cache' \
-    --exclude='./container' --exclude='./.git' \
-    --exclude='./Data/character' --exclude='./Data/creature' \
-    --exclude='./Data/db' --exclude='./Data/environment' \
-    --exclude='./Data/interface' --exclude='./Data/item' \
-    --exclude='./Data/misc' --exclude='./Data/sound' \
-    --exclude='./Data/spell' --exclude='./Data/terrain' \
-    --exclude='./Data/world' \
-    -cf - . | tar -C /wowee-build-src -xf -
+tar -C /src -X /src/container/source-excludes.txt -cf - . Data/opcodes \
+    | tar -C /wowee-build-src -xf -
 ```
 
-**Kept:** `Data/opcodes/`, `Data/expansions/` (small, needed at build time for configuration).  
-**Excluded:** Large game asset directories (character, creature, environment, etc.) not needed for compilation.
-
-### FidelityFX SDK Fetch
-
-All platforms clone the same two repos at build time:
-1. **FidelityFX-FSR2** - FSR 2.0 upscaling
-2. **FidelityFX-SDK** - FSR 3.0 frame generation (repo URL/ref configurable via env vars)
-
-### .dockerignore
-
-The `.dockerignore` at the project root minimizes the Docker build context by excluding:
-- `build/`, `cache/`, `logs/`, `.git/`
-- Large external dirs (`extern/FidelityFX-*`)
-- IDE files, documentation, host-only scripts
-- SDK tarballs (`*.tar.xz`, `*.tar.gz`, etc.)
+**Excluded** (`source-excludes.txt`): build output, `.git/`, `.claude/`, `container/`, `Data/`, which can hold an extracted game, and the FidelityFX SDKs: the AMD backends are off by default and no container build turns them on, so they are neither copied nor fetched.  
+**Kept:** `Data/opcodes/`, from which `tools/gen_opcode_registry.py` generates the opcode tables.
 
 ---
 
@@ -287,7 +272,7 @@ These are approximate times on a 4-core machine with 16 GB RAM:
 |-------|-------|-------|---------|
 | Docker image build (first time) | ~5 min | ~25 min | ~15 min |
 | Docker image build (cached) | seconds | seconds | seconds |
-| Source copy + SDK fetch | ~10 sec | ~10 sec | ~10 sec |
+| Source copy | ~10 sec | ~10 sec | ~10 sec |
 | CMake configure | ~20 sec | ~30 sec | ~30 sec |
 | Compilation | ~8 min | ~8 min | ~8 min |
 | **Total (first build)** | **~14 min** | **~34 min** | **~24 min** |

@@ -2,7 +2,8 @@
 
 // Generated from git at build time - see cmake/GitVersion.cmake.
 // kVersion is the last tag reachable from HEAD, so tagging a release is all it
-// takes to update the version the client reports.
+// takes to update the version the client reports. A build that is not that release
+// has it too, for the update check; what it shows is kVersionString.
 
 namespace wowee {
 namespace core {
@@ -11,8 +12,10 @@ inline constexpr const char* kVersion = "@WOWEE_GIT_VERSION@";
 inline constexpr const char* kBuildDate = "@WOWEE_BUILD_DATE@";
 
 // "v2.0.3-preview (built 2026-07-12)" - what the login screen and settings show.
+// A build of anything but the tagged commit says what it was made from instead:
+// "1a2b3c4d on master with uncommitted changes (built 2026-07-12)".
 inline constexpr const char* kVersionString =
-    "@WOWEE_GIT_VERSION@ (built @WOWEE_BUILD_DATE@)";
+    "@WOWEE_GIT_SHOWN@ (built @WOWEE_BUILD_DATE@)";
 
 } // namespace core
 } // namespace wowee

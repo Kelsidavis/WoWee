@@ -6,6 +6,10 @@ All builds run inside Docker - no toolchains to install on your host.
 ## Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Windows/macOS, or Docker Engine on Linux)
+- git, on the host: the build is of a clone with its submodules
+  (`git clone --recurse-submodules`, or `git submodule update --init` in an
+  existing clone), and the `run-*` scripts ask git for the version the build
+  reports, as the images cannot (see [Version](#version))
 - ~20 GB free disk space (toolchains + vcpkg packages are cached in the Docker image)
 
 ## Quick Start
@@ -24,14 +28,27 @@ Run **from the project root directory**.
 ```
 
 Output: `build/linux/wowee-<version>-<arch>.AppImage`
-It carries the libraries from the image (Ubuntu 24.04, SDL3 3.2) instead of using
+It carries the libraries from the image (Ubuntu 26.04, SDL3 3.4) instead of using
 the host's; only glibc and the graphics stack, with a Vulkan 1.3 driver, come
-from the machine that runs it. See `container/appimage/build-appimage.sh` for
-what goes into it.
+from the machine that runs it. That glibc has to be 2.43 or newer, as on Ubuntu
+26.04 or Fedora 44: the image's libraries and the client are built against it.
+The release AppImages are built on Ubuntu 26.04 too. See
+`container/appimage/build-appimage.sh` for what goes into it.
 
-The CMake build tree lives in the Docker volume `wowee-linux-build` rather than
-on the host, so a second run compiles only what changed. `docker volume rm
-wowee-linux-build` starts from scratch.
+The build needs no network access: the image brings linuxdeploy, appimagetool
+and the AppImage runtime, at pinned versions checked against their SHA-256
+hashes, and `run-linux.sh` passes in the version, worked out with the host's git.
+The image's Mesa drivers cannot load: an empty `mesa-libgallium` package stands
+in for their shared core and the LLVM it brings, as nothing in a build loads
+them (see `builder-linux.Dockerfile`).
+
+The CMake build tree lives in a Docker volume rather than on the host, so a
+second run compiles only what changed. Each checkout has its own,
+`wowee-linux-build-<hash of its path>`; the script prints the name, and `docker
+volume rm <name>` starts from scratch, or frees the space (`docker volume ls`
+lists them) once the checkout is gone. A tree left by an image with another
+distribution or compiler is started over on its own: neither CMake's cached
+library paths nor object files carry over.
 
 ### macOS (cross-compile, arm64 default)
 
@@ -69,16 +86,36 @@ Output: `build/windows/bin/wowee.exe`
 |--------|------|------------|-------------|
 | Rebuild image | `--rebuild-image` | `-RebuildImage` | Force a fresh Docker image build |
 | macOS arch | `MACOS_ARCH=x86_64` | `-Arch x86_64` | Build for Intel instead of Apple Silicon |
-| FidelityFX SDK repo | `WOWEE_FFX_SDK_REPO=<url>` | `$env:WOWEE_FFX_SDK_REPO="<url>"` | Custom FidelityFX SDK git URL |
-| FidelityFX SDK ref | `WOWEE_FFX_SDK_REF=<ref>` | `$env:WOWEE_FFX_SDK_REF="<ref>"` | Custom FidelityFX SDK git ref/tag |
+
+The container builds leave the FidelityFX SDKs out: the AMD backends are off by
+default (`CMakeLists.txt`) and none of the builds turns them on.
+
+## Version
+
+Built from a tagged commit, the client reports the tag: `v3.1.56 (built
+2026-12-13)`. Any other build reports its commit and branch instead: `4ea3aba8 on
+master (built 2026-12-13)`, or `4ea3aba8 on master with uncommitted changes
+(built 2026-12-13)`. The branch is left out when none is checked out. The
+compiled shaders (`assets/shaders/*.spv`), which a build rewrites, do not count as
+changes, and neither do line endings, which Git for Windows checks out as CRLF.
+
+The images build a copy of the tree without `.git`, and the Linux image has no
+git at all, so the `run-*` scripts work this out on the host with
+`git-describe.sh` (`git-describe.ps1` from PowerShell) and pass it in as
+`WOWEE_GIT_DESCRIBE`; `cmake/GitVersion.cmake` turns it into the version, as it
+does from git itself in a native build. The AppImage is named after it too:
+`wowee-v3.1.56-119-g4ea3aba8-dirty-x86_64.AppImage`. Without git on the host,
+the client reports `unknown` and the AppImage is named
+`wowee-dev-<arch>.AppImage`.
 
 ## Docker Image Caching
 
 The first build takes longer because Docker builds the toolchain image (installing compilers, vcpkg packages, etc.). Subsequent builds reuse the cached image and only run the compilation step.
 
-An existing Linux image is rebuilt on its own once, since it has no revision
-label (`IMAGE_REV` in `run-linux.sh`). Rebuild it yourself after a later change
-to the image, or to force a full image rebuild:
+An existing Linux image is rebuilt on its own when it does not carry the current
+revision label (`IMAGE_REV` in `run-linux.sh`), as after the move to Ubuntu
+26.04. Rebuild it yourself after a later change to the image, or to force a full
+image rebuild:
 ```bash
 ./container/run-linux.sh --rebuild-image
 ```
@@ -87,7 +124,7 @@ to the image, or to force a full image rebuild:
 
 | Target | Binary | Size    |
 |--------|--------|---------|
-| Linux | `build/linux/wowee-<version>-<arch>.AppImage` | ~87 MB |
+| Linux | `build/linux/wowee-<version>-<arch>.AppImage` | ~89 MB |
 | macOS | `build/macos/bin/wowee` | ~40 MB  |
 | Windows | `build/windows/bin/wowee.exe` | ~135 MB |
 
@@ -98,9 +135,11 @@ container/
 ├── run-linux.sh / .ps1          # Host launchers (bash / PowerShell)
 ├── run-macos.sh / .ps1
 ├── run-windows.sh / .ps1
+├── git-describe.sh / .ps1       # What the version is made from, for the launchers
 ├── build-linux.sh               # Container entrypoints (run inside Docker)
 ├── build-macos.sh
 ├── build-windows.sh
+├── source-excludes.txt          # What the entrypoints do not copy into the container
 ├── builder-linux.Dockerfile     # Docker image definitions
 ├── builder-macos.Dockerfile
 ├── builder-windows.Dockerfile

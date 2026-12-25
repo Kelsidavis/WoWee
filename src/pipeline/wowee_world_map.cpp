@@ -32,7 +32,7 @@ void WoweeWorldMap::setTile(uint32_t x, uint32_t y, bool present) {
     if (x >= gridSize || y >= gridSize) return;
     size_t bit = static_cast<size_t>(y) * gridSize + x;
     size_t byte = bit / 8;
-    if (tileBitmap.size() <= byte) tileBitmap.resize(byte + 1, 0);
+    if (tileBitmap.size() <= byte) tileBitmap.resize(bitmapBytesFor(gridSize), 0);
     uint8_t mask = static_cast<uint8_t>(1u << (bit & 7));
     if (present) tileBitmap[byte] |= mask;
     else         tileBitmap[byte] &= static_cast<uint8_t>(~mask);
@@ -80,8 +80,7 @@ bool WoweeWorldMapLoader::save(const WoweeWorldMap& m,
     size_t expectedBytes = bitmapBytesFor(m.gridSize);
     uint32_t bitmapBytes = static_cast<uint32_t>(expectedBytes);
     writePOD(os, bitmapBytes);
-    // Pad bitmap up to expectedBytes if caller under-sized it
-    // (setTile may not have grown it to the full grid coverage).
+    // Pad bitmap up to expectedBytes if caller under-sized it.
     if (m.tileBitmap.size() >= expectedBytes) {
         os.write(reinterpret_cast<const char*>(m.tileBitmap.data()),
                  expectedBytes);

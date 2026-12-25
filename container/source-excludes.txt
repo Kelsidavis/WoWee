@@ -1,0 +1,9 @@
+./build
+./logs
+./cache
+./container
+./.git
+./.claude
+./Data
+./extern/FidelityFX-FSR2
+./extern/FidelityFX-SDK

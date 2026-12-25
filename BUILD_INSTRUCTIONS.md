@@ -11,7 +11,7 @@ startup, and the log lists every device the loader offered with its version.
 ## 🐧 Linux
 
 Linux releases are AppImages. To build one without installing any library or
-compiler, use the container (needs only Docker):
+compiler, use the container (needs only Docker and git):
 
 ```bash
 ./container/run-linux.sh        # Windows host: .\container\run-linux.ps1
@@ -45,8 +45,8 @@ SDL3 is packaged as `libsdl3-dev` on Ubuntu 25.04 and later and on Debian 13:
 sudo apt install -y libsdl3-dev
 ```
 
-Ubuntu 24.04 has no SDL3 package. Build it from source the way CI does, with
-the X11 and Wayland headers it builds against:
+Ubuntu 24.04 has no SDL3 package. Build it from source, with the X11 and
+Wayland headers it builds against:
 
 ```bash
 sudo apt install -y \
@@ -179,9 +179,10 @@ AppImage names the package to install (Debian and Ubuntu, Fedora, Arch) instead
 of failing with a linker error.
 
 glibc is not bundled either: build on the oldest distribution the AppImage has
-to run on, or use `./container/run-linux.sh`, which builds on Ubuntu 24.04.
-linuxdeploy and appimagetool are downloaded on first use, at pinned versions,
-and checked against their SHA-256 hashes.
+to run on. `./container/run-linux.sh` and the release workflow build on Ubuntu
+26.04, so their AppImages need glibc 2.43 or newer. linuxdeploy, appimagetool and
+the AppImage runtime are downloaded on first use, at pinned versions, and checked
+against their SHA-256 hashes; the container image brings its own copies.
 
 Started with no arguments, the AppImage runs the client and passes any arguments
 to it. `--asset-manager` and `--asset-extract`, as the first argument, run the
@@ -458,7 +459,9 @@ Pass these to the configure step as `-D<option>=ON|OFF`.
 - The AMD FidelityFX backends are off by default and are compiled only with
   the `WOWEE_ENABLE_AMD_*` options above. `build.sh` / `rebuild.sh` /
   `build.ps1` / `rebuild.ps1` still fetch both SDKs when they are missing, at
-  the commits recorded for the `extern/` submodules:
+  the commits recorded for the `extern/` submodules, which cloning with
+  submodules and `git submodule update` leave out (without the build scripts:
+  `git submodule update --init --checkout extern/FidelityFX-FSR2`):
   - `https://github.com/GPUOpen-Effects/FidelityFX-FSR2.git` into `extern/FidelityFX-FSR2`
   - `https://github.com/Kelsidavis/FidelityFX-SDK.git` into `extern/FidelityFX-SDK`
     (`WOWEE_FFX_SDK_REPO` and `WOWEE_FFX_SDK_REF` choose another repository or
