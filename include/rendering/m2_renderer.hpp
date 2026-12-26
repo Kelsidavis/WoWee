@@ -142,6 +142,7 @@ struct M2ModelGPU {
         std::vector<glm::vec3> vertices;
         std::vector<uint16_t> indices;
         uint32_t triCount = 0;
+        glm::vec3 boundMin{0.0f}, boundMax{0.0f};
 
         struct TriBounds { float minZ, maxZ; };
         std::vector<TriBounds> triBounds;
@@ -376,6 +377,8 @@ struct M2Instance {
     float afloatRecheck = 0.0f;
     bool skipCollision = false;    // Fully non-collidable visual/effect instance
     bool skipWallCollision = false; // Keep authored floors, suppress only wall blocking
+    /// The collision mesh stops the player (a shut door); others only slow them.
+    bool solidCollision = false;
     /// +1 playing forward, -1 playing back. See M2ModelGPU::pingPongAnim.
     float animDir = 1.0f;
     /// The reversing clock, for the bones named in pingPongBones. The ordinary
@@ -461,6 +464,10 @@ struct M2ParamsUBO {
  * Handles rendering of M2 models (doodads like trees, rocks, bushes)
  */
 class M2Renderer {
+    /// tests/test_game_replay_doors.cpp: puts models in without a graphics card
+    /// and reads their instances back.
+    friend struct WorldTestAccess;
+
 public:
     M2Renderer();
     ~M2Renderer();
@@ -569,6 +576,9 @@ public:
     /// skipToEnd puts the model there immediately, which is what a door that
     /// was already open when it came into view wants - the swing belongs to
     /// the moment it opens, not to the moment it is first seen.
+    ///
+    /// Without skipToEnd, asking for the pose already held does nothing: a door
+    /// told twice that it is shut swings once.
     void setInstanceAnimationHeld(uint32_t instanceId, uint32_t animationId,
                                   bool skipToEnd);
 
@@ -625,6 +635,7 @@ public:
     void setInstanceIsGameObject(uint32_t instanceId, bool isGameObject);
     void setSkipCollision(uint32_t instanceId, bool skip);
     void setSkipWallCollision(uint32_t instanceId, bool skip);
+    void setSolidCollision(uint32_t instanceId, bool solid);
     void clear();
     /** Drop all instances but keep models in GPU memory. Cheap path for the
      *  editor's rebuild loop where the same model is re-instanced repeatedly. */
@@ -1143,6 +1154,8 @@ private:
     CollisionFocus collisionFocus;
 
     void rebuildSpatialIndex();
+    /// Recomputes the instance's world box and moves it to the right grid cells.
+    void updateWorldBounds(M2Instance& inst);
     void gatherCandidates(const glm::vec3& queryMin, const glm::vec3& queryMax, std::vector<size_t>& outIndices) const;
 
     SpatialGrid spatialGrid;

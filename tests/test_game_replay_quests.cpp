@@ -48,19 +48,6 @@ Packet creatureName(uint32_t entry, const std::string& name) {
     return p;
 }
 
-Packet gameObjectName(uint32_t entry, const std::string& name) {
-    Packet p(wireOpcode(Opcode::SMSG_GAMEOBJECT_QUERY_RESPONSE));
-    p.writeUInt32(entry);
-    p.writeUInt32(10);  // GAMEOBJECT_TYPE_GOOBER
-    p.writeUInt32(1);
-    p.writeString(name);
-    for (int i = 0; i < 6; ++i) p.writeString("");
-    for (int i = 0; i < 24; ++i) p.writeUInt32(0);
-    p.writeFloat(1.0f);
-    for (int i = 0; i < 6; ++i) p.writeUInt32(0);
-    return p;
-}
-
 // Player::SendQuestUpdateAddCreatureOrGo: a game object's entry has the high
 // bit set.
 Packet addKill(uint32_t wireEntry, uint32_t count, uint32_t required) {
@@ -98,7 +85,7 @@ TEST_CASE("a quest object is named from the object cache, as ERR_QUEST_ADD_FOUND
     InfoMessages info(s);
     acceptQuest(s);
     s.receive(creatureName(kAltar, "Kobold Vermin"));
-    s.receive(gameObjectName(kAltar, "Altar of Zul"));
+    s.receive(replay::gameObjectInfo(kAltar, wowee::game::go_type::GOOBER, "Altar of Zul"));
     s.receive(addKill(kAltar | 0x80000000u, 1, 1));
     CHECK(info.lines == std::vector<std::string>{"Altar of Zul: 1/1"});
 }

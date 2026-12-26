@@ -20,7 +20,7 @@
 namespace wowee {
 
 // Forward declarations
-namespace rendering { class Renderer; }
+namespace rendering { class Renderer; struct WorldTestAccess; }
 namespace pipeline { class AssetManager; struct M2Model; struct WMOModel; }
 namespace audio { enum class VoiceType; }
 namespace game { class GameHandler; }
@@ -30,6 +30,9 @@ namespace core {
 class Application;
 
 class EntitySpawner {
+    /// tests/test_game_replay_doors.cpp: says which model a display id has.
+    friend struct rendering::WorldTestAccess;
+
 public:
     EntitySpawner(rendering::Renderer* renderer,
                   pipeline::AssetManager* assetManager,
@@ -604,11 +607,14 @@ private:
         uint32_t modelId = 0;
         uint32_t instanceId = 0;
         bool isWmo = false;
+        /// The last state applied, for when the type arrives after it or the
+        /// instance is rebuilt.
+        std::optional<uint8_t> state{};
     };
     // Game objects spawned before their type was known, keyed by entry. Each is
     // frozen on the conservative assumption that it is state-driven until the
     // query response says otherwise.
-    std::unordered_map<uint32_t, std::vector<uint32_t>> gameObjectPendingAnimPolicy_;
+    std::unordered_map<uint32_t, std::vector<uint64_t>> gameObjectPendingAnimPolicy_;
 
     std::unordered_map<uint32_t, uint32_t> gameObjectDisplayIdModelCache_;
     std::unordered_set<uint32_t> gameObjectDisplayIdFailedCache_;

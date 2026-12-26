@@ -1937,17 +1937,22 @@ namespace {
 // braziers gutter, banners wave.
 bool gameObjectPoseIsStateDriven(uint32_t goType) {
     switch (goType) {
-        case 0:   // DOOR
-        case 1:   // BUTTON
-        case 3:   // CHEST
-        case 6:   // TRAP
-        case 10:  // GOOBER
-        case 33:  // DESTRUCTIBLE_BUILDING
-        case 35:  // TRAPDOOR
+        case game::go_type::DOOR:
+        case game::go_type::BUTTON:
+        case game::go_type::CHEST:
+        case game::go_type::TRAP:
+        case game::go_type::GOOBER:
+        case game::go_type::DESTRUCTIBLE_BUILDING:
+        case game::go_type::TRAPDOOR:
             return true;
         default:
             return false;
     }
+}
+
+// A way through when open. A chest with its lid up is still one to walk into.
+bool isDoorType(uint32_t goType) {
+    return goType == game::go_type::DOOR || goType == game::go_type::TRAPDOOR;
 }
 
 } // namespace
@@ -1964,7 +1969,7 @@ void EntitySpawner::applyGameObjectAnimationPolicy(uint64_t guid, uint32_t entry
         // is worse than a pool of still fish - and revisit in
         // onGameObjectInfoReceived once the query response lands.
         m2Renderer->setInstanceAnimationFrozen(instanceId, true);
-        if (entry != 0) gameObjectPendingAnimPolicy_[entry].push_back(instanceId);
+        if (entry != 0) gameObjectPendingAnimPolicy_[entry].push_back(guid);
         return;
     }
 
@@ -1988,67 +1993,70 @@ void EntitySpawner::applyGameObjectState(uint64_t guid, uint8_t goState) {
     if (!m2) return;
 
     const uint32_t instanceId = it->second.instanceId;
-    // Canonical GOState: 0 ACTIVE (open), 1 READY (closed), 2 ACTIVE_ALTERNATIVE
-    // (destroyed). The animation ids are the game's own: OPEN, CLOSE, DESTROY.
-    const uint32_t anim = goState == 0 ? 148u : (goState == 2 ? 149u : 146u);
+    it->second.state = goState;
+    const bool shut = goState == game::go_state::READY;
     // Straight to the end when the state arrived before the model: the swing
     // belongs to the moment a door opens, not to the moment it is first seen.
     const bool skipToEnd = gameObjectPendingState_.erase(guid) > 0;
 
-    // Whether an open pose should also stop blocking.
-    //
-    // An M2's collision is a static list of triangles and does not follow the
-    // bones, so a door that swings open keeps its collision in the shut
-    // position and the doorway stays as solid as it ever was. That is what
-    // "the lift door did not open" was from the player's side: the log has
-    // them blocked by UNDEADELEVATORDOOR with nothing else in the way. Only
-    // for the types that are actually a way through - a chest with its lid up
-    // is still a chest to walk into.
-    uint32_t goType = 0xFFFFFFFFu;
+    const game::GameObjectQueryResponseData* info = nullptr;
     if (gameHandler_) {
         if (auto entity = gameHandler_->getEntityManager().getEntity(guid)) {
             if (entity->getType() == game::ObjectType::GAMEOBJECT) {
                 const uint32_t entry =
                     std::static_pointer_cast<game::GameObject>(entity)->getEntry();
-                if (const auto* info = gameHandler_->getCachedGameObjectInfo(entry)) {
-                    goType = info->type;
-                }
+                info = gameHandler_->getCachedGameObjectInfo(entry);
             }
         }
     }
-    if (goType == 0u || goType == 35u) {   // DOOR, TRAPDOOR
-        m2->setSkipCollision(instanceId, goState == 0);
+    const bool isDoor = info && isDoorType(info->type);
+    if (isDoor) {
+        // An M2's collision does not follow its bones: an open door's still fills
+        // the doorway.
+        m2->setSkipCollision(instanceId, !shut);
+        m2->setSolidCollision(instanceId, shut);
         // Said for the first few, because a door that never opens and a door
         // the server never tells us to open look identical from in front of
-        // it. A lift door is meant to cycle at each level; if these lines
-        // never appear while the car arrives, nothing is driving them and the
-        // client would have to derive it from the car's own route phase.
+        // it. Not for lift doors: transports, which slide along a path of their
+        // own (TransportAnimation.dbc) and have no animation.
         static int saidDoor = 0;
         if (saidDoor < 16) {
             ++saidDoor;
             LOG_WARNING("Door state: guid=0x", std::hex, guid, std::dec,
-                        " type=", goType, " state=", static_cast<int>(goState),
-                        (goState == 0 ? " (open)" : " (shut)"));
+                        " type=", info->type, " state=", static_cast<int>(goState),
+                        (shut ? " (shut)" : " (open)"));
         }
     }
 
-    if (m2->hasAnimation(instanceId, anim)) {
-        m2->setInstanceAnimationHeld(instanceId, anim, skipToEnd);
-        return;
-    }
-    // No OPEN or CLOSE sequence of its own, but one animation that is the
-    // opening: Undercity's lift doors are one bone and one sequence, id 0,
-    // 3333ms. Held at its end the door stands open. Simply letting it run -
-    // which is what this did - swung it open and shut on a loop forever,
-    // and freezing it put it back to shut, so the door never opened at all.
-    if (goState == 0) {
+    namespace anim = rendering::anim;
+    const auto hold = [&](uint32_t animation) {
+        if (!m2->hasAnimation(instanceId, animation)) return false;
+        m2->setInstanceAnimationHeld(instanceId, animation, skipToEnd);
+        return true;
+    };
+    // Blown open, or simply open in a model that has no such pose.
+    if (goState == game::go_state::ACTIVE_ALTERNATIVE && hold(anim::DESTROY)) return;
+    if (hold(shut ? anim::CLOSE : anim::OPEN)) return;
+    // Some doors have the pose but no way into it, such as the Blood Furnace's
+    // cells, which only swing shut.
+    if (isDoor && hold(shut ? anim::CLOSED : anim::OPENED)) return;
+    // No OPEN or CLOSE sequence of its own, but one animation, taken for the
+    // opening. Held at its end the door stands open. Simply letting it run
+    // would swing it open and shut on a loop forever, and freezing it would
+    // put it back to shut, so the door would never open at all.
+    //
+    // A type whose pose is not server state (brazier, fishing pool, a lift's
+    // pulley) plays on in any state. An unknown one is held until
+    // onGameObjectInfoReceived.
+    const bool holdsPose = !info || gameObjectPoseIsStateDriven(info->type);
+    if (!shut && holdsPose) {
         if (const auto only = m2->soleSequenceId(instanceId)) {
             m2->setInstanceAnimationHeld(instanceId, *only, skipToEnd);
             return;
         }
     }
     // The closed pose is the bind pose.
-    m2->setInstanceAnimationFrozen(instanceId, goState != 0);
+    m2->setInstanceAnimationFrozen(instanceId, shut && holdsPose);
 }
 
 void EntitySpawner::onGameObjectInfoReceived(uint32_t entry) {
@@ -2057,18 +2065,26 @@ void EntitySpawner::onGameObjectInfoReceived(uint32_t entry) {
     auto* m2Renderer = renderer_ ? renderer_->getM2Renderer() : nullptr;
     const game::GameObjectQueryResponseData* info =
         (gameHandler_ && m2Renderer) ? gameHandler_->getCachedGameObjectInfo(entry) : nullptr;
-    if (info && !gameObjectPoseIsStateDriven(info->type)) {
-        for (uint32_t instanceId : it->second) {
-            // No-op for instances that despawned while the query was in flight.
-            m2Renderer->setInstanceAnimationFrozen(instanceId, false);
+    if (info) {
+        for (uint64_t guid : it->second) {
+            const auto spawned = gameObjectInstances_.find(guid);
+            // Despawned while the query was in flight.
+            if (spawned == gameObjectInstances_.end()) continue;
+            const GameObjectInstanceInfo& object = spawned->second;
+            if (object.state) {
+                applyGameObjectState(guid, *object.state);
+            } else if (!gameObjectPoseIsStateDriven(info->type)) {
+                m2Renderer->setInstanceAnimationFrozen(object.instanceId, false);
+            }
         }
         LOG_DEBUG("GO animation policy resolved: entry=", entry,
-                  " type=", info->type, " unfroze ", it->second.size(), " instance(s)");
+                  " type=", info->type, " for ", it->second.size(), " instance(s)");
     }
     gameObjectPendingAnimPolicy_.erase(it);
 }
 
 void EntitySpawner::despawnGameObject(uint64_t guid) {
+    gameObjectPendingState_.erase(guid);
     pendingTransportDoodadBatches_.erase(
         std::remove_if(pendingTransportDoodadBatches_.begin(), pendingTransportDoodadBatches_.end(),
                        [guid](const PendingTransportDoodadBatch& b) { return b.guid == guid; }),

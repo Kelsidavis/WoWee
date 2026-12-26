@@ -477,6 +477,25 @@ public:
     explicit Player(uint64_t guid) : Unit(guid) { type = ObjectType::PLAYER; }
 };
 
+/// What a game object is, numbered as the server's GameobjectTypes: those whose
+/// pose or collision depends on their state.
+namespace go_type {
+inline constexpr uint32_t DOOR = 0;
+inline constexpr uint32_t BUTTON = 1;
+inline constexpr uint32_t CHEST = 3;
+inline constexpr uint32_t TRAP = 6;
+inline constexpr uint32_t GOOBER = 10;
+inline constexpr uint32_t DESTRUCTIBLE_BUILDING = 33;
+inline constexpr uint32_t TRAPDOOR = 35;
+}  // namespace go_type
+
+/// A game object's state, numbered as the server's GOState.
+namespace go_state {
+inline constexpr uint8_t ACTIVE = 0;              // open
+inline constexpr uint8_t READY = 1;               // shut
+inline constexpr uint8_t ACTIVE_ALTERNATIVE = 2;  // blown open or destroyed, as by cannon fire
+}  // namespace go_state
+
 /**
  * GameObject entity (doors, chests, etc.)
  */

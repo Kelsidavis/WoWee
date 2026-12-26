@@ -2177,13 +2177,12 @@ void EntityController::onCreateGameObject(const UpdateBlock& block, std::shared_
     // does: a door standing open when the player walks into the room says so
     // here and nowhere else. Only the update path read it, so every object came
     // into view in its closed pose and stayed there until something changed it.
+    // A create block leaves out fields that are zero, and zero is open.
     const uint16_t ufBytes1 = fieldIndex(UF::GAMEOBJECT_BYTES_1);
-    if (ufBytes1 != 0xFFFF) {
-        auto itBytes = block.fields.find(ufBytes1);
-        if (itBytes != block.fields.end() && owner_.gameObjectStateCallbackRef()) {
-            owner_.gameObjectStateCallbackRef()(
-                block.guid, static_cast<uint8_t>(itBytes->second & 0xFF));
-        }
+    if (ufBytes1 != 0xFFFF && owner_.gameObjectStateCallbackRef()) {
+        const auto itBytes = block.fields.find(ufBytes1);
+        const uint32_t bytes = itBytes != block.fields.end() ? itBytes->second : 0;
+        owner_.gameObjectStateCallbackRef()(block.guid, static_cast<uint8_t>(bytes & 0xFF));
     }
 
     // Detect transport GameObjects via UPDATEFLAG_TRANSPORT (0x0002)

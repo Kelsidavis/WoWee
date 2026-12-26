@@ -29,6 +29,8 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- **A shut door stays shut and stops the player.** A door that shut itself was drawn open again, and holding the key led through every shut door that is an M2 model. Doors now stop the player at their surface, and let them through when open or blown open. Doors also take their open and shut pose where the model has no animation leading to it, and TBC reads the state of game objects from its own field
+
 - Items in the guild bank show their icons as soon as the client knows them, where they stayed question marks until the tab was opened again (#251)
 
 - A right-click takes an item out of the guild bank, where the server answered "Internal bag error". Part of a stack dropped on the backpack takes that many and goes to the slot it was dropped on (#252)
