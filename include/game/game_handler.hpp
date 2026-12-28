@@ -6,6 +6,7 @@
 #include "game/world_packets.hpp"
 #include "game/packed_time.hpp"
 #include "game/character.hpp"
+#include "game/declined_names.hpp"
 #include "game/opcode_table.hpp"
 #include "game/update_field_table.hpp"
 #include "game/inventory.hpp"
@@ -247,6 +248,8 @@ public:
      * @param characterGuid GUID of character to log in with
      */
     void selectCharacter(uint64_t characterGuid);
+    [[nodiscard]] bool submitDeclinedNames(uint64_t guid, const NameCases& forms);
+    [[nodiscard]] const DeclinedNamesRequest& declinedNamesRequest() const { return declinedNames_; }
     void setActiveCharacterGuid(uint64_t guid) { activeCharacterGuid_ = guid; }
     uint64_t getActiveCharacterGuid() const { return activeCharacterGuid_; }
     const Character* getActiveCharacter() const;
@@ -4220,6 +4223,7 @@ private:
     uint32_t serverSeed = 0;             // Seed from SMSG_AUTH_CHALLENGE
 
     // Characters
+    DeclinedNamesRequest declinedNames_;
     std::vector<Character> characters;       // Character list from SMSG_CHAR_ENUM
 
     // Movement
