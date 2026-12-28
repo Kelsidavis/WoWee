@@ -122,8 +122,20 @@ size_t TextEdit::codepointCount() const {
 // Contents
 // ---------------------------------------------------------------------------
 
+static void limitCharacters(std::string& value, size_t room) {
+    for (size_t i = 0; i < value.size(); ++i) {
+        if (isContinuation(static_cast<unsigned char>(value[i]))) continue;
+        if (!room) {
+            value.resize(i);
+            return;
+        }
+        --room;
+    }
+}
+
 void TextEdit::setText(std::string_view s) {
     text_.assign(s);
+    if (maxChars_) limitCharacters(text_, maxChars_);
     if (text_.size() > maxBytes_) {
         // Truncating by byte count can land mid-character; back off to the
         // boundary rather than storing half of one.
@@ -216,6 +228,7 @@ bool TextEdit::insert(std::string_view utf8) {
         if (!isControl(static_cast<unsigned char>(c))) clean.push_back(c);
 
     const bool removed = deleteSelection();
+    if (maxChars_) limitCharacters(clean, maxChars_ - codepointCount());
     if (clean.empty()) return removed;
 
     const size_t room = maxBytes_ > text_.size() ? maxBytes_ - text_.size() : 0;
