@@ -657,7 +657,8 @@ wowee_add_packet_test(test_player_name_forms)
 # client fills it in. Nothing did on the chat path, so every scripted NPC in the
 # game addressed the player as "$N". Pure: the substitution takes the four facts
 # it needs about the reader rather than a client.
-add_executable(test_text_tokens test_text_tokens.cpp ${CMAKE_SOURCE_DIR}/src/game/text_tokens.cpp)
+add_executable(test_text_tokens test_text_tokens.cpp ${CMAKE_SOURCE_DIR}/src/game/text_tokens.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/name_declension.cpp)
 target_include_directories(test_text_tokens PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_text_tokens SYSTEM PRIVATE ${TEST_SYSTEM_INCLUDE_DIRS})
 target_link_libraries(test_text_tokens PRIVATE catch2_main)

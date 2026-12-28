@@ -2,6 +2,7 @@
 
 #include "game/character.hpp"
 #include "game/declined_words.hpp"
+#include "game/player_name_forms.hpp"
 
 #include <string>
 #include <vector>
@@ -30,7 +31,24 @@ static bool startsWithVowel(std::string_view word) {
 // The escape selects the rule, independent of the OS language.
 // Apply after player substitutions, before display markup is consumed.
 // Skip quoted pipes and leave malformed markers untouched.
-static std::string inflect(const std::string& text, const TextSubject& subject) {
+static std::string caseOf(std::string_view word, unsigned index, const TextSubject& subject) {
+    if (index <= 5 && subject.playerForms) {
+        if (const auto* forms = subject.playerForms->find(std::string(word)))
+            return (*forms)[index - 1];
+        if (subject.suggestOwnForms && word == subject.name &&
+            (word.starts_with("\xd0") || word.starts_with("\xd1"))) {
+            const int gender = subject.gender == Gender::FEMALE ? 3 : 2;
+            if (auto generated = declineName(word, gender, 1)) return (*generated)[index - 1];
+        }
+    }
+    if (word == subject.englishClass) word = subject.className;
+    else if (word == subject.englishRace) word = subject.raceName;
+    const auto form = subject.declinedWords
+        ? subject.declinedWords->lookup(word, index) : std::string_view{};
+    return std::string(form.empty() ? word : form);
+}
+
+std::string resolveDisplayGrammar(const std::string& text, const TextSubject& subject) {
     std::string out;
     out.reserve(text.size());
     for (size_t i = 0; i < text.size();) {
@@ -74,17 +92,37 @@ static std::string inflect(const std::string& text, const TextSubject& subject) 
         size_t open = i + 4;
         if (index == 1 && text[open] == '0') { index = 10; ++open; }
         if (text[open] != '(') { out += text[i++]; continue; }
-        const auto end = text.find_first_of("()|\r\n", open + 1);
-        if (end == std::string::npos || text[end] != ')' || end == open + 1) {
+        // A 12340 player link keeps its address, even when its label is
+        // another player's name. Only the text between brackets is inflected.
+        const bool link = text.compare(open + 1, 9, "|Hplayer:") == 0;
+        size_t start = open + 1;
+        if (link) {
+            const auto delim = text.find_first_of("|\r\n", start + 9);
+            if (delim == text.npos || text.compare(delim, 3, "|h[") != 0) {
+                out += text[i++];
+                continue;
+            }
+            start = delim + 3;
+        }
+        // GetColoredName can wrap just the player name in a class colour.
+        const bool colored = link && text.compare(start, 2, "|c") == 0 &&
+            text.size() - start >= 10 &&
+            std::string_view(text).substr(start + 2, 8).find_first_not_of("0123456789abcdefABCDEF") == text.npos;
+        if (colored) start += 10;
+        const auto end = text.find_first_of(link ? "[]()|\r\n" : "()|\r\n", start);
+        if (end == text.npos || end == start ||
+            (colored ? text.compare(end, 6, "|r]|h)") != 0 :
+             link ? text.compare(end, 4, "]|h)") != 0 : text[end] != ')')) {
             out += text[i++];
             continue;
         }
-        std::string_view word(text.data() + open + 1, end - open - 1);
-        if (word == subject.englishClass) word = subject.className;
-        else if (word == subject.englishRace) word = subject.raceName;
-        const auto form = subject.declinedWords
-            ? subject.declinedWords->lookup(word, index) : std::string_view{};
-        out += form.empty() ? word : form;
+        if (link) out.append(text, open + 1, start - open - 1);
+        out += caseOf(std::string_view(text).substr(start, end - start), index, subject);
+        if (link) {
+            out += colored ? "|r]|h" : "]|h";
+            i = end + (colored ? 6 : 4);
+            continue;
+        }
         i = end + 1;
     }
     return out;
@@ -96,7 +134,7 @@ std::string resolveTextTokens(const std::string& text, const TextSubject& subjec
     // unconditional string copy. Returning `text` still constructs the result,
     // but the caller's by-value receiver was going to do that either way.
     if (text.find('$') == std::string::npos) {
-        return !hasGrammarEscape(text) ? text : inflect(text, subject);
+        return !hasGrammarEscape(text) ? text : resolveDisplayGrammar(text, subject);
     }
 
     const Gender gender = subject.gender;
@@ -212,7 +250,7 @@ std::string resolveTextTokens(const std::string& text, const TextSubject& subjec
     }
 
     if (!hasGrammarEscape(result)) return result;
-    return inflect(result, subject);
+    return resolveDisplayGrammar(result, subject);
 }
 
 }  // namespace game

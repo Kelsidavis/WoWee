@@ -23,6 +23,7 @@ namespace game {
 
 class GameHandler;
 class DeclinedWords;
+class PlayerNameForms;
 
 /// Who the text is being written for. Everything resolveTextTokens needs to
 /// know about the reader, and nothing else - so the substitution itself can be
@@ -34,12 +35,17 @@ struct TextSubject {
     Gender gender = Gender::NONBINARY;
     std::shared_ptr<const DeclinedWords> declinedWords;
     std::string englishClass, englishRace;
+    const PlayerNameForms* playerForms = nullptr; // borrowed during formatting
+    bool suggestOwnForms = false;
 };
 
 [[nodiscard]] inline bool hasGrammarEscape(const std::string& text) {
     return text.find("|1") != std::string::npos || text.find("|2") != std::string::npos ||
            text.find("|3-") != std::string::npos;
 }
+
+/// Widget text has grammar escapes but no quest $-substitution.
+[[nodiscard]] std::string resolveDisplayGrammar(const std::string& text, const TextSubject& subject);
 
 /// The substitution itself.
 std::string resolveTextTokens(const std::string& text, const TextSubject& subject);

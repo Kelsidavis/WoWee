@@ -22,6 +22,10 @@ TextSubject textSubjectFor(GameHandler& gameHandler) {
         const auto& services = gameHandler.services();
         const auto* profile = services.expansionRegistry ? services.expansionRegistry->getActive() : nullptr;
         auto* assets = services.assetManager;
+        if (profile && profile->build == 12340 && profile->locale == "ruRU") {
+            subject.playerForms = &gameHandler.playerForms();
+            subject.suggestOwnForms = true;
+        }
         if (!profile || profile->build != 12340 ||
             !assets || !assets->isInitialized()) return subject;
 

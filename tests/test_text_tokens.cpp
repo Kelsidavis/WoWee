@@ -7,6 +7,7 @@
 #include <catch_amalgamated.hpp>
 
 #include "game/text_tokens.hpp"
+#include "game/player_name_forms.hpp"
 
 using namespace wowee;
 
@@ -117,4 +118,42 @@ TEST_CASE("contractions respect spacing and quoted pipes", "[text][grammar]") {
     CHECK(game::resolveTextTokens("|2 fraise |2avion |2   $N", s) == "de fraise d'avion d'Éric");
     CHECK(game::resolveTextTokens("||2 avion ||1a;b; |2 ", s) == "||2 avion ||1a;b; |2 ");
     CHECK(game::resolveTextTokens("|Hfoo:|2 avion|h|2 avion|h", s) == "|Hfoo:|2 avion|hd'avion|h");
+}
+
+
+TEST_CASE("12340 saved player forms win on the next render without changing DeclineName") {
+    game::PlayerNameForms names;
+    game::TextSubject s;
+    s.name = "Янтарис";
+    s.gender = game::Gender::MALE;
+    s.playerForms = &names;
+    s.suggestOwnForms = true;
+    const auto first = game::resolveTextTokens("Письмо |3-2($N)", s);
+    CHECK(first == "Письмо Янтарису");
+    game::NameCases unchanged;
+    unchanged.fill(s.name);
+    names.remember(2, s.name, unchanged);
+    CHECK(game::resolveTextTokens("Письмо |3-2($N)", s) == "Письмо Янтарис");
+    CHECK(game::declineName(s.name, 2, 1).value()[1] == "Янтарису");
+    CHECK(first == "Письмо Янтарису");
+    const game::NameCases other{"Зунара","Зунару","Зунара","Зунаром","Зунаре"};
+    names.remember(3, "Зунар", other);
+    for (unsigned i = 0; i < other.size(); ++i) {
+        const auto prefix = "|3-" + std::to_string(i + 1) + "(";
+        CHECK(game::resolveDisplayGrammar(prefix + "Зунар)", s) == other[i]);
+        CHECK(game::resolveDisplayGrammar(prefix + "|Hplayer:Янтарис:9:WHISPER:Янтарис|h[Зунар]|h)", s)
+              == "|Hplayer:Янтарис:9:WHISPER:Янтарис|h[" + other[i] + "]|h");
+    }
+    CHECK(game::resolveDisplayGrammar("Шепнуть |3-2(Зунар): $N", s) == "Шепнуть Зунару: $N");
+    CHECK(game::resolveDisplayGrammar("Зунар ||3-2(Зунар) |3-6(Зунар)", s) == "Зунар ||3-2(Зунар) Зунар");
+    CHECK(game::resolveDisplayGrammar("|3-2(|Hplayer:Зунар|h[Zondaff]|h)", s) == "|Hplayer:Зунар|h[Zondaff]|h");
+    CHECK(game::resolveDisplayGrammar("|3-2(|Hplayer:Зунар|h[Зунар]", s) == "|3-2(|Hplayer:Зунар|h[Зунар]");
+    CHECK(game::resolveDisplayGrammar("Вы шепчете |3-2(|Hplayer:Зунар:9|h[|cffABC123Зунар|r]|h):", s)
+          == "Вы шепчете |Hplayer:Зунар:9|h[|cffABC123Зунару|r]|h:");
+    names.forget(2, "Зунар");
+    REQUIRE(names.find("Зунар"));
+    names.forget(3, "Зунар");
+    CHECK(game::resolveDisplayGrammar("|3-2(Зунар)", s) == "Зунар");
+    names.clear();
+    CHECK(names.find("Янтарис") == nullptr);
 }
