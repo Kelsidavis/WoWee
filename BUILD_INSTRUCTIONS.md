@@ -3,8 +3,9 @@
 This document provides platform-specific build instructions for WoWee.
 
 The desktop client is built on **SDL3** and needs a **Vulkan 1.3** driver at
-runtime (MoltenVK on macOS). A device that reports only Vulkan 1.2 is refused at
-startup, and the log lists every device the loader offered with its version.
+runtime (MoltenVK on macOS). A device that reports only Vulkan 1.1 or 1.2 is used
+when no GPU reports 1.3. If no device can be used, the log lists every device the
+loader offered with its version.
 
 ---
 

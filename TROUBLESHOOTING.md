@@ -53,7 +53,7 @@ This guide covers common issues and solutions for WoWee.
   4. A client built without StormLib has no builder; it shows the login screen with that message on the card instead
 
 ### "Failed to select Vulkan physical device"
-- **Cause**: No GPU driver offering Vulkan 1.3. The client requires 1.3 and refuses a device that reports only 1.2
+- **Cause**: No GPU driver offers a device that can draw and present to the window. The client is written for Vulkan 1.3; it uses a device that reports only 1.1 or 1.2 when no GPU reports 1.3, and refuses anything older
 - **Solution**:
   1. The log lists every device the loader offered, with its Vulkan version and whether it can draw and present
   2. Update the GPU driver (or Mesa) to one that reports Vulkan 1.3
@@ -93,6 +93,24 @@ This guide covers common issues and solutions for WoWee.
   4. Close other applications consuming GPU memory
   5. Check CPU usage - if high, reduce number of visible entities
   6. For a per-pass cost breakdown, run with `WOWEE_PASS_ABLATION=1`: it switches each pass off for a few seconds and reports what each was worth
+
+### The Integrated GPU Is Used Instead of the Discrete One
+- **Cause**: The client cannot use the discrete GPU: the driver does not expose it to Vulkan, or it cannot present to the window. Or its driver reports a Vulkan version below 1.3 and the integrated GPU's does not: the client prefers a discrete GPU, but prefers Vulkan 1.3 (synchronization2, dynamic rendering) more
+- **Solution**:
+  1. Run with `WOWEE_LOG_LEVEL=info`: `Available Vulkan devices:` lists the usable devices, best first, as `name (vendor:device)`, and `Selected Vulkan device:` names the one in use, with the Vulkan version it reports (`api=`)
+  2. If the discrete GPU is not listed, check `vulkaninfo --summary` and the driver
+  3. To pick a listed device by hand, set `WOWEE_GPU` to its `vendor:device` ID, the hex pair in the last brackets of its entry (`WOWEE_GPU=10de:2486`). The log then says `Vulkan device selected by its vendor:device ID in WOWEE_GPU:`
+     - It takes IDs only, not names: `WOWEE_GPU=nvidia` chooses nothing. The whole entry pasted from the log works too, and is read by its ID (`WOWEE_GPU="NVIDIA GeForce RTX 3060 Ti (10de:2486)"`)
+     - A value that is not the ID of a listed device is ignored, with a warning that lists the devices with their IDs. `0`, `off`, `false` and `no` leave the choice to the client
+     - Of devices that share an ID (two identical cards, or one card with two drivers) it takes the one listed first
+  4. `WOWEE_GPU` is also how to keep the client on the integrated GPU. The order the system lists the devices in, which the Windows graphics settings, `DRI_PRIME` and `MESA_VK_DEVICE_SELECT` set, decides only between devices the client ranks the same. With a `!` at the end (`DRI_PRIME=1!`), those two hide every other device, and `WOWEE_GPU` cannot choose a hidden one
+
+### The Client Fails to Start on the GPU It Chose
+- **Cause**: The device passed selection, but its driver failed a later step of Vulkan start-up: creating the logical device, the swapchain, or another start-up object
+- **Solution**:
+  1. The log names the device, the step and, where the step reports one, the Vulkan error: `Vulkan start-up failed on name (vendor:device) while creating the swapchain: failed_create_swapchain (VK_ERROR_SURFACE_LOST_KHR)`
+  2. The line after it lists the usable devices with another ID and gives the `WOWEE_GPU=vendor:device` value that tries the best of them, or says there is none. The client does not move to another device by itself
+  3. Update the driver of the device that failed, or run on another one with `WOWEE_GPU`
 
 ### Water/Terrain Flickering
 - **Cause**: Shadow mapping artifacts, terrain LOD issues, or GPU memory pressure

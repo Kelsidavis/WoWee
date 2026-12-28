@@ -69,7 +69,7 @@ Recent work (August 2026):
 Recent work (September 2026, v3.1.20-v3.1.32):
 
 - Moved from SDL2 to SDL3, desktop and Android both (Android fetches SDL3 `release-3.2.24` with the build)
-- Vulkan 1.3 is required: synchronization2 and dynamic rendering are core. The shadow pass is the first pass recorded with dynamic rendering; `WOWEE_VK_NO_DYNAMIC_RENDERING=1` puts it back on its render pass
+- The client is written for Vulkan 1.3, where synchronization2 and dynamic rendering are core, and requires a loader that offers it. A device that reports only 1.1 or 1.2 goes without them, and is used when no GPU reports 1.3. The shadow pass is the first pass recorded with dynamic rendering; `WOWEE_VK_NO_DYNAMIC_RENDERING=1` puts it back on its render pass
 - Frame pacing in integer nanoseconds off a monotonic clock: the pacer sleeps to within a measured margin and spins the rest
 - Asset tooling: the Python asset pipeline GUI and CASC scripts were replaced by the native `wowee_assets` window, whose panel is also built into the client. Several games can be built into one data folder, packs can be saved and installed, and models can be imported from a Cataclysm or Legion install. See `docs/asset-manager.md` and `docs/upgraded-assets.md`
 - The client and `wowee_assets` share one per-user data directory: `~/Library/Application Support/Wowee/Data` (macOS), `%LOCALAPPDATA%\Wowee\Data` (Windows), `$XDG_DATA_HOME/wowee/Data` or `~/.local/share/wowee/Data` (Linux). `WOW_DATA_PATH` still wins

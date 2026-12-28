@@ -10,6 +10,7 @@
 #include <vector>
 #include <functional>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 #include <mutex>
 
@@ -356,7 +357,8 @@ private:
     /// swapchain being replaced.
     vkb::Result<vkb::Swapchain> buildSwapchain(int width, int height, VkSwapchainKHR oldSwapchain);
     /// Takes the handle, format, extent, images and views of a built swapchain.
-    void adoptSwapchain(vkb::Swapchain& built);
+    /// False if the images or views cannot be had; failureDetail_ says why.
+    bool adoptSwapchain(vkb::Swapchain& built);
     void destroySwapchain();
     bool createCommandPools();
     bool createSyncObjects();
@@ -390,6 +392,13 @@ private:
     VkPipelineCache pipelineCache_ = VK_NULL_HANDLE;
     uint32_t gpuVendorId_ = 0;
     char gpuName_[256] = {};
+
+    // What initialize() logs when start-up fails on the chosen device.
+    std::string chosenGpu_;        ///< the device, as the log names it
+    std::string chosenGpuAdvice_;  ///< how WOWEE_GPU tries another
+    /// The vk-bootstrap error or VkResult that the last failure to create the
+    /// device, allocator or swapchain gave.
+    std::string failureDetail_;
 
     VkQueue graphicsQueue = VK_NULL_HANDLE;
     VkQueue presentQueue = VK_NULL_HANDLE;

@@ -11,7 +11,17 @@
 
 - The AppImage prints a clear message, with the package to install for Debian, Ubuntu, Fedora and Arch, when the Vulkan loader (`libvulkan.so.1`) is missing, in place of the dynamic linker's "error while loading shared libraries"
 
+- `WOWEE_GPU` selects the Vulkan device by its `vendor:device` ID, as the log prints it (`WOWEE_GPU=10de:2486`); a device pasted whole from the log is read by its ID. It takes IDs only, not names, and every log line about it says so. `0`, `off`, `false` and `no` leave the choice to the client. It is also how to keep the client on an integrated GPU: the order the system lists the devices in, which the Windows graphics settings, `DRI_PRIME` and `MESA_VK_DEVICE_SELECT` set, now decides only between devices the client ranks the same. The startup log lists the usable devices (`Available Vulkan devices:`, at info level) and names the one in use as `Selected Vulkan device: name (vendor:device)`, which replaces `Vulkan device: name vendor=0x... device=0x...`. If Vulkan start-up then fails on that device, the log names it, the step that failed and, where the step reports one, the Vulkan error, and gives the `WOWEE_GPU` value that tries another device
+
+- A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
+
 ### Fixed
+- The client prefers a discrete GPU over an integrated one when a machine has both. vk-bootstrap's `prefer_gpu_device_type` ranks nothing unless `allow_any_gpu_device_type(false)` is also set, so the loader's first device won: the integrated GPU, on a hybrid-graphics laptop. The client now ranks the devices itself: any GPU before Vulkan on the CPU (lavapipe, SwiftShader), then a device that reports Vulkan 1.3 before one that does not, then a discrete GPU before any other. That also ends lavapipe at 1.3 winning over a GPU whose driver stops at 1.2. A device that can present but not draw is no longer chosen
+
+- The client asks for the `VK_AMD_device_coherent_memory` feature only where the device has it. Mesa before 25.3 also lists the extension for AMD GPUs older than Vega (GFX6 to GFX8), which lack the feature, and asking for it there makes creating the device fail
+
+- The client reports the error and exits, or on a resize tries again, when the driver cannot give it the images of the swapchain; it used to go on with an invalid result and crash
+
 - AppImage packaging stops immediately when downloading or verifying a packaging tool fails. Addon saved variables now live under the user's config directory instead of beside addon code, so bundled addons retain their settings in the read-only AppImage. Existing settings beside addons are read until saved in the new location.
 
 - The Linux builder image installs `ca-certificates`. `git` is installed without its recommended packages, so the image had no CA bundle and the `git clone` of SDL3 (and of the FidelityFX SDKs in `build-linux.sh`) failed certificate verification

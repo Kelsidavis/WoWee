@@ -191,6 +191,7 @@ With more than one expansion's assets installed, an **Assets** row on the login 
 - See [Graphics Troubleshooting](TROUBLESHOOTING.md#graphics-issues)
 - Start with the Low quality preset
 - Update GPU driver
+- On a machine with more than one GPU, `WOWEE_GPU` chooses the one to run on by its `vendor:device` ID, as the log prints it (`WOWEE_GPU=10de:2486`); names are not accepted. See [The Integrated GPU Is Used Instead of the Discrete One](TROUBLESHOOTING.md#the-integrated-gpu-is-used-instead-of-the-discrete-one)
 
 ### Audio Not Working
 - Check system audio is enabled

@@ -171,6 +171,10 @@ wowee_add_test(test_sell_count
 wowee_add_test(test_current_action
     SOURCES test_current_action.cpp)
 
+# Choosing a GPU, and what the log says about it. Header-only, no Vulkan.
+wowee_add_test(test_gpu_select
+    SOURCES test_gpu_select.cpp)
+
 # Stock-style hill climbing regression test. Run directly with:
 #   cmake --build build --target test_hill_climbing && ctest --test-dir build -R hill_climbing
 wowee_add_test(test_hill_climbing
