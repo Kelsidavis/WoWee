@@ -20,6 +20,7 @@
 #include <set>
 #include <cmath>
 #include <limits>
+#include <tuple>
 #include <unordered_set>
 
 namespace wowee {
@@ -539,6 +540,62 @@ void M2Renderer::rebuildSpatialIndex() {
     spatialIndexDirty_ = false;
 }
 
+void M2Renderer::restartAnimations() {
+    // By model and place instead of in loading order: the random numbers below
+    // are shared, and the first torch in the list takes the first ones.
+    std::ranges::stable_sort(instances, {}, [](const M2Instance& i) {
+        return std::tie(i.modelId, i.position.x, i.position.y, i.position.z,
+                        i.rotation.x, i.rotation.y, i.rotation.z, i.scale);
+    });
+    rebuildSpatialIndex();
+
+    rng().seed(1);
+    smokeRng.seed(42);
+    particleRng_.seed(123);
+    smokeParticles.clear();
+    smokeEmitAccum = 0.0f;
+    // At once: easing would show how many frames went by before.
+    smoothedRenderDist_ = targetRenderDistance();
+
+    // None may be left from before: what is out of view keeps its bones, and a
+    // lantern behind the camera still lights the street. All go first, because
+    // seedInstanceAnimation copies them between siblings.
+    for (M2Instance& instance : instances) instance.boneMatrices.clear();
+
+    for (M2Instance& instance : instances) {
+        instance.hasCullResult = false;
+        instance.hizPrevCulledFrames = 2;
+        instance.particles.clear();
+        instance.emitterAccumulators.clear();
+        instance.ribbonEdges.clear();
+        instance.ribbonEdgeAccumulators.clear();
+        instance.globalSequenceTime = 0.0f;
+        instance.portalSpinAngle = 0.0f;
+        instance.animTimeAlt = 0.0f;
+        instance.animDir = 1.0f;
+        instance.frameSkipCounter = 0;
+        instance.playingVariation = false;
+        // A boat stops asking for water after a while, maybe before it came.
+        instance.afloat = -1;
+        instance.afloatTries = 0;
+        instance.afloatRecheck = 0.0f;
+        instance.animTime = 0.0f;
+        if (!instance.cachedModel) continue;
+        // A door stays the way the server says it is, and is done moving.
+        if (instance.holdAtEnd || instance.animSpeed == 0.0f) {
+            if (instance.holdAtEnd) instance.animTime = instance.animDuration;
+            instance.animSpeed = 0.0f;
+            computeBoneMatrices(*instance.cachedModel, instance, &cachedCamPos_);
+            continue;
+        }
+        if (instance.cachedHasAnimation && !instance.cachedDisableAnimation) {
+            seedInstanceAnimation(*instance.cachedModel, instance.modelId, instance);
+        } else {
+            seedUnanimatedSequence(*instance.cachedModel, instance);
+        }
+    }
+}
+
 void M2Renderer::gatherCandidates(const glm::vec3& queryMin, const glm::vec3& queryMax,
                                   std::vector<size_t>& outIndices) const {
     outIndices.clear();
@@ -738,8 +795,13 @@ VkTexture* M2Renderer::loadTexture(const std::string& path, uint32_t texFlags) {
     std::string key = normalizeKey(path);
     const uint64_t lookupSerial = ++textureLookupSerial_;
 
+    // Whether the texture repeats or stops at its edge is up to the model, and
+    // part of the sampler, so a file that two models use differently needs two
+    // entries. With one, whichever loaded first smeared the other's.
+    const std::string cacheKey = key + '|' + static_cast<char>('0' + (texFlags & 0x3));
+
     // Check cache
-    auto it = textureCache.find(key);
+    auto it = textureCache.find(cacheKey);
     if (it != textureCache.end()) {
         it->second.lastUse = ++textureCacheCounter_;
         return it->second.texture.get();
@@ -759,20 +821,22 @@ VkTexture* M2Renderer::loadTexture(const std::string& path, uint32_t texFlags) {
     // dark pixels fell under the threshold that frame.
     const bool colorKeyBlackHint = assetNameLooksLikeFlame(key);
 
-    // Check pre-decoded BLP cache first (populated by background worker threads)
-    pipeline::BLPImage blp;
+    // Check pre-decoded BLP cache first (populated by background worker threads).
+    // Left there until its tile is done: another model of the tile may want the
+    // same file in another wrap mode.
+    pipeline::BLPImage loadedHere;
+    const pipeline::BLPImage* image = &loadedHere;
     if (predecodedBLPCache_) {
         auto pit = predecodedBLPCache_->find(key);
-        if (pit != predecodedBLPCache_->end()) {
-            blp = std::move(pit->second);
-            predecodedBLPCache_->erase(pit);
-        }
+        if (pit != predecodedBLPCache_->end()) image = &pit->second;
     }
-    if (!blp.isValid()) {
+    if (!image->isValid()) {
         // M2 skins are sampled and their transparency is read from the
         // blocks, so they need no decode.
-        blp = assetManager->loadTexture(key, true);
+        loadedHere = assetManager->loadTexture(key, true);
+        image = &loadedHere;
     }
+    const pipeline::BLPImage& blp = *image;
     if (!blp.isValid()) {
         // Cache misses briefly to avoid repeated expensive MPQ/disk probes.
         failedTextureCache_.insert(key);
@@ -856,7 +920,7 @@ VkTexture* M2Renderer::loadTexture(const std::string& path, uint32_t texFlags) {
     e.approxBytes = approxBytes;
     e.lastUse = ++textureCacheCounter_;
     textureCacheBytes_ += e.approxBytes;
-    textureCache[key] = std::move(e);
+    textureCache[cacheKey] = std::move(e);
     failedTextureCache_.erase(key);
     failedTextureRetryAt_.erase(key);
     texturePropsByPtr_[texPtr] = {.hasAlpha = hasAlpha,

@@ -27,7 +27,7 @@ layout(location = 2) in float aSize;
 layout(location = 3) in float aTile;
 
 layout(location = 0) out vec4 vColor;
-layout(location = 1) out float vTile;
+layout(location = 1) flat out float vTile;
 layout(location = 2) out float vFogVisibility;
 
 #include "fog_volume.glsli"

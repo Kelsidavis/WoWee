@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include <optional>
@@ -55,6 +56,9 @@ public:
 
     /** Get canonical enum name for a logical opcode. */
     static const char* logicalToName(LogicalOpcode op);
+
+    /** Get the logical opcode of a canonical enum name. */
+    static std::optional<LogicalOpcode> nameToLogical(std::string_view name);
 
 private:
     // LogicalOpcode → wire. Flat dense vector indexed by LogicalOpcode value;

@@ -1,0 +1,23 @@
+{
+  "about": "What the interface shows of the world: faces and whole figures in frames of their own, the minimap, and the maps of a zone, a continent, the world and the universe, with what the mouse points at.",
+  "world": "fake",
+  "interface": true,
+  "settings": {"shadows": 0, "ground_clutter_density": 0},
+  "map": 0,
+  "player": {"race": 1, "look": [0, 0, 1, 1, 1],
+             "gear": {"shoulders": 11, "chest": 1, "legs": 3, "feet": 4, "hands": 5, "back": 7, "one_hand": 12, "shield": 13},
+             "fields": {"PLAYER_EXPLORED_ZONES_START": 14}},
+  "creatures": [
+    {"name": "beast", "display": 1, "at": [276, 266, 22], "facing": 180},
+    {"name": "guard", "display": 3, "at": [276, 268, 22], "facing": 180}
+  ],
+  "views": [
+    {"name": "beast", "player": [268, 268, 22], "facing": 0, "pitch": -10, "seconds": 0.2, "target": "beast",
+     "packets": [["SMSG_NOTIFICATION", "units"]]},
+    {"name": "guard", "follows": true, "facing": 90, "pitch": -10, "seconds": 0.2, "target": "guard"},
+    {"name": "zone", "follows": true, "seconds": 0.2, "mouse": [525, 180], "packets": [["SMSG_NOTIFICATION", "map"]]},
+    {"name": "continent", "follows": true, "seconds": 0.2, "mouse": [340, 330], "right_click": true},
+    {"name": "world", "follows": true, "seconds": 0.2, "mouse": [600, 290], "right_click": true},
+    {"name": "cosmic", "follows": true, "seconds": 0.2, "mouse": [550, 330], "right_click": true}
+  ]
+}

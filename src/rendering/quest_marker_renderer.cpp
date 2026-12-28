@@ -1,4 +1,5 @@
 #include "rendering/quest_marker_renderer.hpp"
+#include "core/app_clock.hpp"
 #include "core/coordinates.hpp"
 #include "rendering/camera.hpp"
 #include "rendering/frustum.hpp"
@@ -11,7 +12,6 @@
 #include "core/logger.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
-#include <SDL3/SDL.h>
 #include <cmath>
 #include <cstring>
 
@@ -342,7 +342,7 @@ void QuestMarkerRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSe
     constexpr float CULL_DIST_SQ = CULL_DIST * CULL_DIST;
 
     // Get time for bob animation
-    float timeSeconds = SDL_GetTicks() / 1000.0f;
+    const float timeSeconds = static_cast<float>(core::appTimeSeconds());
 
     glm::mat4 view = camera.getViewMatrix();
     glm::vec3 cameraPos = camera.getPosition();

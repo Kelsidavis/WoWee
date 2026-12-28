@@ -499,6 +499,11 @@ public:
 
     void update(float deltaTime, const glm::vec3& cameraPos, const glm::mat4& viewProjection);
 
+    /// Put every animation, particle and random number back to a start that is
+    /// the same in every run, whatever order the loading threads delivered the
+    /// models in. For picture tests; see core/scene_run.hpp.
+    void restartAnimations();
+
     /**
      * Render all visible instances (Vulkan)
      */
@@ -1318,7 +1323,12 @@ private:
     glm::vec3 cachedCamPos_ = glm::vec3(0.0f);
     float cachedMaxRenderDistSq_ = 0.0f;
     float smoothedRenderDist_ = 1000.0f;  // Smoothed render distance to prevent flickering
-    /// Moves smoothedRenderDist_ one frame toward the distance this many instances allow.
+    /// The render distance this many instances allow.
+    [[nodiscard]] float targetRenderDistance() const {
+        return viewDistanceScale_ *
+               ((instances.size() > 2000) ? 300.0f : (instances.size() > 1000) ? 500.0f : 1000.0f);
+    }
+    /// Moves smoothedRenderDist_ one frame toward that.
     void easeRenderDistance();
     /// The distance as asked for, kept so the scale can be rebuilt when the
     /// detail setting changes without the caller having to say it again.

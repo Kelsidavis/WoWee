@@ -167,6 +167,10 @@ public:
 
     int getSurfaceCount() const { return static_cast<int>(surfaces.size()); }
 
+    /// Put the surfaces in an order that does not depend on which was loaded
+    /// first: they blend in it. For picture tests; see Renderer::restartSceneClocks.
+    void sortSurfaces();
+
 private:
     void createWaterMesh(WaterSurface& surface);
     void destroyWaterMesh(WaterSurface& surface);

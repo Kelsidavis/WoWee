@@ -203,6 +203,13 @@ public:
                  uint32_t build = 12340,
                  uint32_t realmId = 0);
 
+    /// Log in without a server: the connection is silent, and the packets come
+    /// from receiveOffline(). For picture tests; see core/scene_run.hpp.
+    void connectOffline();
+
+    /// Take a packet as if the server had sent it.
+    void receiveOffline(const network::Packet& packet) { enqueueIncomingPacket(packet); }
+
     /**
      * Disconnect from world server
      */

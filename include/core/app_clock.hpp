@@ -15,12 +15,18 @@ namespace wowee::core {
 /// backwards, which is what anything measuring a duration needs.
 double appTimeSeconds();
 
-/// Harness only: add `seconds` to the clock without real time passing, so a
-/// synchronous --tick loop can drive GetTime-based animations - FadingFrame
-/// (RaidWarning, boss emote), cooldown sweeps, cast bars - which read the wall
-/// clock rather than a per-frame elapsed and so stand still when ticks run
-/// faster than real time. The live client never calls this, so its clock is
-/// exactly the steady_clock as before.
+/// Harness and picture tests only: add `seconds` to the clock without real time
+/// passing, so a synchronous --tick loop can drive GetTime-based animations -
+/// FadingFrame (RaidWarning, boss emote), cooldown sweeps, cast bars - which read
+/// the wall clock rather than a per-frame elapsed and so stand still when ticks
+/// run faster than real time. A client somebody plays never calls this, so its
+/// clock is exactly the steady_clock.
 void advanceTestClock(double seconds);
+
+/// Picture tests only: stop the clock at `seconds`. From then on only
+/// advanceTestClock moves it, so a picture depends on the number of frames and
+/// not on how long they took. See scene_run.hpp.
+void setTestClock(double seconds);
+[[nodiscard]] bool isTestClockStopped();
 
 } // namespace wowee::core

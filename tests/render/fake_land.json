@@ -1,0 +1,18 @@
+{
+  "about": "The fake world out of doors: painted ground, plants, a hole in the ground, and a pond, a puddle, the sea, lava and slime. Everything is loaded again on the way to the next tile and back.",
+  "world": "fake",
+  "map": 0,
+  "views": [
+    {"name": "village", "eye": [225, 250, 32], "facing": 15, "pitch": -8},
+    {"name": "meadow", "eye": [200, 205, 25], "facing": 60, "pitch": -8},
+    {"name": "hole", "eye": [203, 303, 34], "facing": 45, "pitch": -28},
+    {"name": "pond", "eye": [300, 225, 27], "facing": 335, "pitch": -12},
+    {"name": "puddle", "eye": [168, 250, 27], "facing": 180, "pitch": -18},
+    {"name": "coast", "eye": [120, 250, 32], "facing": 160, "pitch": -10},
+    {"name": "lava", "eye": [395, 415, 32], "facing": 20, "pitch": -14},
+    {"name": "slime", "eye": [395, 315, 32], "facing": 20, "pitch": -14},
+    {"name": "over", "eye": [60, 266, 140], "facing": 0, "pitch": -25},
+    {"name": "next-tile", "eye": [575, 270, 62], "facing": 180, "pitch": -12},
+    {"name": "village-again", "eye": [225, 250, 32], "facing": 15, "pitch": -8}
+  ]
+}

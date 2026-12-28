@@ -1,0 +1,18 @@
+{
+  "about": "What the client draws in a way of its own because of its name or its texture's: lamps, fires, a hanging lantern, a forge and cloth in the wind, smoke, a portal, an aura, a beam of light, fireflies, steam, a searchlight and lava, and on a pond a boat, reeds and a bird.",
+  "world": "fake",
+  "map": 0,
+  "creatures": [
+    {"display": 5, "at": [190, 444, 24], "facing": 0}
+  ],
+  "views": [
+    {"name": "lights-left", "eye": [200.5, 410.8, 29.3], "facing": 180, "pitch": -20, "fov": 60},
+    {"name": "lights-right", "eye": [199, 434, 29], "facing": 180, "pitch": -20, "fov": 60},
+    {"name": "effects-left", "eye": [216, 409, 27], "facing": 180, "pitch": -15, "fov": 60},
+    {"name": "effects-right", "eye": [216, 427, 27], "facing": 180, "pitch": -15, "fov": 60},
+    {"name": "effects-later", "follows": true, "facing": 180, "pitch": -15, "fov": 60, "seconds": 1.7},
+    {"name": "pond", "eye": [343, 209, 23.5], "facing": 180, "pitch": -10, "fov": 60},
+    {"name": "pond-later", "follows": true, "facing": 180, "pitch": -10, "fov": 60, "seconds": 9},
+    {"name": "boat", "eye": [336.6, 213, 19.8], "facing": 160, "pitch": -14, "fov": 50, "seconds": 5.7}
+  ]
+}

@@ -282,13 +282,14 @@ static int runMain([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
         }
 
         app.run();
+        const int exitCode = app.exitCode();
         app.shutdown();
 
         LOG_INFO("Application exited successfully");
 #if defined(__linux__) && !defined(__ANDROID__)
         if (g_emergencyDisplay) { XCloseDisplay(g_emergencyDisplay); g_emergencyDisplay = nullptr; }
 #endif
-        return 0;
+        return exitCode;
     }
     catch (const std::exception& e) {
         releaseMouseGrab();

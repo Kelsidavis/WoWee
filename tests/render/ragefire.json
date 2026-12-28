@@ -1,0 +1,9 @@
+{
+  "about": "A dungeon of the game's: one building without land, its lava, smoke and lights.",
+  "map": 389,
+  "hour": 12,
+  "views": [
+    {"name": "way-in", "eye": [3.8, -14.8, -15], "facing": 240, "pitch": -3},
+    {"name": "cavern", "eye": [-60, -35, -15], "facing": 120, "pitch": -3}
+  ]
+}

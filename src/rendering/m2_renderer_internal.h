@@ -6,13 +6,13 @@
 #include "rendering/m2_renderer.hpp"
 #include "rendering/m2_track_sampler.hpp"
 #include "pipeline/m2_loader.hpp"
+#include "core/app_clock.hpp"
 #include "core/profiler.hpp"
 #include "core/coordinates.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtx/quaternion.hpp>
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -95,7 +95,6 @@ inline glm::vec3 animatedBatchLightWorldCenter(const M2Instance& instance,
 }
 
 // ---- Constants ----
-inline const auto kLavaAnimStart = std::chrono::steady_clock::now();
 inline constexpr uint32_t kParticleFlagRandomized = 0x40;
 inline constexpr uint32_t kParticleFlagTiled = 0x80;
 inline constexpr float kSmokeEmitInterval = 1.0f / 48.0f;
@@ -399,10 +398,9 @@ inline float lampFlicker(const glm::vec3& phaseSeed, float seconds,
                 + fastAmp * std::sin(seconds * 3.90f + phase * 1.7f);
 }
 
-/// Seconds since process start, shared by the flicker animations.
+/// Seconds on the application's clock, shared by the flicker animations.
 inline float lampFlickerClockSeconds() {
-    static const auto start = std::chrono::steady_clock::now();
-    return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+    return static_cast<float>(core::appTimeSeconds());
 }
 
 } // namespace m2_internal

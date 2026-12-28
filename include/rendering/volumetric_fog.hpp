@@ -133,7 +133,10 @@ public:
 
     /// Forget the previous frames, after a teleport or a loading screen:
     /// reprojecting air from somewhere else would smear it across the view.
-    void resetHistory() { historyValid_ = false; }
+    void resetHistory() {
+        historyValid_ = false;
+        frameCounter_ = 0;
+    }
 
 private:
     static constexpr uint32_t MAX_FRAMES = 2;

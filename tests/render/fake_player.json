@@ -1,0 +1,43 @@
+{
+  "about": "The player's own character seen by the game's own camera: standing, running, turning, jumping, wading, swimming, under water, in a room, sitting, fighting, shooting, casting, riding, sneaking, drunk and as a ghost, with a sword that shines, prints, dust and rings on the water.",
+  "world": "fake",
+  "map": 0,
+  "player": {"race": 1, "look": [0, 0, 1, 1, 1],
+             "gear": {"shoulders": 11, "chest": 1, "legs": 3, "feet": 4, "hands": 5, "back": 7, "one_hand": {"display": 12, "enchant": 1}, "shield": 13}},
+  "creatures": [
+    {"name": "beast", "display": 1, "at": [115, 420, 24], "facing": 270}
+  ],
+  "views": [
+    {"name": "standing", "player": [112, 412, 24], "facing": 60, "pitch": -15, "fov": 60},
+    {"name": "running", "player": [112, 404, 24], "facing": 90, "pitch": -15, "fov": 60, "seconds": 1.6, "keys": ["W"]},
+    {"name": "turning", "follows": true, "pitch": -15, "fov": 60, "seconds": 0.5, "keys": ["W", "D"]},
+    {"name": "jumping", "player": [112, 406, 24], "facing": 90, "pitch": -15, "fov": 60, "seconds": 0.4, "keys": ["W", "SPACE"]},
+    {"name": "wading", "player": [57.5, 120, 0], "facing": 90, "pitch": -15, "fov": 60, "seconds": 1.5, "keys": ["W"]},
+    {"name": "swimming", "player": [50, 120, -1], "facing": 90, "pitch": -15, "fov": 60, "seconds": 3, "keys": ["W", "SPACE"]},
+    {"name": "under-water", "player": [330, 200, 13], "facing": 90, "pitch": -20, "fov": 60, "seconds": 1.5, "keys": ["W"]},
+    {"name": "indoors", "player": [285, 255, 22], "facing": 20, "pitch": -15, "fov": 60, "seconds": 1, "keys": ["Q"]},
+    {"name": "sitting", "player": [112, 412, 24], "facing": 60, "pitch": -15, "fov": 60, "seconds": 2,
+     "packets": [["SMSG_STANDSTATE_UPDATE", {"u8": 1}]]},
+    {"name": "striking", "player": [114, 417, 24], "facing": 60, "pitch": -15, "fov": 60, "seconds": 0.4, "target": "beast",
+     "packets": [
+       ["SMSG_ATTACKSTART", {"guid": "player"}, {"guid": "beast"}],
+       ["SMSG_ATTACKERSTATEUPDATE", 2, {"packed": "player"}, {"packed": "beast"}, 5, 0, {"u8": 1}, 1, 5.0, 5, {"u8": 1}, 0, 0]]},
+    {"name": "dodging", "follows": true, "facing": 60, "pitch": -15, "fov": 60, "seconds": 0.3, "target": "beast",
+     "packets": [["SMSG_ATTACKERSTATEUPDATE", 2, {"packed": "beast"}, {"packed": "player"}, 0, 0, {"u8": 1}, 1, 0.0, 0, {"u8": 2}, 0, 0]]},
+    {"name": "shooting", "player": [112, 408, 24], "facing": 90, "pitch": -15, "fov": 60, "seconds": 0.15, "target": "beast",
+     "packets": [["SMSG_SPELL_GO", {"packed": "player"}, {"packed": "player"}, {"u8": 1}, 75, 0, 0, {"u8": 1}, {"guid": "beast"}, {"u8": 0}, 2, {"packed": "beast"}]]},
+    {"name": "casting", "follows": true, "facing": 90, "pitch": -15, "fov": 60, "seconds": 1, "target": "beast",
+     "packets": [["SMSG_SPELL_START", {"packed": "player"}, {"packed": "player"}, {"u8": 1}, 1, 0, 3000, 2, {"packed": "beast"}]]},
+    {"name": "riding", "player": [112, 402, 24], "facing": 90, "pitch": -15, "fov": 60, "seconds": 1.5, "keys": ["W"],
+     "fields": {"player": {"UNIT_FIELD_MOUNTDISPLAYID": 1}}},
+    {"name": "leaping", "player": [112, 402, 24], "facing": 90, "pitch": -15, "fov": 60, "seconds": 0.5, "keys": ["W", "SPACE"]},
+    {"name": "sneaking", "player": [112, 402, 24], "facing": 90, "pitch": -15, "fov": 60, "seconds": 0.8, "keys": ["W"],
+     "fields": {"player": {"UNIT_FIELD_MOUNTDISPLAYID": 0, "UNIT_FIELD_BYTES_1": 131072}}},
+    {"name": "drunk", "player": [112, 404, 24], "facing": 90, "pitch": -15, "fov": 60, "seconds": 1.5, "keys": ["W"],
+     "fields": {"player": {"UNIT_FIELD_BYTES_1": 0}},
+     "packets": [["SMSG_CROSSED_INEBRIATION_THRESHOLD", {"guid": "player"}, 3, 0]]},
+    {"name": "ghost", "player": [112, 412, 24], "facing": 60, "pitch": -15, "fov": 60, "seconds": 1,
+     "fields": {"player": {"PLAYER_FLAGS": 16}},
+     "packets": [["SMSG_CROSSED_INEBRIATION_THRESHOLD", {"guid": "player"}, 0, 0]]}
+  ]
+}

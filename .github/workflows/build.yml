@@ -28,9 +28,12 @@ jobs:
         - arch: x86-64
           runner: ubuntu-26.04
           build_jobs: $(nproc)
+          ctest_args: ""
         - arch: arm64
           runner: ubuntu-26.04-arm
           build_jobs: 2
+          # The pictures' numbers have only been tried on x86-64.
+          ctest_args: -LE render
 
     steps:
     - name: Checkout
@@ -50,6 +53,7 @@ jobs:
           libssl-dev \
           zlib1g-dev \
           libvulkan-dev \
+          mesa-vulkan-drivers \
           vulkan-tools \
           glslc \
           libavformat-dev \
@@ -96,7 +100,17 @@ jobs:
       run: cmake --build build --target wowee_editor --parallel ${{ matrix.build_jobs }}
 
     - name: Run tests
-      run: cd build && ctest --output-on-failure
+      run: cd build && ctest --output-on-failure ${{ matrix.ctest_args }}
+
+    - name: Upload the pictures of failed render tests
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: render-tests-linux-${{ matrix.arch }}
+        path: |
+          build/render/*/*/*.png
+          build/render/*/*/client.log
+        if-no-files-found: ignore
 
     - name: Package AppImage
       run: container/appimage/build-appimage.sh build

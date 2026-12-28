@@ -31,6 +31,14 @@ static float randFloat(float lo, float hi) {
 SwimEffects::SwimEffects() = default;
 SwimEffects::~SwimEffects() { shutdown(); }
 
+void SwimEffects::restart() {
+    rng().seed(1);
+    ripples.clear();
+    bubbles.clear();
+    insects.clear();
+    wadeSpawnAccum = rippleSpawnAccum = bubbleSpawnAccum = insectSpawnAccum = 0.0f;
+}
+
 /// The ripple pipeline: the rings that spread where a swimmer breaks the
 /// surface.
 ///

@@ -179,6 +179,19 @@ bool GameHandler::connect(const std::string& host,
     return true;
 }
 
+void GameHandler::connectOffline() {
+    // Open, so the client does not take it for a server that hung up, and
+    // silent in both directions.
+    class SilentSocket final : public network::WorldSocket {
+    public:
+        void send(const network::Packet&) override {}
+        [[nodiscard]] bool isConnected() const override { return true; }
+        void update() override {}
+    };
+    socket = std::make_unique<SilentSocket>();
+    setState(WorldState::READY);
+}
+
 void GameHandler::disconnect() {
     if (socket) {
         socket->disconnect();

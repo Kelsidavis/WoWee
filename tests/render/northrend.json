@@ -1,0 +1,10 @@
+{
+  "about": "The game's own water, ground and buildings of the third version of its formats.",
+  "map": 571,
+  "hour": 12,
+  "views": [
+    {"name": "valgarde", "eye": [690, -5070, 4], "facing": 270, "pitch": -4},
+    {"name": "dalaran", "eye": [5804, 624, 650], "facing": 120, "pitch": 6},
+    {"name": "mountains", "eye": [6120, -1050, 406], "facing": 90, "pitch": 4}
+  ]
+}

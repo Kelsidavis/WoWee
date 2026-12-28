@@ -46,6 +46,7 @@ public:
      * Update cloud animation (wind drift).
      */
     void update(float deltaTime);
+    void restartClock() { windOffset_ = 0.0f; }
 
     // --- Enable / disable ---
     void setEnabled(bool enabled) { enabled_ = enabled; }

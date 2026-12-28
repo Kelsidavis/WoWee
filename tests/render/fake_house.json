@@ -1,0 +1,31 @@
+{
+  "about": "A house from outside and inside, its windows by day and night, its door, and who stands in front of it.",
+  "world": "fake",
+  "map": 0,
+  "creatures": [
+    {"name": "red", "display": 1, "at": [298, 251, 22], "facing": 30},
+    {"name": "blue", "display": 2, "at": [299, 260, 22], "facing": 330},
+    {"name": "dead", "display": 1, "at": [303, 255.5, 22], "facing": 90, "dead": true}
+  ],
+  "objects": [
+    {"name": "door", "display": 1, "type": 0, "at": [290.9, 255, 22]},
+    {"name": "second-basin", "display": 2, "type": 5, "at": [252, 284, 22], "facing": 45, "scale": 0.5},
+    {"name": "small-house", "display": 3, "type": 5, "at": [262, 301, 22], "facing": 200, "scale": 0.6}
+  ],
+  "views": [
+    {"name": "front", "eye": [309, 263, 26], "facing": 206, "pitch": -8, "target": "blue"},
+    {"name": "through-glass", "eye": [284, 266, 24.8], "facing": 268, "pitch": -4},
+    {"name": "brick-close", "eye": [287, 261.2, 24], "facing": 240, "pitch": 0},
+    {"name": "windows-day", "eye": [285, 239, 25], "facing": 90, "pitch": 0},
+    {"name": "windows-night", "eye": [285, 239, 25], "facing": 90, "pitch": 0, "hour": 0.5},
+    {"name": "inside", "eye": [289, 251.5, 24.2], "facing": 160, "pitch": -4},
+    {"name": "basin", "eye": [233, 256, 27], "facing": 40, "pitch": -18},
+    {"name": "lava-pool", "eye": [358, 409, 32], "facing": 115, "pitch": -14},
+    {"name": "door-shut", "eye": [298, 256, 24], "facing": 188, "pitch": -4},
+    {"name": "door-ajar", "follows": true, "facing": 188, "pitch": -4, "seconds": 0.4, "open": ["door"]},
+    {"name": "door-open", "eye": [298, 256, 24], "facing": 188, "pitch": -4, "open": ["door"]},
+    {"name": "door-out-of-sight", "eye": [298, 256, 24], "facing": 8, "pitch": -4},
+    {"name": "door-opens-behind", "follows": true, "facing": 8, "pitch": -4, "open": ["door"]},
+    {"name": "door-after-turning", "follows": true, "facing": 188, "pitch": -4, "open": ["door"]}
+  ]
+}

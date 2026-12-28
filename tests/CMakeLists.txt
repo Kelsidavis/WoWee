@@ -2820,6 +2820,65 @@ if(NOT ANDROID)
     register_test_target(test_input_integration)
 endif()
 
+# ── test_scene_file ─────────────────────────────────────────
+# The scenes the picture tests below stand in, as the client reads them.
+wowee_add_test(test_scene_file
+    SOURCES test_scene_file.cpp
+            ${CMAKE_SOURCE_DIR}/src/core/app_clock.cpp
+            ${CMAKE_SOURCE_DIR}/src/core/scene_file.cpp)
+target_compile_definitions(test_scene_file PRIVATE WOWEE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+# ── test_render_fake_world ──────────────────────────────────
+# The part of the picture tests below that needs no Vulkan driver and runs
+# everywhere: the fake world, read with the client's own loaders, and how two
+# pictures are compared.
+set(FAKE_WORLD_SOURCES render/fake_world.cpp render/fake_named.cpp render/fake_people.cpp
+    render/fake_creatures.cpp render/fake_magic.cpp render/fake_interface.cpp render/world_files.cpp)
+wowee_add_test(test_render_fake_world
+    SOURCES test_render_fake_world.cpp render/picture.cpp ${FAKE_WORLD_SOURCES}
+            ${TEST_COMMON_SOURCES}
+            ${CMAKE_SOURCE_DIR}/src/pipeline/adt_loader.cpp
+            ${CMAKE_SOURCE_DIR}/src/pipeline/blp_loader.cpp
+            ${CMAKE_SOURCE_DIR}/src/pipeline/dbc_loader.cpp
+            ${CMAKE_SOURCE_DIR}/src/pipeline/dds_loader.cpp
+            ${CMAKE_SOURCE_DIR}/src/pipeline/m2_loader.cpp
+            ${CMAKE_SOURCE_DIR}/src/pipeline/wdt_loader.cpp
+            ${CMAKE_SOURCE_DIR}/src/pipeline/wmo_loader.cpp)
+
+# ── render_<scene> ──────────────────────────────────────────
+# Pictures of the world, drawn by the client itself with Mesa's software driver
+# and compared with what they should look like; see "Render tests" in
+# TESTING.md. Not under the sanitizers, however they are asked for: software
+# rendering takes too long there.
+#
+# One at a time, because each uses every core. The limit is above kRunLimit
+# (client_run.cpp) for each start of the client: two, and one for each of
+# kSwitches (render_test.cpp).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT WOWEE_ENABLE_ASAN
+        AND NOT CMAKE_CXX_FLAGS MATCHES "-fsanitize")
+    add_executable(test_render render/render_test.cpp render/client_run.cpp render/picture.cpp
+        ${FAKE_WORLD_SOURCES})
+    target_include_directories(test_render PRIVATE ${TEST_INCLUDE_DIRS})
+    target_include_directories(test_render SYSTEM PRIVATE ${TEST_SYSTEM_INCLUDE_DIRS})
+    target_compile_definitions(test_render PRIVATE
+        WOWEE_CLIENT="$<TARGET_FILE:wowee>"
+        WOWEE_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/render"
+        WOWEE_RENDER_OUT="${CMAKE_BINARY_DIR}/render")
+    target_link_libraries(test_render PRIVATE catch2_main)
+    wowee_test_link_glm(test_render)
+    # The client, but not linked: it is started.
+    add_dependencies(test_render wowee)
+    register_test_target(test_render)
+    foreach(_scene fake_land fake_models fake_named fake_people fake_creatures fake_action
+                   fake_player fake_interface fake_sky fake_weather fake_house fake_cellar
+                   fake_plain fake_quality fake_fsr1 fake_fsr3 fake_traced
+                   eastern_kingdoms ragefire barrens outland northrend)
+        add_test(NAME render_${_scene} COMMAND test_render ${_scene})
+        set_tests_properties(render_${_scene} PROPERTIES
+            SKIP_RETURN_CODE 4 LABELS render RESOURCE_LOCK render TIMEOUT 14700)
+    endforeach()
+endif()
+
 # ── Sanitizers, once every test target exists ────────────────
 # This must be the last thing in this file. The loop walks ALL_TEST_TARGETS,
 # which register_test_target appends to as each test is declared, so the

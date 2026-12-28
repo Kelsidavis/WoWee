@@ -1,0 +1,37 @@
+{
+  "about": "What the client draws on creatures only: two textures joined in every way there is, mirrors, textures that slide, colours that change, cards that turn to whoever looks, mounts under creatures large, small and dead, and creatures in the air. Seen from above, because the client draws water over what is see-through in front of it.",
+  "world": "fake",
+  "map": 0,
+  "creatures": [
+    {"display": 6, "at": [112, 407, 24]},
+    {"display": 7, "at": [112, 416, 24]},
+    {"display": 8, "at": [112, 420.5, 24]},
+    {"display": 9, "at": [112, 428, 24], "facing": 140},
+    {"name": "rider",  "display": 3,  "at": [112, 436, 24], "facing": 40, "fields": {"UNIT_FIELD_MOUNTDISPLAYID": 1}},
+    {"name": "giant",  "display": 3,  "at": [110, 440, 24], "facing": 40, "scale": 1.6, "fields": {"UNIT_FIELD_MOUNTDISPLAYID": 1}},
+    {"name": "victim", "display": 4,  "at": [112, 445, 24], "facing": 40, "fields": {"UNIT_FIELD_MOUNTDISPLAYID": 1}},
+    {"name": "stands", "display": 10, "at": [112, 454, 24], "facing": 40},
+    {"name": "hovers", "display": 10, "at": [112, 458.3, 25], "facing": 40, "fields": {"UNIT_FIELD_BYTES_1": 50331648}},
+    {"name": "fights", "display": 11, "at": [112, 462.6, 25], "facing": 40},
+    {"name": "knight", "display": 3,  "at": [112, 467, 25], "facing": 40, "fields": {"UNIT_FIELD_BYTES_1": 50331648, "UNIT_FIELD_MOUNTDISPLAYID": 10}}
+  ],
+  "views": [
+    {"name": "joined", "eye": [119, 407, 27.5], "facing": 180, "pitch": -15, "fov": 60},
+    {"name": "mirrors", "eye": [118, 417.5, 29], "facing": 180, "pitch": -32, "fov": 60, "seconds": 1},
+    {"name": "mirrors-later", "follows": true, "facing": 180, "pitch": -32, "fov": 60, "seconds": 1.7},
+    {"name": "cards", "eye": [117, 428, 29], "facing": 180, "pitch": -32, "fov": 60, "seconds": 1},
+    {"name": "cards-from-behind", "eye": [107.8, 431.5, 28.5], "facing": 320, "pitch": -25, "fov": 60, "seconds": 1},
+    {"name": "riders", "eye": [120, 440.5, 30], "facing": 180, "pitch": -28, "fov": 60, "seconds": 0.8},
+    {"name": "in-the-air", "eye": [120, 460.5, 31], "facing": 180, "pitch": -36, "fov": 60, "seconds": 0.8,
+     "packets": [["SMSG_SPLINE_MOVE_GRAVITY_DISABLE", {"packed": "fights"}]]},
+    {"name": "under-way", "eye": [120, 460.5, 31], "facing": 180, "pitch": -36, "fov": 60, "seconds": 0.8,
+     "packets": [
+       ["SMSG_MONSTER_MOVE", {"packed": "stands"}, {"u8": 0}, 112.0, 454.0, 24.0, 1, {"u8": 0}, 4096, 4000, 1, 112.0, 461.0, 24.0],
+       ["SMSG_MONSTER_MOVE", {"packed": "hovers"}, {"u8": 0}, 112.0, 458.3, 25.0, 1, {"u8": 0}, 8192, 4000, 1, 112.0, 462.3, 25.0],
+       ["SMSG_MONSTER_MOVE", {"packed": "fights"}, {"u8": 0}, 112.0, 462.6, 25.0, 1, {"u8": 0}, 8192, 4000, 1, 112.0, 466.6, 25.0]]},
+    {"name": "riders-under-way", "eye": [120, 440.5, 30], "facing": 180, "pitch": -28, "fov": 60, "seconds": 0.8,
+     "fields": {"victim": {"UNIT_FIELD_HEALTH": 0}},
+     "packets": [
+       ["SMSG_MONSTER_MOVE", {"packed": "rider"}, {"u8": 0}, 112.0, 436.0, 24.0, 1, {"u8": 0}, 4096, 4000, 1, 112.0, 431.0, 24.0]]}
+  ]
+}

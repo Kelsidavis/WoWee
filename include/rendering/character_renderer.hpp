@@ -214,6 +214,8 @@ public:
     bool getAttachmentTransform(uint32_t instanceId, uint32_t attachmentId, glm::mat4& outTransform);
 
     [[nodiscard]] size_t getInstanceCount() const { return instances.size(); }
+    /// Everybody starts what they are doing over. See Renderer::restartSceneClocks.
+    void restartAnimations();
 
     // Normal mapping / POM settings
     void setNormalMappingEnabled(bool enabled) { normalMappingEnabled_ = enabled; }
@@ -453,7 +455,9 @@ private:
     void* materialRingMapped_[2] = {nullptr, nullptr};
     uint32_t materialRingOffset_[2] = {0, 0};
     uint32_t materialUboAlignment_ = 256;  // minUniformBufferOffsetAlignment
-    static constexpr uint32_t MATERIAL_RING_CAPACITY = 4096;
+    // One for each batch drawn, enough for some 500 characters. When they run
+    // out the nearest are missing, who are drawn last.
+    static constexpr uint32_t MATERIAL_RING_CAPACITY = 8192;
 
     // Texture cache
     struct TextureCacheEntry {
@@ -492,6 +496,10 @@ private:
 
     std::unordered_map<uint32_t, M2ModelGPU> models;
     std::unordered_map<uint32_t, CharacterInstance> instances;
+    /// Farthest first, each followed by what it holds: a glow is blended over
+    /// what is already drawn, so nobody behind it may come later.
+    std::vector<std::pair<float, CharacterInstance*>> drawOrder_;
+    void sortForDrawing(const glm::vec3& camPos);
 
     uint32_t nextInstanceId = 1;
 
@@ -524,6 +532,8 @@ private:
         std::string cacheKey, std::vector<uint8_t> pixels, uint32_t width, uint32_t height);
 public:
     void processPendingNormalMaps(int budget = 4);
+    /// Whether some are still being made, or wait for the call above.
+    [[nodiscard]] bool hasPendingNormalMaps();
 private:
 
     // Normal mapping / POM settings

@@ -89,6 +89,12 @@ void SkySystem::shutdown() {
     initialized_ = false;
 }
 
+void SkySystem::restartClocks() {
+    if (celestial_) celestial_->restartClocks();
+    if (starField_) starField_->restartClock();
+    if (clouds_)    clouds_->restartClock();
+}
+
 void SkySystem::update(float deltaTime) {
     if (!initialized_) {
         return;

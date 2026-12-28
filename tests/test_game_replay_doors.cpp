@@ -58,13 +58,14 @@ struct ObjectInView {
     Session session;
     States states;
 
-    explicit ObjectInView(const UpdateObject::Fields& extra = {}) {
+    /// `bytes1` is GAMEOBJECT_BYTES_1, which the server leaves out when it is zero.
+    explicit ObjectInView(uint32_t bytes1 = 0) {
         session.handler().setGameObjectStateCallback([this](uint64_t guid, uint8_t state) {
             CHECK(guid == kObject);
             states.push_back(state);
         });
         UpdateObject::Fields fields{{UF::OBJECT_FIELD_ENTRY, kEntry}};
-        fields.insert(extra.begin(), extra.end());
+        if (bytes1 != 0) fields[UF::GAMEOBJECT_BYTES_1] = bytes1;
         session.receive(UpdateObject().create(kObject, ObjectType::GAMEOBJECT, fields));
     }
 
@@ -81,14 +82,14 @@ struct ObjectInView {
 }  // namespace
 
 TEST_CASE("a door coming into view has the state the server gave it", "[replay][door]") {
-    CHECK(ObjectInView({{UF::GAMEOBJECT_BYTES_1, 0xFF000001u}}).states == States{go_state::READY});
-    CHECK(ObjectInView({{UF::GAMEOBJECT_BYTES_1, 0xFF000000u}}).states == States{go_state::ACTIVE});
+    CHECK(ObjectInView(0xFF000001u).states == States{go_state::READY});
+    CHECK(ObjectInView(0xFF000000u).states == States{go_state::ACTIVE});
     // Open, with nothing else in the field: zero, so the server leaves it out.
     CHECK(ObjectInView().states == States{go_state::ACTIVE});
 }
 
 TEST_CASE("the despawn animation does not open a door", "[replay][door]") {
-    ObjectInView object({{UF::GAMEOBJECT_BYTES_1, 0xFF000001u}});
+    ObjectInView object(0xFF000001u);
     SECTION("nor a button or a trapdoor") {
         for (const uint32_t type : {go_type::DOOR, go_type::BUTTON, go_type::TRAPDOOR}) {
             CAPTURE(type);
@@ -282,7 +283,7 @@ public:
         // The server leaves out a field that is zero.
         if (state != 0) fields[UF::GAMEOBJECT_BYTES_1] = state;
         session_.receive(UpdateObject().create(kObject, ObjectType::GAMEOBJECT, fields, false,
-                                               {-6749.2f, -1161.6f, 187.5f, 2.1f}));
+                                               {-6749.2f, -1161.6f, 187.5f}, 2.1f));
         // One call builds only what fits its time budget.
         for (int i = 0; i < 100 && !isStanding(); ++i) spawner_.update();
         REQUIRE(isStanding());

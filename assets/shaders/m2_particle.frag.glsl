@@ -8,7 +8,8 @@ layout(push_constant) uniform Push {
 } push;
 
 layout(location = 0) in vec4 vColor;
-layout(location = 1) in float vTile;
+// Not blended: 2 could arrive as 1.9999999, and floor() would show the picture before.
+layout(location = 1) flat in float vTile;
 layout(location = 2) in float vFogVisibility;
 
 layout(location = 0) out vec4 outColor;

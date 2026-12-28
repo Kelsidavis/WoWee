@@ -1,0 +1,16 @@
+{
+  "about": "One place at several hours, a corner with a sky of its own and the way there, a wood where the client makes it dark at noon, and the view from under water.",
+  "world": "fake",
+  "map": 0,
+  "views": [
+    {"name": "night", "eye": [225, 250, 30], "facing": 15, "pitch": 6, "hour": 0.5},
+    {"name": "dawn", "eye": [225, 250, 30], "facing": 270, "pitch": 6, "hour": 6.5},
+    {"name": "noon", "eye": [225, 250, 30], "facing": 180, "pitch": 20, "hour": 12},
+    {"name": "dusk", "eye": [225, 250, 30], "facing": 90, "pitch": 6, "hour": 18.5},
+    {"name": "another-sky", "eye": [450, 80, 30], "facing": 120, "pitch": 10},
+    {"name": "between-two-skies", "eye": [399, 121, 30], "facing": 120, "pitch": 10},
+    {"name": "dark-wood", "eye": [190, 60, 28], "facing": 225, "pitch": 12},
+    {"name": "under-water", "eye": [330, 210, 16], "facing": 60, "pitch": 5},
+    {"name": "deep-in-the-sea", "eye": [12, 250, -12.5], "facing": 20, "pitch": 5}
+  ]
+}

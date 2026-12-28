@@ -50,6 +50,7 @@ class AnimationCallbackHandler;
 class TransportCallbackHandler;
 class WorldEntryCallbackHandler;
 class UIScreenCallbackHandler;
+class SceneRun;
 
 enum class AppState {
     AUTHENTICATION,
@@ -80,6 +81,10 @@ public:
     bool initialize();
     void run();
     void shutdown();
+
+    /// What the process should end with: 0, or 1 when WOWEE_SCENE asked for
+    /// pictures and did not get them all.
+    [[nodiscard]] int exitCode() const;
 
     /// Tells the interface what the connected pad calls its own buttons, so
     /// the Key Bindings panel reads Square rather than PAD3. Once per pad.
@@ -237,6 +242,8 @@ private:
     /// interface has settled into what it will actually look like.
     static constexpr int kScreenshotFrame = 30;
     int screenshotFrames_ = 0;
+    /// WOWEE_SCENE: pictures of the world, then quit. Null in normal play.
+    std::unique_ptr<SceneRun> sceneRun_;
     /// WOWEE_RECORD: a recording from start-up, then quit. See runFrame.
     int envRecordFrames_ = 0;
     std::chrono::steady_clock::time_point envRecordStart_{};

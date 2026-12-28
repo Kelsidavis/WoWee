@@ -111,6 +111,11 @@ public:
     // FSR 2.2
     MsaaChangeRequest setFSR2Enabled(bool enabled, Camera* camera);
     [[nodiscard]] bool isFSR2Enabled() const { return fsr2_.enabled; }
+    /// Forget the frames before, and begin the pattern of the jitter again.
+    void resetHistory() {
+        fsr2_.needsHistoryReset = true;
+        fsr2_.frameIndex = 0;
+    }
     void setFSR2DebugTuning(float jitterSign, float motionVecScaleX, float motionVecScaleY);
 
     // FSR3 Framegen
