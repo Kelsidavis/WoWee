@@ -20,6 +20,7 @@
 #include "ui/settings_schema.hpp"
 #include "imgui.h"
 #include "addons/lua_api_helpers.hpp"
+#include "addons/lua_name_declension.hpp"
 #include "addons/chat_window_background.hpp"
 #include "ui/display_modes.hpp"
 #include "ui/widget_tree.hpp"
@@ -1935,11 +1936,23 @@ static int lua_GetAddOnMetadata(lua_State* L) {
 // UnitBuff(unitId, index) / UnitDebuff(unitId, index)
 // Returns: name, rank, icon, count, debuffType, duration, expirationTime, caster, isStealable, shouldConsolidate, spellId
 
-static int lua_GetLocale(lua_State* L) {
+static const char* activeLocale(lua_State* L) {
     auto* svc = getLuaServices(L);
     auto* profile = svc && svc->expansionRegistry
         ? svc->expansionRegistry->getActive() : nullptr;
-    lua_pushstring(L, profile ? profile->locale.c_str() : "enUS");
+    return profile ? profile->locale.c_str() : "enUS";
+}
+
+static int lua_GetNumDeclensionSets(lua_State* L) {
+    return getNumDeclensionSets(L, std::string_view(activeLocale(L)) == "ruRU");
+}
+
+static int lua_DeclineName(lua_State* L) {
+    return declineName(L, std::string_view(activeLocale(L)) == "ruRU");
+}
+
+static int lua_GetLocale(lua_State* L) {
+    lua_pushstring(L, activeLocale(L));
     return 1;
 }
 
@@ -6761,6 +6774,8 @@ void registerSystemLuaAPI(lua_State* L) {
                 {"GetCVar",             lua_GetCVar},
                 {"GetCVarBool",         lua_GetCVarBool},
                 {"SetCVar",             lua_SetCVar},
+                {"GetNumDeclensionSets", lua_GetNumDeclensionSets},
+                {"DeclineName",       lua_DeclineName},
                 {"GetLocale",         lua_GetLocale},
                 // Gender-aware lookup of a global string by token name.
                 //

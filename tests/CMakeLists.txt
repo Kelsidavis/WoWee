@@ -373,6 +373,14 @@ wowee_test_link_glm(test_lua_arg_coercion)
 add_test(NAME lua_arg_coercion COMMAND test_lua_arg_coercion)
 register_test_target(test_lua_arg_coercion)
 
+add_executable(test_name_declension test_name_declension.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/name_declension.cpp)
+target_include_directories(test_name_declension PRIVATE ${TEST_INCLUDE_DIRS})
+target_include_directories(test_name_declension SYSTEM PRIVATE ${TEST_SYSTEM_INCLUDE_DIRS})
+target_link_libraries(test_name_declension PRIVATE catch2_main lua51)
+add_test(NAME name_declension COMMAND test_name_declension)
+register_test_target(test_name_declension)
+
 # ── framexml_emit ────────────────────────────────────────────
 # Not a test: a one-file dump of what the emitter produces, for answering
 # questions about emitted Lua without starting the client.
