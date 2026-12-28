@@ -1,5 +1,6 @@
 #include "ui/character_screen.hpp"
 #include "game/equipment_hash.hpp"
+#include "game/expansion_profile.hpp"
 #include "ui/ui_colors.hpp"
 #include "rendering/character_preview.hpp"
 #include "rendering/renderer.hpp"
@@ -61,6 +62,10 @@ void CharacterScreen::render(game::GameHandler& gameHandler) {
     }
 
     const auto& characters = gameHandler.getCharacters();
+    if (characters.empty() || gameHandler.getState() != game::WorldState::CHAR_LIST_RECEIVED) {
+        declineGuid_ = 0;
+        declineSent_ = false;
+    }
     if (characters.empty()) {
         renderNotice(gameHandler, screen.x, screen.y);
         ui_.end();
@@ -118,7 +123,7 @@ void CharacterScreen::render(game::GameHandler& gameHandler) {
         restoredLastCharacter = true;
     }
 
-    const bool modalUp = (deleteConfirmStage != 0) || showAddonsWindow_;
+    const bool modalUp = declineGuid_ || (deleteConfirmStage != 0) || showAddonsWindow_;
     if (modalUp) ui_.pushInert();
 
     const float sheetW = std::min(px(kSheetWidth), screen.x - px(40));
@@ -184,6 +189,17 @@ void CharacterScreen::render(game::GameHandler& gameHandler) {
              paperFade(theme.ink, 0.5f), px(1.3f), 0x9931u);
 
     const auto enterWorld = [&](const game::Character& character) {
+        if (declineGuid_) return;
+        auto* registry = core::Application::getInstance().getExpansionRegistry();
+        const auto* profile = registry ? registry->getActive() : nullptr;
+        if (profile && profile->locale == "ruRU" &&
+            (profile->worldBuild ? profile->worldBuild : profile->build) == 12340 &&
+            game::needsDeclinedNames(character)) {
+            declineGuid_ = character.guid;
+            declineSent_ = false;
+            showNameSet(character, 1);
+            return;
+        }
         characterSelected = true;
         saveLastCharacter(character.guid);
         setStatus("Entering world with " + character.name + "...");
@@ -326,6 +342,12 @@ void CharacterScreen::render(game::GameHandler& gameHandler) {
         deleteConfirmStage = 0;  // the character it asked about is gone
     }
     if (showAddonsWindow_) renderAddonsSheet(screen.x, screen.y);
+    if (declineGuid_) {
+        const auto it = std::find_if(characters.begin(), characters.end(),
+            [this](const auto& c) { return c.guid == declineGuid_; });
+        if (it == characters.end()) declineGuid_ = 0;
+        else if (renderDeclension(gameHandler, *it, screen)) enterWorld(*it);
+    }
 
     ui_.end();
 }
@@ -527,6 +549,98 @@ void CharacterScreen::renderDetails(game::GameHandler& gameHandler,
                       character.pet.family);
         ui_.text(col.at(), pet, smallSize, theme.pencil);
     }
+}
+
+void CharacterScreen::showNameSet(const game::Character& c, int page) {
+    const int gender = c.gender == game::Gender::FEMALE ? 3 : 2;
+    const auto forms = game::declineName(c.name, gender, page);
+    if (!forms) return;
+    declinePage_ = page;
+    declineCount_ = game::getNumDeclensionSets(c.name, gender);
+    for (size_t i = 0; i < forms->size(); ++i) declineFields_[i].setText((*forms)[i]);
+    declineError_.clear();
+    ui_.clearFocus();
+}
+
+bool CharacterScreen::renderDeclension(game::GameHandler& handler, const game::Character& c,
+                                        ImVec2 screen) {
+    using State = game::DeclinedNamesRequest::State;
+    const auto& request = handler.declinedNamesRequest();
+    const bool waiting = request.guid == c.guid && request.state == State::Pending;
+    if (declineSent_ && !waiting) {
+        declineSent_ = false;
+        if (request.guid == c.guid && request.state == State::Accepted) {
+            declineGuid_ = 0;
+            ui_.clearFocus();
+            return true;
+        }
+        declineError_ = "Сервер отклонил формы имени. Проверьте окончания.";
+    }
+    const auto px = [this](float v) { return ui_.px(v); };
+    const auto& theme = ui_.theme();
+    ui_.setLayer(PaperLayer::Overlay);
+    ui_.scrim(0.55f);
+    const float w = std::min(px(700), screen.x - px(20));
+    const float cx = screen.x * 0.5f;
+    const ImVec2 a(cx - w / 2, (screen.y - px(528)) / 2);
+    const ImVec2 b(a.x + w, a.y + px(528));
+    ui_.sheet(a, b, false);
+    ui_.claimMouse(a, b);
+    ui_.textCentered(cx, a.y + px(18), c.name.c_str(), px(28), theme.ink, true);
+    ui_.textCentered(cx, a.y + px(54), "Склонение имени", px(18), theme.inkSoft);
+
+    static constexpr const char* labels[] = {"Родительный падеж", "Дательный падеж",
+        "Винительный падеж", "Творительный падеж", "Предложный падеж"};
+    static constexpr const char* examples[] = {"Я всегда рад приходу %s.",
+        "Вчера я подарил %s шлем.", "Мы пригласили %s в группу.",
+        "Все очень довольны %s.", "Шлем прекрасно смотрится на %s."};
+    bool complete = true;
+    if (waiting) ui_.pushInert();
+    for (size_t i = 0; i < declineFields_.size(); ++i) {
+        auto& field = declineFields_[i];
+        const float y = a.y + px(92 + 56 * i);
+        const float split = a.x + w * 0.61f;
+        PaperUI::FieldOpts opts;
+        opts.selectAllOnFocus = true;
+        if (ui_.field(labels[i], {split, y}, {b.x - px(24), y + px(40)}, field, opts).changed)
+            declineError_.clear();
+        if (field.text().empty()) complete = false;
+        ui_.text({a.x + px(24), y}, labels[i], px(17), theme.ink);
+        char sample[192];
+        std::snprintf(sample, sizeof(sample), examples[i], field.c_str());
+        ui_.wrapped({a.x + px(24), y + px(21)}, split - a.x - px(32), sample, px(13), theme.inkSoft);
+    }
+    const float y = a.y + px(375);
+    if (ui_.button("cases.prev", {cx - px(104), y}, {cx - px(62), y + px(36)}, "<",
+                   PaperUI::ButtonKind::Quiet, declinePage_ > 1)) showNameSet(c, declinePage_ - 1);
+    if (ui_.button("cases.next", {cx + px(62), y}, {cx + px(104), y + px(36)}, ">",
+                   PaperUI::ButtonKind::Quiet, declinePage_ < declineCount_)) showNameSet(c, declinePage_ + 1);
+    const auto page = std::to_string(declinePage_) + " из " + std::to_string(declineCount_);
+    ui_.textCentered(cx, y + px(8), page.c_str(), px(16), theme.ink);
+    const bool slow = waiting && ImGui::GetTime() - declineStart_ > 15;
+    const char* message = slow ? "Нет ответа. Обновите список персонажей." :
+        waiting ? "Сохранение..." : declineError_.c_str();
+    ui_.textCentered(cx, y + px(48), message, px(15), waiting && !slow ? theme.pencil : theme.crayonRed);
+    if (ui_.button("cases.ok", {cx - px(188), b.y - px(66)}, {cx - px(12), b.y - px(24)},
+                   "ОК", PaperUI::ButtonKind::Primary, complete && !waiting)) {
+        game::NameCases forms;
+        for (size_t i = 0; i < forms.size(); ++i) forms[i] = declineFields_[i].text();
+        if (handler.submitDeclinedNames(c.guid, forms)) {
+            declineSent_ = true;
+            declineStart_ = ImGui::GetTime();
+            ui_.clearFocus();
+        } else declineError_ = "Не удалось отправить формы имени.";
+    }
+    if (waiting) ui_.popInert();
+    if ((!declineSent_ || slow) &&
+        (ui_.button("cases.cancel", {cx + px(12), b.y - px(66)}, {cx + px(188), b.y - px(24)},
+                    slow ? "Обновить" : "Отмена") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
+        declineGuid_ = 0;
+        declineSent_ = false;
+        ui_.clearFocus();
+        if (slow) handler.requestCharacterList();
+    }
+    return false;
 }
 
 void CharacterScreen::renderDeleteConfirm(const game::Character& character, float screenW,
