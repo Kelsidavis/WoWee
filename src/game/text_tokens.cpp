@@ -1,6 +1,7 @@
 #include "game/text_tokens.hpp"
 
 #include "game/character.hpp"
+#include "game/declined_words.hpp"
 
 #include <string>
 #include <vector>
@@ -8,13 +9,94 @@
 namespace wowee {
 namespace game {
 
+// Unicode Hangul syllables are arranged in groups of 28 final consonants.
+// A zero offset means the syllable ends in a vowel.
+static int hangulFinal(std::string_view before) {
+    while (before.ends_with("|r") || before.ends_with("|h")) before.remove_suffix(2);
+    if (before.size() < 3) return -1;
+    const auto* p = reinterpret_cast<const unsigned char*>(before.data() + before.size() - 3);
+    if ((p[0] & 0xf0) != 0xe0 || (p[1] & 0xc0) != 0x80 || (p[2] & 0xc0) != 0x80) return -1;
+    const int cp = ((p[0] & 15) << 12) | ((p[1] & 63) << 6) | (p[2] & 63);
+    return cp >= 0xac00 && cp <= 0xd7a3 ? (cp - 0xac00) % 28 : -1;
+}
+
+static bool startsWithVowel(std::string_view word) {
+    constexpr std::string_view vowels = "aeiouAEIOUàâäéèêëîïôöùûüœæÀÂÄÉÈÊËÎÏÔÖÙÛÜŒÆ";
+    const auto lead = static_cast<unsigned char>(word.front());
+    const size_t width = lead < 128 ? 1 : (lead & 0xe0) == 0xc0 ? 2 : 0;
+    return width && word.size() >= width && vowels.find(word.substr(0, width)) != vowels.npos;
+}
+
+// The escape selects the rule, independent of the OS language.
+// Apply after player substitutions, before display markup is consumed.
+// Skip quoted pipes and leave malformed markers untouched.
+static std::string inflect(const std::string& text, const TextSubject& subject) {
+    std::string out;
+    out.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        if (text.compare(i, 2, "||") == 0) {
+            out += "||";
+            i += 2;
+            continue;
+        }
+        if (text.compare(i, 2, "|H") == 0 || text.compare(i, 2, "|T") == 0) {
+            const auto end = text.find(text[i+1] == 'H' ? "|h" : "|t", i+2);
+            if (end == text.npos) { out.append(text, i); break; }
+            out.append(text, i, end+2-i);
+            i = end+2;
+            continue;
+        }
+        if (text.compare(i, 2, "|1") == 0) {
+            const auto a = text.find_first_of(";|\r\n", i+2);
+            const auto b = a == text.npos ? a : text.find_first_of(";|\r\n", a+1);
+            const int final = hangulFinal(out);
+            if (final >= 0 && b != text.npos && text[a] == ';' && text[b] == ';') {
+                if (final) out.append(text, i+2, a-i-2);
+                else out.append(text, a+1, b-a-1);
+                i = b+1;
+                continue;
+            }
+        }
+        if (text.compare(i, 2, "|2") == 0) {
+            const auto start = text.find_first_not_of(' ', i+2);
+            if (start != text.npos && text[start] != '|' && text[start] != '\n' && text[start] != '\r') {
+                out += startsWithVowel(std::string_view(text).substr(start)) ? "d'" : "de ";
+                i = start;
+                continue;
+            }
+        }
+        if (text.compare(i, 3, "|3-") != 0 || i + 5 >= text.size() ||
+            text[i+3] < '1' || text[i+3] > '9') {
+            out += text[i++];
+            continue;
+        }
+        unsigned index = text[i+3] - '0';
+        size_t open = i + 4;
+        if (index == 1 && text[open] == '0') { index = 10; ++open; }
+        if (text[open] != '(') { out += text[i++]; continue; }
+        const auto end = text.find_first_of("()|\r\n", open + 1);
+        if (end == std::string::npos || text[end] != ')' || end == open + 1) {
+            out += text[i++];
+            continue;
+        }
+        std::string_view word(text.data() + open + 1, end - open - 1);
+        if (word == subject.englishClass) word = subject.className;
+        else if (word == subject.englishRace) word = subject.raceName;
+        const auto form = subject.declinedWords
+            ? subject.declinedWords->lookup(word, index) : std::string_view{};
+        out += form.empty() ? word : form;
+        i = end + 1;
+    }
+    return out;
+}
+
 std::string resolveTextTokens(const std::string& text, const TextSubject& subject) {
     // Fast path: the vast majority of chat messages contain no $ tokens, so
     // skip the gender/character lookup, the vector allocations below, and the
     // unconditional string copy. Returning `text` still constructs the result,
     // but the caller's by-value receiver was going to do that either way.
     if (text.find('$') == std::string::npos) {
-        return text;
+        return !hasGrammarEscape(text) ? text : inflect(text, subject);
     }
 
     const Gender gender = subject.gender;
@@ -129,7 +211,8 @@ std::string resolveTextTokens(const std::string& text, const TextSubject& subjec
         pos += 1;
     }
 
-    return result;
+    if (!hasGrammarEscape(result)) return result;
+    return inflect(result, subject);
 }
 
 }  // namespace game

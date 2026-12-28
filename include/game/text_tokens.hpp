@@ -13,6 +13,7 @@
  * and it cannot reach into the UI to do it.
  */
 
+#include <memory>
 #include <string>
 
 #include "game/character.hpp"
@@ -21,6 +22,7 @@ namespace wowee {
 namespace game {
 
 class GameHandler;
+class DeclinedWords;
 
 /// Who the text is being written for. Everything resolveTextTokens needs to
 /// know about the reader, and nothing else - so the substitution itself can be
@@ -30,7 +32,14 @@ struct TextSubject {
     std::string className = "Adventurer";
     std::string raceName = "Unknown";
     Gender gender = Gender::NONBINARY;
+    std::shared_ptr<const DeclinedWords> declinedWords;
+    std::string englishClass, englishRace;
 };
+
+[[nodiscard]] inline bool hasGrammarEscape(const std::string& text) {
+    return text.find("|1") != std::string::npos || text.find("|2") != std::string::npos ||
+           text.find("|3-") != std::string::npos;
+}
 
 /// The substitution itself.
 std::string resolveTextTokens(const std::string& text, const TextSubject& subject);
@@ -42,7 +51,9 @@ TextSubject textSubjectFor(GameHandler& gameHandler);
 ///
 /// $n/$N name, $c/$C class, $r/$R race, $b/$B a line break, $p/$o/$s/$S the
 /// pronouns, and $gmale:female; - or male:female:neutral; - choosing by gender.
-/// A `|n` is a line break too. Text with no '$' in it comes straight back.
+/// A `|n` in a string with $-tokens is a line break too. Grammar escapes
+/// follow subject substitution, so |3-6($C) sees the localised class name.
+/// Text with neither $ nor grammar escapes comes straight back.
 std::string resolveTextTokens(const std::string& text, GameHandler& gameHandler);
 
 }  // namespace game

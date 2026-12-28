@@ -86,3 +86,35 @@ TEST_CASE("a dollar that means nothing in particular is kept", "[text][tokens]")
     CHECK(game::resolveTextTokens("It costs $5 and change.", s) == "It costs $5 and change.");
     CHECK(game::resolveTextTokens("Ends with a $", s) == "Ends with a $");
 }
+
+TEST_CASE("declension wrappers keep readable text without the dictionary", "[text][tokens]") {
+    auto s = nightElfHuntress();
+    s.className = "Воин";
+    s.englishClass = "Warrior";
+    CHECK(game::resolveTextTokens("Приветствую тебя, |3-6($c).", s) == "Приветствую тебя, Воин.");
+    CHECK(game::resolveTextTokens("|3-6(Warrior)", s) == "Воин");
+    CHECK(game::resolveTextTokens("|3-2($N) |3-10(Незнакомец)", s) == "Shandris Незнакомец");
+    CHECK(game::resolveTextTokens("|3-6(А) |3-7(Б)", s) == "А Б");
+    CHECK(game::resolveTextTokens("|cffffcc00|3-2($R)|r", s) == "|cffffcc00Night Elf|r");
+    for (const std::string text : {"||3-6(x)", "|3-6(", "|3-1()", "|3-0(x)", "|3-11(x)",
+                                   "|3-9(x", "|3-x(name)", "|3-6(a(b))", "|3-10("})
+        CHECK(game::resolveTextTokens(text, s) == text);
+}
+
+TEST_CASE("postpositions follow the final syllable after substitution", "[text][grammar]") {
+    auto s = nightElfHuntress();
+    s.name = "라면";
+    CHECK(game::resolveTextTokens("$N|1을;를;", s) == "라면을");
+    CHECK(game::resolveTextTokens("나무|1을;를;", s) == "나무를");
+    CHECK(game::resolveTextTokens("|cffffffff라면|r|1은;는;", s) == "|cffffffff라면|r은");
+    CHECK(game::resolveTextTokens("나무|1을;를", s) == "나무|1을;를");
+    CHECK(game::resolveTextTokens("A|1a;b;", s) == "A|1a;b;");
+}
+
+TEST_CASE("contractions respect spacing and quoted pipes", "[text][grammar]") {
+    auto s = nightElfHuntress();
+    s.name = "Éric";
+    CHECK(game::resolveTextTokens("|2 fraise |2avion |2   $N", s) == "de fraise d'avion d'Éric");
+    CHECK(game::resolveTextTokens("||2 avion ||1a;b; |2 ", s) == "||2 avion ||1a;b; |2 ");
+    CHECK(game::resolveTextTokens("|Hfoo:|2 avion|h|2 avion|h", s) == "|Hfoo:|2 avion|hd'avion|h");
+}
