@@ -77,10 +77,39 @@ TEST_CASE("digits touching the escape still count", "[plural]") {
 }
 
 TEST_CASE("other bar escapes are left alone", "[plural]") {
-    // |1, |2 and |3 are declension and gender forms the localised builds need
-    // and the English data never emits. Guessing at them would be inventing
-    // grammar this text does not carry.
+    // |1, |2 and |3 belong to the grammar pass. The plural
+    // pass must leave them intact even when the caller uses it on its own.
     CHECK(resolvePluralEscapes("|1a:b;") == "|1a:b;");
     CHECK(resolvePluralEscapes("|cffffffff1 |4gem:gems;|r") ==
           "|cffffffff1 gem|r");
+}
+
+TEST_CASE("three forms follow the last two digits of the integer", "[plural]") {
+    for (int n : {0, 1, 2, 4, 5, 10, 11, 12, 14, 20, 21, 22, 25, 101, 111, 112, 114, 121}) {
+        const auto count = std::to_string(n) + " ";
+        const char* word = n == 1 || n == 21 || n == 101 || n == 121 ? "день" :
+                           n == 2 || n == 4 || n == 22 ? "дня" : "дней";
+        CHECK(resolvePluralEscapes(count + "|4день:дня:дней;") == count + word);
+    }
+    CHECK(resolvePluralEscapes("21 |4day:days;") == "21 days");
+    CHECK(resolvePluralEscapes("1 |4час:часа:часов; 22 |4минуту:минуты:минут;") == "1 час 22 минуты");
+    CHECK(resolvePluralEscapes("5 |4a:b:c:d;") == "5 |4a:b:c:d;");
+    CHECK(resolvePluralEscapes("1 ||4a:b;") == "1 ||4a:b;");
+}
+
+TEST_CASE("grammar escapes keep the preceding count", "[plural]") {
+    CHECK(resolvePluralEscapes("2 나|1은;는; |4one:many;") == "2 나|1은;는; many");
+    CHECK(resolvePluralEscapes("1 |2avion |4one:many;") == "1 |2avion one");
+    CHECK(resolvePluralEscapes("22 |3-6(Воин) |4день:дня:дней;") == "22 |3-6(Воин) дня");
+    CHECK(resolvePluralEscapes("나|1은;는; |4one:many;") == "나|1은;는; many");
+    CHECK(resolvePluralEscapes("2 ||1 |4one:many;") == "2 ||1 one");
+    CHECK(resolvePluralEscapes("1 |2avion 2 |4one:many;") == "1 |2avion 2 many");
+}
+
+TEST_CASE("metadata is not a displayed count", "[plural]") {
+    CHECK(resolvePluralEscapes("2 |cffff0000|4день:дня:дней;|r") == "2 |cffff0000дня|r");
+    CHECK(resolvePluralEscapes("1 |Ticon:16:16|t |4gem:gems;") == "1 |Ticon:16:16|t gem");
+    CHECK(resolvePluralEscapes("1 |Hspell:123|h[Test]|h |4cast:casts;") ==
+                               "1 |Hspell:123|h[Test]|h cast");
+    CHECK(resolvePluralEscapes("1 |Hitem:2:|4x:y;|h[test]|h") == "1 |Hitem:2:|4x:y;|h[test]|h");
 }

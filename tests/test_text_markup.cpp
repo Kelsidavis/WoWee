@@ -387,3 +387,11 @@ TEST_CASE("the plural escape picks its word by the number before it", "[markup]"
     REQUIRE(drawn("11 |4hour:hours;") == "11 hours");
     REQUIRE(drawn("|4one:many;") == "many");
 }
+
+TEST_CASE("labels and chat agree on plural selection", "[markup]") {
+    CHECK(drawn("|cff82c5ff22|r |4запрос:запроса:запросов;") == "22 запроса");
+    CHECK(drawn("11 |4очко:очка:очков;") == "11 очков");
+    CHECK(drawn("1 more daily |4quest:quests;") == "1 more daily quest");
+    CHECK(drawn("5 |4broken;") == "5 |4broken;");
+    CHECK(drawn("1 ||4one:many;") == "1 |4one:many;");
+}

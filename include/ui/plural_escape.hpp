@@ -17,9 +17,16 @@ namespace ui {
 /// WoW decides: "1 second", "2 seconds". With no number before it the plural
 /// is the safer reading - a bare SECONDS is a column heading, not a count.
 ///
-/// Only `|4` is handled. `|1`, `|2` and `|3` are the declension and gender
-/// forms the localised builds need and the English data never emits; a rule
-/// for those would be guessing at grammar this text does not carry.
+/// Count visible digits only. A spell ID, a texture size or the digits in a
+/// colour code between the count and the word must not change the ending.
+/// With three forms, as in `|4день:дня:дней;`, the last two digits matter.
+/// Compare 1, 2 and 5 with 21, 22 and 25. Counts ending in 11 through 14
+/// always take the third form. Without a count, use the last form.
+///
+/// Only `|4` is handled here. Leave Korean particles (`|1`), French
+/// elision (`|2`) and Russian grammatical cases (`|3`) to the grammar
+/// pass. For example, `|3-2(Воин)` uses the Russian dictionary to
+/// produce "воину". Player names can use the forms saved on the realm.
 std::string resolvePluralEscapes(const std::string& text);
 
 }  // namespace ui

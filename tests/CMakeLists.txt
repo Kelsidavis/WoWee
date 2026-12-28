@@ -1451,6 +1451,7 @@ register_test_target(test_text_wrap)
 # ── test_text_markup ─────────────────────────────────────────
 add_executable(test_text_markup
     test_text_markup.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/plural_escape.cpp
 )
 target_include_directories(test_text_markup PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_text_markup SYSTEM PRIVATE
@@ -1475,6 +1476,7 @@ register_test_target(test_simple_html)
 # ── test_link_hit ────────────────────────────────────────────
 add_executable(test_link_hit
     test_link_hit.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/plural_escape.cpp
 )
 target_include_directories(test_link_hit PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_link_hit SYSTEM PRIVATE
@@ -1520,6 +1522,7 @@ register_test_target(test_chat_markup_parser)
 add_executable(test_font_em_scale
     test_font_em_scale.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/interface_fonts.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/plural_escape.cpp
 )
 target_include_directories(test_font_em_scale PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_font_em_scale SYSTEM PRIVATE
@@ -1542,6 +1545,7 @@ wowee_add_test(test_quest_text SOURCES test_quest_text.cpp)
 add_executable(test_interface_text_lines
     test_interface_text_lines.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/interface_fonts.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/plural_escape.cpp
 )
 target_include_directories(test_interface_text_lines PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_interface_text_lines SYSTEM PRIVATE
