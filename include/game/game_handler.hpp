@@ -976,6 +976,7 @@ public:
     void clearUnitCaches();      // clear per-unit cast states and aura caches
 
     void queryPlayerName(uint64_t guid) override;
+    [[nodiscard]] const PlayerNameForms& playerForms() const { return entityController_->playerForms(); }
 
     /// Who a piece of mail is from, resolved from its GUID or entry depending on
     /// the mail type. Resolved on demand so a late name query still shows.

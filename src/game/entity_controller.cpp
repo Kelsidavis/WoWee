@@ -87,6 +87,7 @@ void EntityController::registerOpcodes(DispatchTable& table) {
 void EntityController::clearAll() {
     pendingUpdateObjectWork_.clear();
     playerNameCache.clear();
+    playerForms_.clear();
     playerClassRaceCache_.clear();
     pendingNameQueries.clear();
     creatureInfoCache.clear();
@@ -2896,6 +2897,7 @@ std::string EntityController::getCachedCreatureName(uint32_t entry) const {
 void EntityController::handleNameQueryResponse(network::Packet& packet) {
     NameQueryResponseData data;
     if (!owner_.getPacketParsers() || !owner_.getPacketParsers()->parseNameQueryResponse(packet, data)) {
+        pendingNameQueries.erase(data.guid);
         LOG_WARNING("Failed to parse SMSG_NAME_QUERY_RESPONSE (size=", packet.getSize(), ")");
         return;
     }
@@ -2906,8 +2908,13 @@ void EntityController::handleNameQueryResponse(network::Packet& packet) {
              " found=", static_cast<int>(data.found), " name='", data.name, "'",
              " race=", static_cast<int>(data.race), " class=", static_cast<int>(data.classId));
 
+    invalidatePlayerName(data.guid);
     if (data.isValid()) {
         playerNameCache[data.guid] = data.name;
+        if (data.declinedNames && data.realmName.empty()) {
+            playerForms_.remember(data.guid, data.name, *data.declinedNames);
+            LOG_INFO("Cached five name cases for GUID ", data.guid);
+        }
         // Cache class/race from name query for UnitClass/UnitRace fallback,
         // and the gender an NPC's $g switch chooses by.
         if (data.classId != 0 || data.race != 0) {

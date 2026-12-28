@@ -650,6 +650,8 @@ wowee_add_test(test_chat_types
 wowee_add_test(test_chat_window_background
     SOURCES test_chat_window_background.cpp)
 
+wowee_add_packet_test(test_player_name_forms)
+
 # ── test_text_tokens ────────────────────────────────────────
 # The server writes the player as a blank - "$N, you have done well" - and the
 # client fills it in. Nothing did on the chat path, so every scripted NPC in the

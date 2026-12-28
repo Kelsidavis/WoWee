@@ -1,4 +1,5 @@
 #pragma once
+#include "game/player_name_forms.hpp"
 
 #include "game/world_packets.hpp"
 #include "game/entity.hpp"
@@ -37,7 +38,13 @@ public:
     void queryGameObjectInfo(uint32_t entry, uint64_t guid);
     [[nodiscard]] std::string getCachedPlayerName(uint64_t guid) const;
     [[nodiscard]] std::string getCachedCreatureName(uint32_t entry) const;
-    void invalidatePlayerName(uint64_t guid) { playerNameCache.erase(guid); }
+    void invalidatePlayerName(uint64_t guid) {
+        auto it = playerNameCache.find(guid);
+        if (it == playerNameCache.end()) return;
+        playerForms_.forget(guid, it->second);
+        playerNameCache.erase(it);
+    }
+    [[nodiscard]] const PlayerNameForms& playerForms() const { return playerForms_; }
 
     // Read-only cache access for other handlers
     [[nodiscard]] const std::unordered_map<uint64_t, std::string>& getPlayerNameCache() const { return playerNameCache; }
@@ -111,6 +118,7 @@ private:
     EntityManager entityManager;              // Manages all entities in view
 
     // ---- Name caches ----
+    PlayerNameForms playerForms_;
     std::unordered_map<uint64_t, std::string> playerNameCache;
     // Class/race cache from SMSG_NAME_QUERY_RESPONSE (guid → {classId, raceId})
     struct PlayerClassRace { uint8_t classId = 0; uint8_t raceId = 0; uint8_t gender = 0xFF; };

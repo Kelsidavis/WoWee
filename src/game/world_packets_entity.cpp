@@ -78,6 +78,8 @@ network::Packet NameQueryPacket::build(uint64_t playerGuid) {
 }
 
 bool NameQueryResponseParser::parse(network::Packet& packet, NameQueryResponseData& data) {
+    data = {};
+    if (!packet.hasFullPackedGuid()) return false;
     // 3.3.5a: packedGuid, uint8 found
     // If found==0: CString name, CString realmName, uint8 race, uint8 gender, uint8 classId
     // Validation: packed GUID (1-8 bytes) + found flag (1 byte minimum)
@@ -120,6 +122,20 @@ bool NameQueryResponseParser::parse(network::Packet& packet, NameQueryResponseDa
     data.race = packet.readUInt8();
     data.gender = packet.readUInt8();
     data.classId = packet.readUInt8();
+
+    // 12340 appends a presence byte and, if set, five terminated strings.
+    // Older servers omit the tail. A partial set must never enter the cache.
+    if (packet.hasRemaining(1) && packet.readUInt8()) {
+        NameCases forms;
+        for (auto& form : forms) {
+            const size_t before = packet.getRemainingSize();
+            form = packet.readString();
+            if (form.empty() || form.size() > 60 ||
+                before - packet.getRemainingSize() != form.size() + 1 ||
+                form.find_first_of("|\r\n") != std::string::npos) return false;
+        }
+        data.declinedNames = std::move(forms);
+    }
 
     LOG_DEBUG("Name query response: ", data.name, " (race=", static_cast<int>(data.race),
              " class=", static_cast<int>(data.classId), ")");

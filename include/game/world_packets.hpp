@@ -5,11 +5,13 @@
 #include "game/item_text.hpp"
 #include "game/opcodes.hpp"
 #include "game/character.hpp"
+#include "game/name_declension.hpp"
 #include "game/entity.hpp"
 #include "game/spell_defines.hpp"
 #include "game/group_defines.hpp"
 #include "game/flat_field_map.hpp"
 #include <array>
+#include <optional>
 #include <vector>
 #include <cmath>
 #include <cstdint>
@@ -1806,6 +1808,8 @@ struct NameQueryResponseData {
     uint8_t race = 0;
     uint8_t gender = 0;
     uint8_t classId = 0;
+
+    std::optional<NameCases> declinedNames;
 
     [[nodiscard]] bool isValid() const { return found == 0 && !name.empty(); }
 };

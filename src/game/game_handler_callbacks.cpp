@@ -912,6 +912,12 @@ void GameHandler::handleLoginVerifyWorld(network::Packet& packet) {
     // Successfully entered the world (or teleported)
     currentMapId_ = data.mapId;
     setState(WorldState::IN_WORLD);
+    if (initialWorldEntry && playerGuid && socket) {
+        const auto* registry = services().expansionRegistry;
+        const auto* profile = registry ? registry->getActive() : nullptr;
+        if (profile && profile->build == 12340 && profile->locale == "ruRU")
+            queryPlayerName(playerGuid);
+    }
     if (socket) {
         socket->tracePacketsFor(std::chrono::seconds(12), "login_verify_world");
     }
