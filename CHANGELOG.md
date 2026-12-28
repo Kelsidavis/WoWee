@@ -28,6 +28,10 @@
 
 - The Linux builder image installs `glslc`, the only shader compiler CMake uses. Without it no shader was compiled, the build fell back to the committed `.spv` files, and the eight shaders that have none (grass, HiZ and M2 culling, world-map fog, editor water) were missing from the AppImage
 
+- `asset_extract` and the asset manager open the game's MPQ archives read-only. Without `MPQ_OPEN_READ_ONLY` StormLib asks for write access too, which neither tool needs, so archives on a read-only mount, in another account's install, or marked read-only failed to open
+
+- `asset_extract` replaces the `WoW.exe` and DLLs it cached from a read-only install. The copies kept the read-only mode, so the next extraction could not overwrite them and Warden checks went on using the old files
+
 ### Documentation
 - The README no longer lists packages per Linux distribution, since a Linux build needs none; the build guide keeps them for native development builds and gains the Fedora list
 

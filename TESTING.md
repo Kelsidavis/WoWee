@@ -112,7 +112,7 @@ tests/
   test_asset_pack.cpp                     - Pack round trip, and refusal of paths outside the destination
   test_model_import.cpp                   - Importing a later client's models
   test_install_probe.cpp                  - Finding the archives wherever the game folder was pointed
-  test_extract_progress.cpp               - Extraction progress reporting (requires StormLib)
+  test_extract_progress.cpp               - Extraction progress reporting and read-only installs (requires StormLib)
 
   # Interface
   test_framexml.cpp                       - FrameXML XML parsing and the emitter

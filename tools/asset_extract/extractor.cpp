@@ -744,7 +744,10 @@ bool enumerateFilesImpl(const Extractor::Options& opts,
     // Enumerate from highest priority first so first-seen files win
     for (auto it = archives.rbegin(); it != archives.rend(); ++it) {
         HANDLE hMpq = nullptr;
-        if (!SFileOpenArchive(it->c_str(), 0, 0, &hMpq)) {
+        // Read-only, here and in run(): with no flags StormLib asks for write access
+        // too, and an archive the user may not write to (read-only mount, another
+        // account's install) would not open.
+        if (!SFileOpenArchive(it->c_str(), 0, MPQ_OPEN_READ_ONLY, &hMpq)) {
             std::cerr << "  Failed to open: " << *it << "\n";
             continue;
         }
@@ -872,7 +875,7 @@ bool Extractor::run(const Options& opts) {
     std::vector<SharedArchive> sharedHandles;
     for (const auto& path : archives) {
         HANDLE h = nullptr;
-        if (SFileOpenArchive(path.c_str(), 0, 0, &h)) {
+        if (SFileOpenArchive(path.c_str(), 0, MPQ_OPEN_READ_ONLY, &h)) {
             if (!opts.listFile.empty()) {
                 SFileAddListFile(h, opts.listFile.c_str());
             }
@@ -1234,6 +1237,14 @@ bool Extractor::run(const Options& opts) {
             return {};
         };
 
+        // A copy takes its source's mode, so one from a read-only install has to
+        // be made writable before a later extraction can replace it.
+        auto cacheFile = [](const fs::path& src, const fs::path& dst, std::error_code& copyEc) {
+            std::error_code noEarlierCopy;
+            fs::permissions(dst, fs::perms::owner_write, fs::perm_options::add, noEarlierCopy);
+            return fs::copy_file(src, dst, fs::copy_options::overwrite_existing, copyEc);
+        };
+
         bool found = false;
         for (const auto& dir : searchDirs) {
             if (dir.empty()) continue;
@@ -1248,8 +1259,7 @@ bool Extractor::run(const Options& opts) {
                 std::error_code copyEc;
                 fs::create_directories(dstDir, copyEc);
                 const auto dst = dstDir / name;
-                if (copyEc ||
-                    !fs::copy_file(src, dst, fs::copy_options::overwrite_existing, copyEc)) {
+                if (copyEc || !cacheFile(src, dst, copyEc)) {
                     std::cerr << "Could not cache " << src.string() << " -> " << dst.string()
                               << ": " << copyEc.message() << "\n";
                     continue;
@@ -1266,8 +1276,7 @@ bool Extractor::run(const Options& opts) {
                     const fs::path companionSrc = findIn(src.parent_path(), companion);
                     if (companionSrc.empty()) continue;
                     const auto companionDst = dstDir / companion;
-                    if (!fs::copy_file(companionSrc, companionDst,
-                                       fs::copy_options::overwrite_existing, copyEc)) {
+                    if (!cacheFile(companionSrc, companionDst, copyEc)) {
                         std::cerr << "Could not cache " << companionSrc.string() << ": "
                                   << copyEc.message() << "\n";
                         continue;
