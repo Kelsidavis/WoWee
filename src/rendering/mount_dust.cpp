@@ -83,7 +83,7 @@ bool MountDust::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayout)
 
     // Create dynamic mapped vertex buffer
     dynamicVBSize = MAX_DUST_PARTICLES * 5 * sizeof(float);
-    AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), dynamicVBSize,
+    AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), dynamicVBSize * MAX_FRAMES_IN_FLIGHT,
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
     dynamicVB = buf.buffer;
     dynamicVBAlloc = buf.allocation;
@@ -212,10 +212,9 @@ void MountDust::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
     }
 
     // Upload to mapped buffer
-    VkDeviceSize uploadSize = vertexData.size() * sizeof(float);
-    if (uploadSize > 0 && dynamicVBAllocInfo.pMappedData) {
-        std::memcpy(dynamicVBAllocInfo.pMappedData, vertexData.data(), uploadSize);
-    }
+    const VkDeviceSize offset = writeBufferSlot(
+        dynamicVBAllocInfo, dynamicVBSize, vkCtx->getCurrentFrame(),
+        vertexData.data(), vertexData.size() * sizeof(float));
 
     // Bind pipeline
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
@@ -225,7 +224,6 @@ void MountDust::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
         0, 1, &perFrameSet, 0, nullptr);
 
     // Bind vertex buffer
-    VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &dynamicVB, &offset);
 
     // Draw particles as points

@@ -187,6 +187,11 @@ struct M2ModelGPU {
     bool isLanternLike = false;     // Model name matches lantern/lamp/light (precomputed)
     bool isKoboldFlame = false;     // Model name matches kobold+(candle/torch/mine) (precomputed)
     bool isLavaModel = false;       // Model name contains lava/molten/magma (UV scroll fallback)
+    /// Whether gatherLocalLights can find a light on this model: it considers
+    /// only these kinds. The classifier sets the flags once, at model load.
+    bool emitsLocalLight() const {
+        return isLanternLike || isTorch || isBrazierOrFire || isForge || isLavaModel;
+    }
     bool isSkyBird = false;         // Flying bird/bat doodad - hide until animation range
     bool isLightBeam = false;       // Lighthouse/light-ray beam - distant bones must keep updating
     bool isVolumetricBeam = false;  // Light drawn as geometry; softened at its silhouette
@@ -247,13 +252,13 @@ struct M2Particle {
 struct M2Instance {
     // ── Read for every instance, every frame ──────────────────────────────
     //
-    // The cull upload, the shadow pass and the draw each walk every instance
-    // there is - forty thousand in a zone - and want a handful of fields from
-    // each. Kept together at the front, a walk reads the first two cache
-    // lines of an instance; spread through the struct as they were, it read
-    // the first and two more four hundred bytes further on. The flags come
-    // before the cull sphere so that everything the cull upload wants - the
-    // id, the flags, the sphere and its distance factor - is in the first.
+    // The shadow pass, the draw and the cull upload (when it remakes all its
+    // records) each walk every instance, forty thousand in a zone, for a few
+    // fields. Together at the front, those take an instance's first two cache
+    // lines; spread through the struct, they took the first and two more four
+    // hundred bytes further on. The flags precede the cull sphere so that all
+    // the cull upload wants (id, flags, sphere, distance factor) is in the
+    // first line.
     uint32_t id = 0;     // Unique instance ID
     uint32_t modelId;
     glm::vec3 position;
@@ -278,10 +283,14 @@ struct M2Instance {
     bool cachedIsValid = false;
     // Result of the most recent GPU cull dispatch that actually covered this
     // instance, matched back by instance ID (never by array index - see
-    // cullSubmittedIds_).  Defaults to visible so an instance created after the
-    // in-flight dispatch draws immediately instead of waiting ~2 frames for its
-    // first cull result.
+    // cullSubmittedIds_).  Means nothing until hasCullResult is set.
     uint8_t lastCullVisible = 1;
+    // Whether a cull result has covered this instance yet.  Until then, some two
+    // frames after it was created, render() tests it on the CPU: it draws at
+    // once if it is in view.  Taking all of them for visible asked for more
+    // instance entries than there are in the first frames after a load, and
+    // left out doodads that were in view.
+    bool hasCullResult = false;
     // Consecutive frames this instance has been culled (capped at 3), used for
     // the HiZ `previouslyVisible` hysteresis.  Defaults to 2 ("not recently
     // visible") so a freshly spawned instance skips the HiZ test rather than
@@ -294,9 +303,9 @@ struct M2Instance {
     bool isGameObject = false;
     glm::vec3 cachedCullCenter{0.0f};              // transformed visual-bounds center
     float cachedPaddedRadius = 0.0f;              // sphere radius used by the cull compute
-    // Pre-computed per-instance cull factors (depend only on static flags + scale +
-    // bound radius), populated by recomputeCachedCullFactors(). The per-frame SSBO
-    // upload just multiplies by the smoothed render distance and packs the rest.
+    // Per-instance cull factors, set by recomputeCachedCullFactors() from static
+    // flags, scale and bound radius. makeCullRecord multiplies the first by the
+    // smoothed render distance and packs the rest.
     float cachedEffectiveMaxDistSqFactor = 1.0f;  // multiplied by maxRenderDistanceSq each frame
     float cachedBoundRadius = 0.0f;
     float cachedVisualRadius = 0.0f;               // transformed visual-bounds half diagonal
@@ -792,6 +801,10 @@ private:
 
     // Shadow rendering (Phase 7)
     VkPipeline shadowPipeline_ = VK_NULL_HANDLE;
+    /// The same with no fragment stage, for the solid pass, which never
+    /// alpha-tests. Null if the driver refused it: that pass then uses
+    /// shadowPipeline_.
+    VkPipeline shadowPipelineDepthOnly_ = VK_NULL_HANDLE;
     VkPipelineLayout shadowPipelineLayout_ = VK_NULL_HANDLE;
     /// The set the shadow pass binds. Five separate members before,
     /// built and torn down here and in three other renderers.
@@ -799,6 +812,37 @@ private:
     // Per-frame pools for foliage shadow texture descriptor sets (one per frame-in-flight)
     static constexpr uint32_t kShadowTexPoolFrames = 2;
     VkDescriptorPool shadowTexPool_[kShadowTexPoolFrames] = {};
+
+    /// Instanced casters: shadow_instanced.vert reads each instance's matrix
+    /// from shadowInstanceBuffer_, so a model's casters take one draw per batch
+    /// instead of one per batch per instance - in a forest, thousands fewer
+    /// draws and push-constant writes on the main thread every frame. Set 0 is
+    /// as in shadowPipelineLayout_, set 1 is instanceSetLayout_ (one storage
+    /// buffer, vertex stage).
+    ///
+    /// Null if any part could not be built, or with
+    /// WOWEE_M2_SHADOW_NO_INSTANCING=1 (to rule it out): renderShadow then
+    /// draws one instance at a time.
+    VkPipelineLayout shadowInstancedLayout_ = VK_NULL_HANDLE;
+    VkPipeline shadowInstancedPipeline_ = VK_NULL_HANDLE;           // foliage: alpha-tested
+    VkPipeline shadowInstancedDepthOnlyPipeline_ = VK_NULL_HANDLE;  // solid: no fragment stage
+    VkDescriptorPool shadowInstanceDescPool_ = VK_NULL_HANDLE;
+    ::VkBuffer shadowInstanceBuffer_[kShadowTexPoolFrames] = {};
+    VmaAllocation shadowInstanceAlloc_[kShadowTexPoolFrames] = {};
+    void* shadowInstanceMapped_[kShadowTexPoolFrames] = {};
+    uint32_t shadowInstanceCapacity_[kShadowTexPoolFrames] = {};
+    VkDescriptorSet shadowInstanceSet_[kShadowTexPoolFrames] = {};
+    bool initializeShadowInstancing(VkRenderPass shadowRenderPass,
+                                    const VkVertexInputBindingDescription& vertBind,
+                                    const std::vector<VkVertexInputAttributeDescription>& vertAttrs);
+    /// Grows slot frameIdx's instance buffer to hold count matrices. Only
+    /// called at init, or while recording that slot's shadow pass, after
+    /// beginFrame has waited for its previous submit: the GPU cannot still be
+    /// reading the buffer it replaces.
+    bool ensureShadowInstanceCapacity(uint32_t frameIdx, uint32_t count);
+    /// Set once a buffer could not grow, so it is tried and logged only once.
+    bool shadowInstanceGrowFailed_ = false;
+    void destroyShadowInstancing();
 
     // Particle pipelines
     VkPipeline particlePipeline_ = VK_NULL_HANDLE;       // M2 emitter particles
@@ -944,6 +988,61 @@ private:
     // cullReadableIds_ is the previous one, matching the mapped data now.
     std::vector<uint32_t> cullSubmittedIds_[2];
     std::vector<uint32_t> cullReadableIds_[2];
+
+    // The cull shader's input, kept between frames: one record per instance in
+    // instance order, and each instance's id beside it. Remaking them all every
+    // frame walked a city's worth of instances for fields that change only when
+    // one moves, is made or goes, or when the distances move.
+    //
+    // The frame copies the arrays whole into its slot's input buffer and id log,
+    // so a slot never holds anything older than the arrays. All records are
+    // remade when anything in CullRecordInputs changes - instances added, removed
+    // or cleared, or a distance a record folds in - and every frame while a Hi-Z
+    // system is set, as its occlusion bit changes every frame. One is remade when
+    // its instance's cull factors are recomputed or its game-object flag is set
+    // (refreshCullRecord) - the only writers of what a record reads.
+    //
+    // To catch a writer added later that does not refresh, a slice is remade and
+    // compared every frame, which finds it in well under a second: the first
+    // mismatch is logged and all are remade every frame from then on.
+    // WOWEE_M2_CULL_RECORD_CHECK=1 compares all of them every frame;
+    // WOWEE_M2_CULL_FULL_UPLOAD=1 remakes all of them every frame.
+    std::vector<CullInstanceGPU> cullRecords_;
+    std::vector<uint32_t> cullRecordIds_;
+    /// Bumped by clearKindIndices and fileKindIndices: every change to which
+    /// instance sits where goes through one of them.
+    uint64_t instanceLayoutVersion_ = 0;
+    /// Everything a record is made from besides its own instance.
+    /// makeCullRecord is static so that it can read nothing left out of here,
+    /// and so out of the comparison with cullRecordsMadeWith_.
+    struct CullRecordInputs {
+        uint64_t layoutVersion = ~0ull;
+        float maxRenderDistanceSq = -1.0f;
+        float viewCap = -1.0f;
+        float groundDetailMaxDistance = -1.0f;
+        /// Whether to set the occlusion bit: only the Hi-Z shader reads it,
+        /// and it changes every frame.
+        bool hiz = false;
+        bool operator==(const CullRecordInputs&) const = default;
+    };
+    CullRecordInputs cullRecordsMadeWith_;
+    bool cullRecordsTrusted_ = true;
+    uint32_t cullRecordsAuditCursor_ = 0;
+    /// The record the cull shader reads for one instance.
+    static CullInstanceGPU makeCullRecord(const M2Instance& inst, const CullRecordInputs& inputs);
+    /// Remakes one instance's kept record, after a write to anything it reads.
+    /// Skipped when the layout has changed: the next dispatch remakes them all.
+    void refreshCullRecord(size_t instanceIndex) {
+        if (cullRecordsMadeWith_.layoutVersion != instanceLayoutVersion_ ||
+            instanceIndex >= cullRecords_.size()) return;
+        cullRecords_[instanceIndex] =
+            makeCullRecord(instances[instanceIndex], cullRecordsMadeWith_);
+    }
+
+    /// Where this frame's slot starts, in floats, in one of the CPU-written
+    /// vertex buffers below. Each has a slot of slotFloats per frame in flight,
+    /// as the GPU may still be reading the other frame's.
+    size_t frameSlotFloats(size_t slotFloats) const;
 
     // Dynamic ribbon vertex buffer (CPU-written triangle strip)
     static constexpr size_t MAX_RIBBON_VERTS = 2048;  // 9 floats each
@@ -1174,8 +1273,9 @@ private:
     static void cacheModelFlags(M2Instance& instance, const M2ModelGPU& model);
     /// The lists above and the animated and particle lists: emptied, and one
     /// instance filed under each kind it is. Every place that builds or
-    /// rebuilds `instances` goes through these two, which is what lets a list
-    /// be added without finding all six of them.
+    /// rebuilds `instances` goes through these two, so a list can be added
+    /// without finding all six of them, and the kept cull records learn that
+    /// they no longer match (instanceLayoutVersion_).
     void clearKindIndices();
     void fileKindIndices(const M2Instance& instance, size_t idx);
     static constexpr int MAX_SMOKE_PARTICLES = 1000;
@@ -1205,6 +1305,8 @@ private:
     glm::vec3 cachedCamPos_ = glm::vec3(0.0f);
     float cachedMaxRenderDistSq_ = 0.0f;
     float smoothedRenderDist_ = 1000.0f;  // Smoothed render distance to prevent flickering
+    /// Moves smoothedRenderDist_ one frame toward the distance this many instances allow.
+    void easeRenderDistance();
     /// The distance as asked for, kept so the scale can be rebuilt when the
     /// detail setting changes without the caller having to say it again.
     float viewDistanceRaw_ = 1200.0f;

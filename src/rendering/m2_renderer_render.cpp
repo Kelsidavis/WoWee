@@ -24,6 +24,7 @@
 #include "core/logger.hpp"
 #include "core/profiler.hpp"
 #include "core/coordinates.hpp"
+#include "core/env_flag.hpp"
 #include <chrono>
 #include <cctype>
 #include <glm/gtc/matrix_transform.hpp>
@@ -785,6 +786,67 @@ void M2Renderer::prepareRender(uint32_t frameIndex, const Camera& camera) {
     }
 }
 
+M2Renderer::CullInstanceGPU M2Renderer::makeCullRecord(const M2Instance& inst,
+                                                       const CullRecordInputs& inputs) {
+    // recomputeCachedCullFactors() precomputes the radius math: it depends only
+    // on static instance state (scale, bound radius, animation/ground flags).
+    float effectiveMaxDistSq = rendering::m2InstanceMaxDistSq(
+        inputs.maxRenderDistanceSq, inst.cachedEffectiveMaxDistSqFactor,
+        inst.isGameObject, rendering::M2_GAME_OBJECT_MIN_RENDER_DISTANCE,
+        inputs.viewCap,
+        inst.cachedIsGroundDetail, inputs.groundDetailMaxDistance);
+    if (inst.cachedIsSkyBird && inst.cachedHasAnimation && !inst.cachedDisableAnimation) {
+        constexpr float kBirdMaxDistSq =
+            rendering::M2_SKY_BIRD_MAX_RENDER_DISTANCE *
+            rendering::M2_SKY_BIRD_MAX_RENDER_DISTANCE;
+        effectiveMaxDistSq = std::min(effectiveMaxDistSq, kBirdMaxDistSq);
+    }
+
+    uint32_t flags = 0;
+    if (inst.cachedIsValid)          flags |= 1u;
+    if (inst.cachedIsSmoke)           flags |= 2u;
+    if (inst.cachedIsInvisibleTrap)   flags |= 4u;
+    // Bit 3: previouslyVisible - the shader runs the HiZ occlusion test only
+    // when it is set, as an object with no depth in last frame's pyramid can't
+    // be tested reliably. Hysteresis: kept set unless culled for 2+
+    // consecutive frames, which prevents single-frame false-cull flicker. The
+    // counter lives on the instance, so streaming churn can never pair it with
+    // a different object's history.
+    //
+    // Server game objects (mailboxes, chests, ...) never set it: small props
+    // flush against walls and doorframes, exactly where the coarse pyramid
+    // reports false occlusions. Such a false cull would persist (unrendered,
+    // the prop never regains depth to clear itself) - the "mailbox went
+    // invisible in place" report. Frustum + distance culling still bound them.
+    //
+    // Left clear without a Hi-Z system (hiz false): the frustum-only shader
+    // never reads it, and the counter behind it changes every frame.
+    if (inputs.hiz && inst.hizPrevCulledFrames < 2 && !inst.isGameObject)
+        flags |= 8u;
+
+    CullInstanceGPU record{};
+    record.sphere = glm::vec4(inst.cachedCullCenter, inst.cachedPaddedRadius);
+    record.effectiveMaxDistSq = effectiveMaxDistSq;
+    record.flags = flags;
+    return record;
+}
+
+void M2Renderer::easeRenderDistance() {
+    const float target = viewDistanceScale_ *
+        ((instances.size() > 2000) ? 300.0f
+         : (instances.size() > 1000) ? 500.0f
+                                     : 1000.0f);
+    const float shrinkRate = 0.005f;
+    const float growRate   = 0.05f;
+    // The last half yard in one step: easing alone keeps changing the distance
+    // for some 2,400 frames, and every change remakes all the kept cull
+    // records. Doodads that far out have all but faded away.
+    smoothedRenderDist_ = std::abs(target - smoothedRenderDist_) < 0.5f
+        ? target
+        : glm::mix(smoothedRenderDist_, target,
+                   target < smoothedRenderDist_ ? shrinkRate : growRate);
+}
+
 // Dispatch GPU frustum culling compute shader into the primary frame command
 // buffer. render() consumes the completed output left in this frame slot from
 // its previous use; this dispatch produces results for the slot's next reuse.
@@ -794,14 +856,7 @@ void M2Renderer::dispatchCullCompute(VkCommandBuffer cmd, uint32_t frameIndex, c
     const uint32_t numInstances = std::min(static_cast<uint32_t>(instances.size()), MAX_CULL_INSTANCES);
 
     // --- Compute per-instance adaptive distances (same formula as old CPU cull) ---
-    const float targetRenderDist = viewDistanceScale_ *
-        ((instances.size() > 2000) ? 300.0f
-         : (instances.size() > 1000) ? 500.0f
-                                     : 1000.0f);
-    const float shrinkRate = 0.005f;
-    const float growRate   = 0.05f;
-    float blendRate = (targetRenderDist < smoothedRenderDist_) ? shrinkRate : growRate;
-    smoothedRenderDist_ = glm::mix(smoothedRenderDist_, targetRenderDist, blendRate);
+    easeRenderDistance();
     const float maxRenderDistance = smoothedRenderDist_;
     const float maxRenderDistanceSq = maxRenderDistance * maxRenderDistance;
     // The shader rejects on this bound before it ever reads the per-instance
@@ -874,70 +929,76 @@ void M2Renderer::dispatchCullCompute(VkCommandBuffer cmd, uint32_t frameIndex, c
         prevVP_ = vp;
     }
 
-    // Rotate this slot's ID log: the dispatch recorded below replaces the one
-    // whose results render() is about to consume, so the IDs it was built from
-    // become the readable set.  Done before the upload loop overwrites them, and
-    // after the early-out above, so "readable" always describes the last dispatch
-    // actually recorded on this slot.
-    //
-    // The IDs themselves are written in the upload loop below, in the one
-    // walk over the instances rather than a walk of its own before it.
-    uint32_t* submittedIds = nullptr;
-    if (frameIndex < 2) {
-        cullReadableIds_[frameIndex].swap(cullSubmittedIds_[frameIndex]);
-        cullSubmittedIds_[frameIndex].resize(numInstances);
-        submittedIds = cullSubmittedIds_[frameIndex].data();
+    // --- Per-instance cull data (SSBO, binding 1) ---
+    // The kept arrays are brought up to date, then copied whole into this
+    // slot's input buffer and ID log. See cullRecords_ in the header.
+    static const bool recordCheckAll = core::envFlagEnabled("WOWEE_M2_CULL_RECORD_CHECK", false);
+    static const bool recordRemakeAll = core::envFlagEnabled("WOWEE_M2_CULL_FULL_UPLOAD", false);
+    const CullRecordInputs inputs{
+        .layoutVersion = instanceLayoutVersion_,
+        .maxRenderDistanceSq = maxRenderDistanceSq,
+        .viewCap = cappedViewDistance(),
+        .groundDetailMaxDistance = groundDetailMaxDistance_,
+        // Only the Hi-Z shader reads the occlusion bit, which changes every
+        // frame: with a Hi-Z system set, every record is remade every frame.
+        .hiz = hizSystem_ != nullptr};
+    const auto remakeAll = [&]() {
+        cullRecords_.resize(numInstances);
+        cullRecordIds_.resize(numInstances);
+        for (uint32_t i = 0; i < numInstances; i++) {
+            cullRecords_[i] = makeCullRecord(instances[i], inputs);
+            cullRecordIds_[i] = instances[i].id;
+        }
+        cullRecordsMadeWith_ = inputs;
+    };
+    if (recordRemakeAll || !cullRecordsTrusted_ || inputs.hiz ||
+        inputs != cullRecordsMadeWith_ || cullRecords_.size() != numInstances) {
+        remakeAll();
+    } else {
+        // The audit: remake and compare a slice, 1/32 of the records and at
+        // least 256, so each is looked at again within half a second or so. A
+        // difference is a writer that changed what a record reads without
+        // refreshing it: found here rather than as a doodad gone missing, and
+        // the arrays are remade every frame after.
+        const uint32_t slice = recordCheckAll
+            ? numInstances
+            : std::min(numInstances, std::max(256u, numInstances / 32u));
+        for (uint32_t k = 0; k < slice; k++) {
+            const uint32_t i = cullRecordsAuditCursor_++ % numInstances;
+            const CullInstanceGPU fresh = makeCullRecord(instances[i], inputs);
+            const bool sameId = cullRecordIds_[i] == instances[i].id;
+            if (sameId && std::memcmp(&fresh, &cullRecords_[i], sizeof(fresh)) == 0) continue;
+            static uint32_t reported = 0;
+            if (reported < 20) {
+                ++reported;
+                LOG_WARNING("M2 cull: the kept record for instance ", instances[i].id,
+                            " (slot ", i, ") was out of date (",
+                            sameId ? "its data" : "a different instance's", ")",
+                            recordCheckAll ? "; corrected"
+                                           : "; remaking every record every frame from now on");
+            }
+            if (recordCheckAll) {
+                cullRecords_[i] = fresh;
+                cullRecordIds_[i] = instances[i].id;
+            } else {
+                cullRecordsTrusted_ = false;
+                remakeAll();
+                break;
+            }
+        }
     }
 
-    // --- Upload per-instance cull data (SSBO, binding 1) ---
-    // The per-instance radius math used to be recomputed here every frame; it's
-    // now precomputed once by recomputeCachedCullFactors() since it depends only
-    // on static instance state (scale, bound radius, animation/ground flags).
-    auto* input = static_cast<CullInstanceGPU*>(cullInputMapped_[frameIndex]);
-    if (input || submittedIds) {
-        const float viewDistance = cappedViewDistance();
-        for (uint32_t i = 0; i < numInstances; i++) {
-            const auto& inst = instances[i];
-            if (submittedIds) submittedIds[i] = inst.id;
-            if (!input) continue;
-            float effectiveMaxDistSq = rendering::m2InstanceMaxDistSq(
-                maxRenderDistanceSq, inst.cachedEffectiveMaxDistSqFactor,
-                inst.isGameObject, rendering::M2_GAME_OBJECT_MIN_RENDER_DISTANCE,
-                viewDistance,
-                inst.cachedIsGroundDetail, groundDetailMaxDistance_);
-            if (inst.cachedIsSkyBird && inst.cachedHasAnimation && !inst.cachedDisableAnimation) {
-                constexpr float kBirdMaxDistSq =
-                    rendering::M2_SKY_BIRD_MAX_RENDER_DISTANCE *
-                    rendering::M2_SKY_BIRD_MAX_RENDER_DISTANCE;
-                effectiveMaxDistSq = std::min(effectiveMaxDistSq, kBirdMaxDistSq);
-            }
-
-            uint32_t flags = 0;
-            if (inst.cachedIsValid)          flags |= 1u;
-            if (inst.cachedIsSmoke)           flags |= 2u;
-            if (inst.cachedIsInvisibleTrap)   flags |= 4u;
-            // Bit 3: previouslyVisible - the shader runs the HiZ occlusion test
-            // ONLY when this bit is set (an object with no depth in last frame's
-            // pyramid can't be tested reliably). Hysteresis: keep it set unless
-            // culled for 2+ consecutive frames, preventing single-frame false-cull
-            // flicker. The counter lives on the instance, so streaming churn can
-            // never pair it with a different object's history.
-            //
-            // Server game objects (mailboxes, chests, ...) opt out of HiZ entirely
-            // by never setting this bit: they are small gameplay props that sit
-            // flush against walls and doorframes, exactly where the coarse depth
-            // pyramid reports false occlusions. Such a false-cull would persist
-            // (the prop is then not rendered, so it never regains depth to clear
-            // itself) - the "mailbox went invisible in place" report. Frustum +
-            // distance culling still bound them; only the unreliable occlusion
-            // test is waived.
-            if (inst.hizPrevCulledFrames < 2 && !inst.isGameObject)
-                flags |= 8u;
-
-            input[i].sphere = glm::vec4(inst.cachedCullCenter, inst.cachedPaddedRadius);
-            input[i].effectiveMaxDistSq = effectiveMaxDistSq;
-            input[i].flags = flags;
-        }
+    // Rotate this slot's ID log: the dispatch below replaces the one whose
+    // results render() is about to consume, so that one's IDs become the
+    // readable set. After the early-out above, so "readable" always describes
+    // the last dispatch actually recorded on this slot.
+    if (frameIndex < 2) {
+        cullReadableIds_[frameIndex].swap(cullSubmittedIds_[frameIndex]);
+        cullSubmittedIds_[frameIndex] = cullRecordIds_;
+    }
+    if (cullInputMapped_[frameIndex]) {
+        std::memcpy(cullInputMapped_[frameIndex], cullRecords_.data(),
+                    numInstances * sizeof(CullInstanceGPU));
     }
 
     // --- Dispatch compute shader ---
@@ -1044,7 +1105,8 @@ void M2Renderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const 
     // - leaving it culled for as long as the churn continued.
     //
     // Instances with no entry in the readable set were created after that
-    // dispatch and keep their defaults: visible, and exempt from the HiZ test.
+    // dispatch: hasCullResult stays clear, so the loop below tests them on the
+    // CPU, and they stay exempt from the HiZ test.
     //
     // hizPrevCulledFrames is a hysteresis counter rather than a binary flag: an
     // object must be culled for 2 consecutive frames before it stops counting as
@@ -1064,6 +1126,7 @@ void M2Renderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const 
                     continue;  // instance was removed since the dispatch
                 inst = &instances[idxIt->second];
             }
+            inst->hasCullResult = true;
             if (visibility[k]) {
                 inst->lastCullVisible = 1;
                 inst->hizPrevCulledFrames = 0;
@@ -1082,20 +1145,8 @@ void M2Renderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const 
     }
 
     // If GPU culling was not dispatched, fallback: compute distances on CPU
-    float maxRenderDistanceSq;
-    if (!gpuCullAvailable) {
-        const float targetRenderDist = viewDistanceScale_ *
-            ((instances.size() > 2000) ? 300.0f
-             : (instances.size() > 1000) ? 500.0f
-                                         : 1000.0f);
-        const float shrinkRate = 0.005f;
-        const float growRate = 0.05f;
-        float blendRate = (targetRenderDist < smoothedRenderDist_) ? shrinkRate : growRate;
-        smoothedRenderDist_ = glm::mix(smoothedRenderDist_, targetRenderDist, blendRate);
-        maxRenderDistanceSq = smoothedRenderDist_ * smoothedRenderDist_;
-    } else {
-        maxRenderDistanceSq = smoothedRenderDist_ * smoothedRenderDist_;
-    }
+    if (!gpuCullAvailable) easeRenderDistance();
+    const float maxRenderDistanceSq = smoothedRenderDist_ * smoothedRenderDist_;
 
     const float fadeStartFraction = 0.75f;
     const glm::vec3 camPos = camera.getPosition();
@@ -1171,7 +1222,11 @@ void M2Renderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const 
                 glm::vec3 toCam = instance.position - camPos;
                 distSq = glm::dot(toCam, toCam);
                 effectiveMaxDistSq = instanceMaxDistSq;
-            } else if (gpuCullAvailable && i < numInstances) {
+            } else if (gpuCullAvailable && i < numInstances &&
+                       (instance.hasCullResult || skyMode_)) {
+                // The sky's renderer never dispatches a cull, so its models
+                // keep the default and are always drawn: they surround the camera.
+                //
                 // Per-instance verdict scattered above - indexing visibility[]
                 // directly here would read the slot of whichever instance held
                 // this array position when the dispatch was recorded.
@@ -2203,7 +2258,8 @@ void M2Renderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const 
 
         // Write glow vertex data directly to mapped buffer (no temp vector)
         size_t uploadCount = std::min(glowSprites_.size(), MAX_GLOW_SPRITES);
-        float* dst = static_cast<float*>(glowVBMapped_);
+        const size_t slotStart = frameSlotFloats(MAX_GLOW_SPRITES * 9);
+        float* dst = static_cast<float*>(glowVBMapped_) + slotStart;
         for (size_t gi = 0; gi < uploadCount; gi++) {
             const auto& gs = glowSprites_[gi];
             *dst++ = gs.worldPos.x;
@@ -2217,7 +2273,7 @@ void M2Renderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const 
             *dst++ = 0.0f;
         }
 
-        VkDeviceSize offset = 0;
+        VkDeviceSize offset = slotStart * sizeof(float);
         vkCmdBindVertexBuffers(cmd, 0, 1, &glowVB_, &offset);
         vkCmdDraw(cmd, static_cast<uint32_t>(uploadCount), 1, 0, 0);
     }
@@ -2330,6 +2386,15 @@ bool M2Renderer::initializeShadow(VkRenderPass shadowRenderPass) {
         fragShader.stageInfo(VK_SHADER_STAGE_FRAGMENT_BIT),
         vertBind, vertAttrs, shadowPipelineLayout_, shadowRenderPass,
         vkCtx_->useDynamicRendering());
+    // No fragment stage: the solid pass never alpha-tests. If refused, that
+    // pass falls back to the one above.
+    if (shadowPipeline_) {
+        shadowPipelineDepthOnly_ = buildDepthOnlyShadowPipeline(
+            device, vkCtx_->getPipelineCache(),
+            vertShader.stageInfo(VK_SHADER_STAGE_VERTEX_BIT),
+            vertBind, vertAttrs, shadowPipelineLayout_, shadowRenderPass,
+            vkCtx_->useDynamicRendering());
+    }
 
     vertShader.destroy();
     fragShader.destroy();
@@ -2338,8 +2403,129 @@ bool M2Renderer::initializeShadow(VkRenderPass shadowRenderPass) {
         LOG_ERROR("M2Renderer: failed to create shadow pipeline");
         return false;
     }
+    if (!shadowPipelineDepthOnly_) {
+        LOG_WARNING("M2Renderer: depth-only shadow pipeline refused; the solid pass uses the shared one");
+    }
+    // Optional: without it the casters are drawn one instance at a time.
+    if (core::envFlagEnabled("WOWEE_M2_SHADOW_NO_INSTANCING", false)) {
+        LOG_INFO("M2Renderer: instanced shadow casters disabled by WOWEE_M2_SHADOW_NO_INSTANCING");
+    } else if (initializeShadowInstancing(shadowRenderPass, vertBind, vertAttrs)) {
+        LOG_INFO("M2Renderer: shadow casters drawn instanced");
+    } else {
+        destroyShadowInstancing();
+        LOG_WARNING("M2Renderer: instanced shadow casters not available; drawn one at a time");
+    }
     LOG_INFO("M2Renderer shadow pipeline initialized");
     return true;
+}
+
+bool M2Renderer::initializeShadowInstancing(
+        VkRenderPass shadowRenderPass,
+        const VkVertexInputBindingDescription& vertBind,
+        const std::vector<VkVertexInputAttributeDescription>& vertAttrs) {
+    if (!vkCtx_ || !instanceSetLayout_ || !shadowParams_.layout) return false;
+    VkDevice device = vkCtx_->getDevice();
+
+    // The per-instance path's push block; the instanced shader reads its first
+    // matrix as the light-space matrix alone.
+    VkPushConstantRange pc{};
+    pc.stageFlags = kSharedShadowPushStages;
+    pc.offset = 0;
+    pc.size = sizeof(ShadowPush);
+    shadowInstancedLayout_ = createPipelineLayout(device, {shadowParams_.layout, instanceSetLayout_}, {pc});
+    if (!shadowInstancedLayout_) return false;
+
+    const ShaderPair shaders = loadShaderPair(device, "assets/shaders/shadow_instanced.vert.spv",
+                                              "assets/shaders/shadow.frag.spv",
+                                              "M2 instanced shadow");
+    if (!shaders) return false;
+    shadowInstancedPipeline_ = buildShadowPipeline(
+        device, vkCtx_->getPipelineCache(), shaders.vertStage, shaders.fragStage,
+        vertBind, vertAttrs, shadowInstancedLayout_, shadowRenderPass,
+        vkCtx_->useDynamicRendering());
+    if (!shadowInstancedPipeline_) return false;
+    // Not fatal when refused, as in initializeShadow.
+    shadowInstancedDepthOnlyPipeline_ = buildDepthOnlyShadowPipeline(
+        device, vkCtx_->getPipelineCache(), shaders.vertStage,
+        vertBind, vertAttrs, shadowInstancedLayout_, shadowRenderPass,
+        vkCtx_->useDynamicRendering());
+
+    // One set per frame slot, each naming that slot's buffer.
+    VkDescriptorPoolSize poolSize{.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                  .descriptorCount = kShadowTexPoolFrames};
+    VkDescriptorPoolCreateInfo poolCi{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    poolCi.maxSets = kShadowTexPoolFrames;
+    poolCi.poolSizeCount = 1;
+    poolCi.pPoolSizes = &poolSize;
+    if (vkCreateDescriptorPool(device, &poolCi, nullptr, &shadowInstanceDescPool_) != VK_SUCCESS) {
+        shadowInstanceDescPool_ = VK_NULL_HANDLE;
+        return false;
+    }
+    for (uint32_t f = 0; f < kShadowTexPoolFrames; ++f) {
+        VkDescriptorSetAllocateInfo setAi{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        setAi.descriptorPool = shadowInstanceDescPool_;
+        setAi.descriptorSetCount = 1;
+        setAi.pSetLayouts = &instanceSetLayout_;
+        if (vkAllocateDescriptorSets(device, &setAi, &shadowInstanceSet_[f]) != VK_SUCCESS ||
+            !ensureShadowInstanceCapacity(f, 1)) return false;
+    }
+    return true;
+}
+
+bool M2Renderer::ensureShadowInstanceCapacity(uint32_t frameIdx, uint32_t count) {
+    if (count <= shadowInstanceCapacity_[frameIdx]) return true;
+    if (shadowInstanceGrowFailed_) return false;
+
+    uint32_t newCapacity = 4096;
+    while (newCapacity < count) newCapacity *= 2;
+
+    VmaAllocator alloc = vkCtx_->getAllocator();
+    const VkDeviceSize size = static_cast<VkDeviceSize>(newCapacity) * sizeof(glm::mat4);
+    AllocatedBuffer grown = createBuffer(alloc, size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                                         VMA_MEMORY_USAGE_CPU_TO_GPU);
+    if (!grown.info.pMappedData) {
+        destroyBuffer(alloc, grown);
+        shadowInstanceGrowFailed_ = true;
+        LOG_WARNING("M2Renderer: could not grow the shadow instance buffer to ", newCapacity,
+                    "; past its size, shadow casters are drawn one at a time");
+        return false;
+    }
+    // Nothing can be reading the old one: see the declaration.
+    destroy(alloc, shadowInstanceBuffer_[frameIdx], shadowInstanceAlloc_[frameIdx]);
+    shadowInstanceBuffer_[frameIdx] = grown.buffer;
+    shadowInstanceAlloc_[frameIdx] = grown.allocation;
+    shadowInstanceMapped_[frameIdx] = grown.info.pMappedData;
+    shadowInstanceCapacity_[frameIdx] = newCapacity;
+
+    VkDescriptorBufferInfo bufInfo{};
+    bufInfo.buffer = shadowInstanceBuffer_[frameIdx];
+    bufInfo.offset = 0;
+    bufInfo.range = size;
+    VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.dstSet = shadowInstanceSet_[frameIdx];
+    write.dstBinding = 0;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    write.pBufferInfo = &bufInfo;
+    vkUpdateDescriptorSets(vkCtx_->getDevice(), 1, &write, 0, nullptr);
+    return true;
+}
+
+void M2Renderer::destroyShadowInstancing() {
+    if (!vkCtx_) return;
+    VkDevice device = vkCtx_->getDevice();
+    VmaAllocator alloc = vkCtx_->getAllocator();
+    destroy(device, shadowInstancedPipeline_);
+    destroy(device, shadowInstancedDepthOnlyPipeline_);
+    destroy(device, shadowInstancedLayout_);
+    for (uint32_t f = 0; f < kShadowTexPoolFrames; ++f) {
+        destroy(alloc, shadowInstanceBuffer_[f], shadowInstanceAlloc_[f]);
+        shadowInstanceMapped_[f] = nullptr;
+        shadowInstanceCapacity_[f] = 0;
+        shadowInstanceSet_[f] = VK_NULL_HANDLE;  // freed with the pool
+    }
+    destroy(device, shadowInstanceDescPool_);
+    shadowInstanceGrowFailed_ = false;
 }
 
 void M2Renderer::renderShadow(VkCommandBuffer cmd, const glm::mat4& lightSpaceMatrix, float globalTime,
@@ -2442,6 +2628,25 @@ void M2Renderer::renderShadow(VkCommandBuffer cmd, const glm::mat4& lightSpaceMa
         std::sort(bucket.begin(), bucket.end());
     }
 
+    // Instanced, when it was built: every caster's matrix goes into this slot's
+    // buffer, the solid bucket then the foliage one. The buckets are sorted by
+    // model, so each model's run is contiguous: a draw's firstInstance is where
+    // its run starts, and the shader reads the matrix at gl_InstanceIndex.
+    const uint32_t casterTotal =
+        static_cast<uint32_t>(shadowCasters_[0].size() + shadowCasters_[1].size());
+    const bool instanced = shadowInstancedPipeline_ && casterTotal > 0 &&
+                           ensureShadowInstanceCapacity(frameIdx, casterTotal);
+    if (instanced) {
+        auto* dst = static_cast<glm::mat4*>(shadowInstanceMapped_[frameIdx]);
+        uint32_t written = 0;
+        for (const auto& bucket : shadowCasters_) {
+            for (const auto& caster : bucket) {
+                dst[written++] = instances[caster.second].modelMatrix;
+            }
+        }
+        vmaFlushAllocation(vkCtx_->getAllocator(), shadowInstanceAlloc_[frameIdx], 0, VK_WHOLE_SIZE);
+    }
+
     // Helper lambda to draw instances with a given foliageSway setting
     auto drawPass = [&](bool foliagePass) {
         // What this pass is, carried with each draw rather than written into a
@@ -2456,9 +2661,28 @@ void M2Renderer::renderShadow(VkCommandBuffer cmd, const glm::mat4& lightSpaceMa
                                    foliagePass ? 1 : 0, 0};
         const glm::vec4 wind{globalTime, 0.0f, 0.0f, 0.0f};
 
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipelineLayout_,
+        // The solid pass never alpha-tests (its flags are all zero), so it
+        // draws with no fragment shader when it can.
+        const VkPipelineLayout passLayout = instanced ? shadowInstancedLayout_ : shadowPipelineLayout_;
+        VkPipeline passPipeline = VK_NULL_HANDLE;
+        if (instanced) {
+            passPipeline = (!foliagePass && shadowInstancedDepthOnlyPipeline_)
+                ? shadowInstancedDepthOnlyPipeline_ : shadowInstancedPipeline_;
+        } else {
+            passPipeline = (!foliagePass && shadowPipelineDepthOnly_)
+                ? shadowPipelineDepthOnly_ : shadowPipeline_;
+        }
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, passPipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, passLayout,
             0, 1, &shadowParams_.set, 0, nullptr);
+        if (instanced) {
+            // Stays bound across the per-batch texture sets below: those go to
+            // set 0 of this same layout.
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, passLayout,
+                1, 1, &shadowInstanceSet_[frameIdx], 0, nullptr);
+        }
+        // Where this pass's casters start in the instance buffer.
+        const uint32_t bucketBase = foliagePass ? static_cast<uint32_t>(shadowCasters_[0].size()) : 0u;
 
         const auto& casters = shadowCasters_[foliagePass ? 1 : 0];
         for (std::size_t g = 0; g < casters.size();) {
@@ -2481,6 +2705,18 @@ void M2Renderer::renderShadow(VkCommandBuffer cmd, const glm::mat4& lightSpaceMa
             VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmd, 0, 1, &model.vertexBuffer, &offset);
             vkCmdBindIndexBuffer(cmd, model.indexBuffer, 0, VK_INDEX_TYPE_UINT16);
+            if (instanced) {
+                // What the model's instances share. The per-tree wind phase, in
+                // sway.xy on the per-instance path below, the instanced shader
+                // takes from each instance's matrix.
+                ShadowPush push{
+                    .lightSpaceModel = lightSpaceMatrix,
+                    .sway = glm::vec4(0.0f, 0.0f, modelSwayZW.x, modelSwayZW.y),
+                    .flags = passFlags,
+                    .wind = wind};
+                vkCmdPushConstants(cmd, passLayout, kSharedShadowPushStages,
+                                   0, sizeof(ShadowPush), &push);
+            }
 
             for (const auto& batch : model.batches) {
                 if (batch.submeshLevel > 0) continue;
@@ -2507,10 +2743,18 @@ void M2Renderer::renderShadow(VkCommandBuffer cmd, const glm::mat4& lightSpaceMa
                 if (foliagePass && batch.hasAlpha && batch.texture) {
                     VkDescriptorSet texSet = getTexDescSet(batch.texture);
                     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        shadowPipelineLayout_, 0, 1, &texSet, 0, nullptr);
+                        passLayout, 0, 1, &texSet, 0, nullptr);
                 } else if (foliagePass) {
                     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        shadowPipelineLayout_, 0, 1, &shadowParams_.set, 0, nullptr);
+                        passLayout, 0, 1, &shadowParams_.set, 0, nullptr);
+                }
+
+                if (instanced) {
+                    // Every instance of the model, one draw.
+                    vkCmdDrawIndexed(cmd, batch.indexCount, static_cast<uint32_t>(groupEnd - g),
+                                     batch.indexStart, 0,
+                                     bucketBase + static_cast<uint32_t>(g));
+                    continue;
                 }
 
                 for (std::size_t k = g; k < groupEnd; ++k) {
@@ -2524,7 +2768,7 @@ void M2Renderer::renderShadow(VkCommandBuffer cmd, const glm::mat4& lightSpaceMa
                         .sway = glm::vec4(origin.x, origin.y, modelSwayZW.x, modelSwayZW.y),
                         .flags = passFlags,
                         .wind = wind};
-                    vkCmdPushConstants(cmd, shadowPipelineLayout_, kSharedShadowPushStages,
+                    vkCmdPushConstants(cmd, passLayout, kSharedShadowPushStages,
                                        0, sizeof(ShadowPush), &push);
                     vkCmdDrawIndexed(cmd, batch.indexCount, 1, batch.indexStart, 0, 0);
                 }

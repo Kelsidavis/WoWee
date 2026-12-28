@@ -1,0 +1,37 @@
+// The wind a foliage caster bends in, included by shadow.vert.glsl (one instance
+// a draw) and shadow_instanced.vert.glsl (many) so the two cannot drift apart.
+//
+// It has to match m2.vert.glsl vertex for vertex. A shadow that sways by a
+// different amount, or with a different profile up the trunk, drifts against its
+// own canopy as the phase advances, and from the ground reads as flickering
+// under a tree that looks perfectly still. Both sides are handed the same
+// numbers, from m2_sway.hpp.
+//
+// pos: the vertex in model space. worldRef: the instance's world origin, which
+// gives each tree its own phase. refHeight: the height the bend is normalised
+// against. amplitude: its size. windTime: the wind clock.
+// Returns the displacement to add to pos.xy.
+vec2 shadowFoliageSway(vec3 pos, vec2 worldRef, float refHeight, float amplitude,
+                       float windTime) {
+    float heightFactor = clamp(pos.z / max(refHeight, 0.01), 0.0, 1.0);
+    heightFactor *= heightFactor;   // quadratic - the base stays planted
+    float amp = amplitude * heightFactor;
+
+    // Layer 1: Trunk sway - slow, large amplitude
+    float trunkPhase = windTime * 0.8 + dot(worldRef, vec2(0.1, 0.13));
+    float trunkSwayX = sin(trunkPhase) * 0.35 * amp;
+    float trunkSwayY = cos(trunkPhase * 0.7) * 0.25 * amp;
+
+    // Layer 2: Branch sway - medium frequency, per-branch phase
+    float branchPhase = windTime * 1.7 + dot(worldRef, vec2(0.37, 0.71));
+    float branchSwayX = sin(branchPhase + pos.y * 0.4) * 0.15 * amp;
+    float branchSwayY = cos(branchPhase * 1.1 + pos.x * 0.3) * 0.12 * amp;
+
+    // Layer 3: Leaf flutter - fast, small amplitude, per-vertex
+    float leafPhase = windTime * 4.5 + dot(pos, vec3(1.7, 2.3, 0.9));
+    float leafFlutterX = sin(leafPhase) * 0.06 * amp;
+    float leafFlutterY = cos(leafPhase * 1.3) * 0.05 * amp;
+
+    return vec2(trunkSwayX + branchSwayX + leafFlutterX,
+                trunkSwayY + branchSwayY + leafFlutterY);
+}

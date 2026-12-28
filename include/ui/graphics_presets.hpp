@@ -63,9 +63,9 @@ struct GraphicsPresetValues {
     int   grassDistance;     ///< yards
 };
 
-// Note the shadows column: every preset leaves them on. Turning them off
-// saves no time - the shadow pass runs either way - so Low leans on its short
-// shadow distance instead, which is where the cost actually is.
+// Note the shadows column: every preset leaves them on. Low's short shadow
+// distance keeps them for a fraction of the cost; turning them off, which skips
+// the shadow pass, is left to the player.
 // And the FXAA column: off on every row. Ultra used to turn it on over 8x
 // MSAA, where there is nothing left for it to find and its sub-pixel filter
 // only softened the resolve. It stays in the panel for anyone who wants it,

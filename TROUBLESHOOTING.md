@@ -74,6 +74,7 @@ This guide covers common issues and solutions for WoWee.
      - `WOWEE_VK_SYNC_UPLOAD_ON_GRAPHICS=1` runs the synchronous upload batches on the graphics queue instead of a second queue
      - `WOWEE_VK_NO_ROBUST_BUFFERS=1` turns off robust buffer access (on by default)
      - `WOWEE_VK_NO_DYNAMIC_RENDERING=1` puts the shadow pass back on its render pass
+     - `WOWEE_SHADOWS_OFF_DRAW_CASTERS=1`, if it happens with shadows off, runs the whole shadow pass anyway
 
 ### Black Screen or Rendering Issues
 - **Cause**: Missing shaders, GPU memory allocation failure, or incorrect graphics settings
@@ -81,7 +82,7 @@ This guide covers common issues and solutions for WoWee.
   1. Check logs: Look in `logs/wowee.log` (see [Check Logs](#check-logs)) for error messages
   2. Verify shaders compiled: Check for `.spv` files in `assets/shaders/`
   3. Reduce shadow distance: Press Escape → Video → Graphics → lower Shadow distance from 300 yards to 100
-  4. Shadows cannot be switched off: turning them off loses the device, so the control was removed and shadows are held on. Shadow distance is the setting that reduces their cost
+  4. Turn shadows off (Escape → Video → Graphics → Shadows) to skip the shadow pass altogether, or lower Shadow distance to keep them for less
   5. If shadows specifically look wrong, run once with `WOWEE_VK_NO_DYNAMIC_RENDERING=1`; the log says which path the shadow pass used
 
 ### Low FPS or Frame Stuttering

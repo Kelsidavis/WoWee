@@ -220,8 +220,13 @@ public:
     /// viewerPos is the character; portal culling seeds from it as well as from
     /// the camera, because at a doorway the two stand in different groups and
     /// neither alone is reliably the right place to start.
+    ///
+    /// mainView turns on the frustum cull and the depth prepass (depthPrepass).
+    /// Pass false when drawing through matrices other than this camera's: the
+    /// water's reflection is handed the main camera but a mirrored view, and
+    /// would lose whatever the mirror sees and the camera does not.
     void render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const Camera& camera,
-                const glm::vec3* viewerPos = nullptr);
+                const glm::vec3* viewerPos = nullptr, bool mainView = true);
 
     /**
      * Initialize shadow pipeline (Phase 7)
@@ -318,6 +323,14 @@ public:
      * Get number of groups culled by distance last frame
      */
     uint32_t getDistanceCulledGroups() const { return lastDistanceCulledGroups; }
+
+    /**
+     * Get number of groups outside the view frustum last frame
+     */
+    uint32_t getFrustumCulledGroups() const { return lastFrustumCulledGroups; }
+
+    /// Draws the depth prepass issued last frame; zero when it did not run.
+    uint32_t getPrepassDrawCallCount() const { return lastPrepassDrawCalls; }
 
     /**
      * Enable/disable GPU occlusion query culling (stubbed in Vulkan)
@@ -498,6 +511,10 @@ private:
         uint32_t groupFlags = 0;
         bool allUntextured = false;  // True if ALL batches use fallback white texture (collision/placeholder group)
         bool isLOD = false;          // Distance-only group (skip when camera is close)
+        /// How far wmo.vert's cloth sway can carry a vertex out of the group's
+        /// box, in model units; zero without cloth. The frustum cull pads the
+        /// box by this, scaled.
+        float clothSwayReach = 0.0f;
 
         // Material batches (start index, count, material ID)
         struct Batch {
@@ -521,6 +538,12 @@ private:
             bool isTransparent = false;     // blendMode >= 2
             bool isWindow = false;          // F_SIDN or F_WINDOW material
             bool isLava = false;            // lava/magma texture (UV scroll)
+            /// Opaque, never alpha-tested, and with a material to draw it:
+            /// the depth prepass writes its depth, and the colour pass draws
+            /// it testing depth without writing. A batch that can discard is
+            /// left out: its holes are in its texture, which the prepass does
+            /// not read.
+            bool depthPrepassed = false;
             /// Cloth hung in the building's own mesh: where the bar is, how
             /// far the cloth drops below it, and where it hangs.
             ///
@@ -541,6 +564,18 @@ private:
             std::vector<DrawRange> draws;
         };
         std::vector<MergedBatch> mergedBatches;
+        /// What the shadow pass draws: every merged batch's index ranges,
+        /// sorted and joined where they touch. One pipeline and no material
+        /// draw them all, so this is the same map in a fraction of the draws.
+        /// Built with mergedBatches.
+        std::vector<MergedBatch::DrawRange> shadowDraws;
+        /// What the depth prepass draws: the depthPrepassed batches' ranges,
+        /// joined like shadowDraws, so a group's solid walls cost a draw or two
+        /// instead of one per material. Cloth batches move in wmo.vert by their
+        /// own push constants, so they are drawn one by one from
+        /// prepassClothBatches (indices into mergedBatches).
+        std::vector<MergedBatch::DrawRange> prepassDraws;
+        std::vector<uint32_t> prepassClothBatches;
         // Local-space center/radius for each authored lava draw range.
         std::vector<glm::vec4> lavaLights;
 
@@ -831,6 +866,11 @@ private:
     VkPipeline transparentPipeline_ = VK_NULL_HANDLE;
     VkPipeline glassPipeline_ = VK_NULL_HANDLE;      // alpha blend + depth write (windows)
     VkPipeline wireframePipeline_ = VK_NULL_HANDLE;
+    /// The depth prepass (vertex stage only, colour masked), and the colour
+    /// pass's pipeline for prepassed batches (depth tested, not written). The
+    /// prepass runs only with both.
+    VkPipeline depthPrepassPipeline_ = VK_NULL_HANDLE;
+    VkPipeline opaqueAfterPrepassPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
 
     // Shadow rendering (Phase 7)
@@ -896,7 +936,65 @@ private:
 
     // Rendering state
     bool wireframeMode = false;
-    bool frustumCulling = true;  // dead: every instance is included, the group cull does the work
+    /// Groups wholly outside the camera's frustum are not drawn. On by default
+    /// and independent of cullingEnabled_ below, which governs the portal and
+    /// distance culls, taken out for losing buildings.
+    ///
+    /// This one cannot lose a building that way. Portal culling walks a graph
+    /// that can go wrong and distance culling used a radius; this only asks
+    /// whether a box is on screen. The boxes are fitted to every vertex of
+    /// their group (createGroupResources), transformed by all eight corners and
+    /// padded (refreshInstanceBounds), then padded again by kFrustumCullMargin
+    /// and clothSwayReach. The buildings that disappeared came from
+    /// isGroupVisible, not used here: it transformed two corners of a box, not
+    /// eight, so a rotated building's box was wrong.
+    ///
+    /// Without it every group of every loaded building is drawn every frame,
+    /// those behind the camera and every interior in a city included.
+    /// WOWEE_WMO_NO_FRUSTUM_CULL=1 turns it off, to rule it out.
+    bool frustumCulling = true;
+    static constexpr float kFrustumCullMargin = 2.0f;
+
+    /// Lay down the depth of every solid batch first, nearest group first,
+    /// then draw the colour pass in its usual order against it.
+    ///
+    /// The colour pass draws in load order, so in a city most of the building
+    /// shader's cost (parallax, normal maps, shadow filtering, fog) went to
+    /// walls that something nearer then painted over. Sorting the colour pass
+    /// instead would change the picture: under LESS_OR_EQUAL the last of two
+    /// equal depths wins, so every coplanar pair would flip with the order as
+    /// the camera moved. The depth written here is the nearest of every solid
+    /// batch in any order, so it can go nearest-first; the colour pass then
+    /// shades a solid batch's pixel only where it is that nearest surface, and
+    /// where two batches tie the later one still wins, as before.
+    ///
+    /// Both passes must compute the same depth to the bit, so wmo.vert declares
+    /// gl_Position invariant. Alpha-tested batches (their holes are in the
+    /// texture) and transparent ones are left out and draw as before; so is
+    /// glass, which draws last (glassDraws_).
+    /// WOWEE_WMO_NO_DEPTH_PREPASS=1 turns it off, to measure it or rule it out.
+    bool depthPrepass = true;
+    /// One group of the depth prepass, in the order it is drawn.
+    struct PrepassEntry {
+        float distSq;          // camera to the group's world box, squared
+        uint32_t drawList;     // index into drawLists_
+        uint32_t group;        // index into the model's groups
+    };
+    std::vector<PrepassEntry> prepassOrder_;  // reused across frames
+    /// The glass batches, set aside by the colour pass and drawn after every
+    /// other batch of every building, with or without the depth prepass.
+    ///
+    /// Glass blends over what is already there and writes depth, so a wall
+    /// behind it that is drawn later fails against the pane and leaves a hole
+    /// to the sky. In load order that depended on which came first; with the
+    /// prepass it was worse, since only the nearest wall behind the pane is
+    /// drawn at all.
+    struct GlassDraw {
+        uint32_t drawList;     // index into drawLists_
+        uint32_t group;        // index into the model's groups
+        uint32_t batch;        // index into the group's mergedBatches
+    };
+    std::vector<GlassDraw> glassDraws_;  // reused across frames
     bool portalCulling = true;   // AABB transform bug fixed; conservative frustum test (no plane-side check) is visually safe
     bool distanceCulling = false;  // Disabled - causes ground to disappear
 
@@ -920,8 +1018,10 @@ private:
     float maxGroupDistanceSq = 250000.0f;  // maxGroupDistance^2
     float viewDistance_ = 1200.0f;
     uint32_t lastDrawCalls = 0;
+    uint32_t lastPrepassDrawCalls = 0;
     mutable uint32_t lastPortalCulledGroups = 0;
     mutable uint32_t lastDistanceCulledGroups = 0;
+    mutable uint32_t lastFrustumCulledGroups = 0;
 
     // Optional query-space culling for collision/raycast hot paths.
     CollisionFocus collisionFocus;
@@ -940,6 +1040,7 @@ private:
         std::vector<uint32_t> visibleGroups;  // group indices that passed culling
         uint32_t portalCulled = 0;
         uint32_t distanceCulled = 0;
+        uint32_t frustumCulled = 0;
     };
     std::vector<size_t> visibleInstances_;      // reused per frame
     std::vector<InstanceDrawList> drawLists_;    // reused per frame

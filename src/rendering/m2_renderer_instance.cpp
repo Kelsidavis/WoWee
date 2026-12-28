@@ -55,6 +55,7 @@ void M2Renderer::setInstancePosition(uint32_t instanceId, const glm::vec3& posit
         transformAABB(inst.modelMatrix, localMin, localMax, inst.worldBoundsMin, inst.worldBoundsMax);
         inst.recomputeCachedCullFactors();
     }
+    refreshCullRecord(idxIt->second);
 
     // Incrementally update spatial grid
     refileBounds(spatialGrid, oldBoundsMin, oldBoundsMax,
@@ -243,6 +244,7 @@ void M2Renderer::setInstanceTransform(uint32_t instanceId, const glm::mat4& tran
         transformAABB(inst.modelMatrix, localMin, localMax, inst.worldBoundsMin, inst.worldBoundsMax);
         inst.recomputeCachedCullFactors();
     }
+    refreshCullRecord(idxIt->second);
 
     // Incrementally update spatial grid (remove old cells, add new cells)
     refileBounds(spatialGrid, oldBoundsMin, oldBoundsMax,
@@ -293,6 +295,7 @@ void M2Renderer::setInstanceIsGameObject(uint32_t instanceId, bool isGameObject)
     auto idxIt = instanceIndexById.find(instanceId);
     if (idxIt == instanceIndexById.end() || idxIt->second >= instances.size()) return;
     instances[idxIt->second].isGameObject = isGameObject;
+    refreshCullRecord(idxIt->second);
 }
 
 void M2Renderer::setSkipCollision(uint32_t instanceId, bool skip) {
@@ -479,14 +482,13 @@ void M2Renderer::cacheModelFlags(M2Instance& instance, const M2ModelGPU& model) 
     instance.cachedIsTransportDoodad = model.isTransportDoodad;
     instance.cachedIsBoat = model.isBoat;
     instance.cachedShadowWindFoliage = model.shadowWindFoliage;
-    instance.cachedIsLightSource = model.isLanternLike || model.isTorch ||
-                                   model.isBrazierOrFire || model.isForge ||
-                                   model.isLavaModel;
+    instance.cachedIsLightSource = model.emitsLocalLight();
     instance.cachedIsValid = model.isValid();
     instance.cachedModel = &model;
 }
 
 void M2Renderer::clearKindIndices() {
+    ++instanceLayoutVersion_;
     smokeInstanceIndices_.clear();
     portalInstanceIndices_.clear();
     animatedInstanceIndices_.clear();
@@ -496,6 +498,7 @@ void M2Renderer::clearKindIndices() {
 }
 
 void M2Renderer::fileKindIndices(const M2Instance& instance, size_t idx) {
+    ++instanceLayoutVersion_;
     if (instance.cachedIsSmoke) smokeInstanceIndices_.push_back(idx);
     if (instance.cachedIsInstancePortal) portalInstanceIndices_.push_back(idx);
     if (instance.cachedHasParticleEmitters) particleInstanceIndices_.push_back(idx);

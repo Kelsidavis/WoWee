@@ -131,6 +131,25 @@ TEST_CASE("the shadow attributes match what shadow.vert.glsl declares",
     }
 }
 
+TEST_CASE("both shadow vertex shaders declare the same inputs", "[wmovertex]") {
+    // The doodads' solid and instanced shadow pipelines are built from one
+    // vertex description, so an input changed in only one shader breaks one.
+    const auto single = readShaderInputs(shaderPath("shadow.vert.glsl"));
+    const auto instanced = readShaderInputs(shaderPath("shadow_instanced.vert.glsl"));
+    if (single.empty() || instanced.empty()) {
+        WARN("the shadow vertex shaders are not readable from here, skipping");
+        return;
+    }
+
+    REQUIRE(instanced.size() == single.size());
+    for (size_t i = 0; i < single.size(); ++i) {
+        INFO("shadow input " << single[i].name);
+        CHECK(instanced[i].location == single[i].location);
+        CHECK(instanced[i].componentCount == single[i].componentCount);
+        CHECK(instanced[i].name == single[i].name);
+    }
+}
+
 TEST_CASE("the shadow pass reads position and texcoord from the real places",
           "[wmovertex]") {
     // The two that are actually read. The bone attributes are aliased onto the

@@ -378,8 +378,8 @@ public:
     void registerPreview(CharacterPreview* preview);
     void unregisterPreview(CharacterPreview* preview);
 
-    /// Off stops the scene sampling the shadow map; the shadow pass itself
-    /// still runs whole, casters and all. See renderShadowPass.
+    /// Off skips the shadow pass, casters and all, and stops the scene
+    /// sampling the map. See renderShadowPass.
     void setShadowsEnabled(bool enabled) { shadowsEnabled = enabled; }
     bool areShadowsEnabled() const { return shadowsEnabled; }
     void setShadowDistance(float dist) { shadowDistance_ = glm::clamp(dist, 40.0f, 500.0f); }
@@ -423,6 +423,9 @@ private:
     VkSampleCountFlagBits pendingMsaaSamples_ = VK_SAMPLE_COUNT_1_BIT;
     bool msaaChangePending_ = false;
     void renderShadowPass();
+    /// Shadows off: no casters and no pass, only this slot's map kept readable
+    /// and the frame ordered. See renderShadowPass.
+    void idleShadowPass(uint32_t frame);
     glm::mat4 computeLightSpaceMatrix();
 
     std::vector<pipeline::CustomZoneInfo> customZones_;
@@ -476,10 +479,11 @@ private:
     GPUPerFrameData currentFrameData{};
     float globalTime = 0.0f;
 
-    // Per-frame reflection UBO (mirrors camera for planar reflections)
-    VkBuffer reflPerFrameUBO = VK_NULL_HANDLE;
-    VmaAllocation reflPerFrameUBOAlloc = VK_NULL_HANDLE;
-    void* reflPerFrameUBOMapped = nullptr;
+    // Per-frame reflection UBO (mirrors camera for planar reflections), one per
+    // frame in flight: the GPU may still be reading the other frame's.
+    VkBuffer reflPerFrameUBO[MAX_FRAMES] = {};
+    VmaAllocation reflPerFrameUBOAlloc[MAX_FRAMES] = {};
+    void* reflPerFrameUBOMapped[MAX_FRAMES] = {};
     VkDescriptorSet reflPerFrameDescSet[MAX_FRAMES] = {};
 
     bool createPerFrameResources();

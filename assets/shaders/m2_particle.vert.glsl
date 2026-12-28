@@ -30,18 +30,7 @@ layout(location = 0) out vec4 vColor;
 layout(location = 1) out float vTile;
 layout(location = 2) out float vFogVisibility;
 
-// The air between the camera and this point, out of the fog volume: rgb is
-// the light it scatters toward the camera, a how much of the point shows
-// through it. See VolumetricFog.
-vec4 fogVolumeAt(vec3 worldPos) {
-    vec4 clip = projection * view * vec4(worldPos, 1.0);
-    float depth = max(clip.w, 1e-4);
-    vec2 uv = clip.xy / depth * 0.5 + 0.5;
-    float slice = log(max(depth, volumetricParams.y) / volumetricParams.y) * volumetricParams.z;
-    // Each slice holds the air up to its far edge, so a point is read half a
-    // slice back from where it stands.
-    return textureLod(uFogVolume, vec3(uv, slice - 0.5 / volumetricParams.w), 0.0);
-}
+#include "fog_volume.glsli"
 
 void main() {
     vec4 viewPos4 = view * vec4(aPos, 1.0);

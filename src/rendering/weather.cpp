@@ -105,7 +105,7 @@ bool Weather::initialize(VkContext* ctx, VkDescriptorSetLayout perFrameLayout) {
 
     // Create a dynamic mapped vertex buffer large enough for MAX_PARTICLES
     dynamicVBSize = MAX_PARTICLES * sizeof(glm::vec3);
-    AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), dynamicVBSize,
+    AllocatedBuffer buf = createBuffer(vkCtx->getAllocator(), dynamicVBSize * MAX_FRAMES_IN_FLIGHT,
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
     dynamicVB = buf.buffer;
     dynamicVBAlloc = buf.allocation;
@@ -237,10 +237,9 @@ void Weather::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
     }
 
     // Upload particle positions to mapped buffer
-    VkDeviceSize uploadSize = particlePositions.size() * sizeof(glm::vec3);
-    if (uploadSize > 0 && dynamicVBAllocInfo.pMappedData) {
-        std::memcpy(dynamicVBAllocInfo.pMappedData, particlePositions.data(), uploadSize);
-    }
+    const VkDeviceSize offset = writeBufferSlot(
+        dynamicVBAllocInfo, dynamicVBSize, vkCtx->getCurrentFrame(),
+        particlePositions.data(), particlePositions.size() * sizeof(glm::vec3));
 
     // Push constant data: { float particleSize; float pad0; float pad1; float pad2; vec4 particleColor; }
     struct WeatherPush {
@@ -276,7 +275,6 @@ void Weather::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet) {
         0, sizeof(push), &push);
 
     // Bind vertex buffer
-    VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &dynamicVB, &offset);
 
     // Draw particles as points
