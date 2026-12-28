@@ -782,7 +782,7 @@ elsewhereRule:SetHeight(1)
 elsewhereRule:SetPoint("TOPLEFT", 16, -253) -- needs 2
 
 local elsewhereText = root:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-elsewhereText:SetPoint("TOPLEFT", 16, -263) -- needs 72
+elsewhereText:SetPoint("TOPLEFT", 16, -263) -- needs 58
 elsewhereText:SetWidth(CONTENT_WIDTH)
 elsewhereText:SetJustifyH("LEFT")
 elsewhereText:SetJustifyV("TOP")
@@ -814,7 +814,7 @@ WOWEE_SETTINGS_ELSEWHERE = {
 }
 
 -- No blank line after the sentence. The panel is 428 tall and the content
--- wants every line of that: a spacer here is one line of the four the About
+-- wants every line of that: a spacer here is one line of the five the About
 -- block needs at the bottom.
 local elsewhereLines = {
     "Some settings are driven by the game's own controls rather than repeated "
@@ -828,18 +828,20 @@ elsewhereText:SetText(table.concat(elsewhereLines, "\n"))
 -- What this build is. The version comes from the client rather than being
 -- written here, where it would go stale the first time a tag was cut.
 local aboutTitle = root:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-aboutTitle:SetPoint("TOPLEFT", 16, -341) -- needs 15
-aboutTitle:SetText("About")
+aboutTitle:SetPoint("TOPLEFT", 16, -327) -- needs 15
+aboutTitle:SetText("About WoWee, a World of Warcraft client")
 
 local aboutRule = root:CreateTexture(nil, "ARTWORK")
 aboutRule:SetTexture("Interface\\Buttons\\WHITE8X8")
 aboutRule:SetVertexColor(0.5, 0.42, 0.22, 0.7)
 aboutRule:SetWidth(CONTENT_WIDTH)
 aboutRule:SetHeight(1)
-aboutRule:SetPoint("TOPLEFT", 16, -359) -- needs 2
+aboutRule:SetPoint("TOPLEFT", 16, -345) -- needs 2
 
 local aboutText = root:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-aboutText:SetPoint("TOPLEFT", 16, -369) -- needs 58
+-- Three lines for the version: a build that is no release shows its commit and
+-- its branch, whose name can be long.
+aboutText:SetPoint("TOPLEFT", 16, -355) -- needs 72
 aboutText:SetWidth(CONTENT_WIDTH)
 aboutText:SetJustifyH("LEFT")
 aboutText:SetJustifyV("TOP")
@@ -849,8 +851,7 @@ aboutText:SetJustifyV("TOP")
 -- MIT for two months after the restriction was added. A licence nobody is
 -- shown is one nobody knows about, and this is the one screen in the client
 -- that says what this software is.
-aboutText:SetText("WoWee, a World of Warcraft client\n"
-    .. (WoweeVersion and WoweeVersion() or "") .. "\n"
+aboutText:SetText((WoweeVersion and WoweeVersion() or "") .. "\n"
     .. "MIT, less commercial game use. See LICENSE.\n"
     .. "Kelsi Davis  ..  |cff66b3ffgithub.com/Kelsidavis/WoWee|r")
 
@@ -1119,7 +1120,6 @@ local function showAbout()
         -- the OKAY button that closes it.
         frame = CreateFrame("Frame", "WoweeAboutFrame", UIParent, "DialogBoxFrame")
         frame:SetWidth(400)
-        frame:SetHeight(230)
         frame:SetPoint("CENTER")
         frame:SetFrameStrata("FULLSCREEN_DIALOG")
 
@@ -1129,7 +1129,10 @@ local function showAbout()
 
         local version = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         version:SetPoint("TOP", title, "BOTTOM", 0, -10)
+        -- More than one line where it shows a branch with a long name.
+        version:SetWidth(360)
         version:SetText(WoweeVersion and WoweeVersion() or "")
+        frame:SetHeight(216 + version:GetStringHeight())
 
         local blurb = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         blurb:SetPoint("TOP", version, "BOTTOM", 0, -14)

@@ -48,6 +48,19 @@ EOF
     exec "$HERE/usr/bin/$prog" "$@"
 }
 
+# Ubuntu's SDL3 links libdecor, so the AppImage carries it. It draws title bars and
+# borders where a Wayland compositor leaves them to the program (GNOME), with the
+# system's plugins, but looks for those only where Ubuntu keeps them. Point it to
+# where Fedora, openSUSE and Arch do, or windows there would have neither.
+if [ -z "${LIBDECOR_PLUGIN_DIR:-}" ]; then
+    for dir in /usr/lib64/libdecor/plugins-1 /usr/lib/libdecor/plugins-1; do
+        if [ -d "$dir" ]; then
+            export LIBDECOR_PLUGIN_DIR="$dir"
+            break
+        fi
+    done
+fi
+
 case "${1:-}" in
     --asset-manager) shift; run wowee_assets "$@" ;;
     --asset-extract) shift; run asset_extract "$@" ;;

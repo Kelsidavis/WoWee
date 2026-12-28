@@ -85,9 +85,9 @@ void UpdateCheck::start() {
         finished_.store(true);
         return;
     }
-    // A build with no tag behind it has nothing to compare, and every release
-    // would look newer than it.
-    if (std::string(kVersion).empty() || std::string(kVersion) == "unknown") {
+    // A build with no tag behind it ("unknown", or a bare commit) has nothing to
+    // compare, and a release could look newer than it.
+    if (std::string(kVersion).find('.') == std::string::npos) {
         finished_.store(true);
         return;
     }

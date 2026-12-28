@@ -1,0 +1,4 @@
+# Linux reads these in the container builds, and would fail on the CRLF line endings
+# Git for Windows checks out by default.
+*.sh text eol=lf
+container/** text eol=lf
