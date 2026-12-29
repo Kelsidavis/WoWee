@@ -26,13 +26,29 @@ TEST_CASE("12340 name response accepts only complete five-case tails") {
     absent.writeUInt8(0);
     packet.writeUInt8(1);
     const game::NameCases forms{"Зунара","Зунару","Зунара","Зунаром","Зунаре"};
+    const auto checkBadTail = [&](network::Packet p) {
+        data.declinedNames = forms; // A reused reply must not keep stale cases.
+        REQUIRE(parse(p));
+        CHECK(data.name == "Зунар");
+        CHECK(data.guid == 3);
+        CHECK(data.race == 1);
+        CHECK(data.gender == 0);
+        CHECK(data.classId == 1);
+        CHECK_FALSE(data.declinedNames);
+    };
+    for (const auto& bad : {std::string{}, std::string(61, 'a'), std::string("a|b")}) {
+        auto malformed = packet;
+        for (size_t i = 0; i < forms.size(); ++i)
+            malformed.writeString(i == 2 ? bad : forms[i]);
+        checkBadTail(malformed);
+    }
     for (const auto& form : forms) {
-        CHECK_FALSE(parse(packet));
+        checkBadTail(packet);
         packet.writeString(form);
     }
     auto bytes = packet.getData();
     bytes.pop_back();
-    CHECK_FALSE(parse(network::Packet(0x51, bytes)));
+    checkBadTail(network::Packet(0x51, bytes));
     REQUIRE(parse(packet));
     CHECK(data.guid == 3);
     CHECK(data.name == "Зунар");

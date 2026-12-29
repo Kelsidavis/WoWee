@@ -124,7 +124,8 @@ bool NameQueryResponseParser::parse(network::Packet& packet, NameQueryResponseDa
     data.classId = packet.readUInt8();
 
     // 12340 appends a presence byte and, if set, five terminated strings.
-    // Older servers omit the tail. A partial set must never enter the cache.
+    // The name is already usable. Drop a bad tail without making the
+    // nameplate request the same player again on every frame.
     if (packet.hasRemaining(1) && packet.readUInt8()) {
         NameCases forms;
         for (auto& form : forms) {
@@ -132,7 +133,7 @@ bool NameQueryResponseParser::parse(network::Packet& packet, NameQueryResponseDa
             form = packet.readString();
             if (form.empty() || form.size() > 60 ||
                 before - packet.getRemainingSize() != form.size() + 1 ||
-                form.find_first_of("|\r\n") != std::string::npos) return false;
+                form.find_first_of("|\r\n") != std::string::npos) return true;
         }
         data.declinedNames = std::move(forms);
     }
