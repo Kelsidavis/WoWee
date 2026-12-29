@@ -44,15 +44,18 @@ TextSubject textSubjectFor(GameHandler& gameHandler) {
             subject.raceName = race;
         }
 
-        // Rebuild on asset switch, never on every redraw of the same quest.
-        const auto words = assets->loadDBCOptional("DeclinedWord.dbc");
-        const auto cases = assets->loadDBCOptional("DeclinedWordCases.dbc");
-        if (words && cases) {
+        // A plain $N or $C must not load the two large declension tables.
+        // Borrow assets for the duration of formatting, like playerForms.
+        subject.lookupForm = [assets](std::string_view word, unsigned index) {
+            const auto words = assets->loadDBCOptional("DeclinedWord.dbc");
+            const auto cases = assets->loadDBCOptional("DeclinedWordCases.dbc");
+            if (!words || !cases) return std::string{};
+
             static thread_local std::shared_ptr<const DeclinedWords> cache;
             if (!cache || !cache->matches(words, cases))
                 cache = std::make_shared<DeclinedWords>(words, cases);
-            subject.declinedWords = cache;
-        }
+            return std::string(cache->lookup(word, index));
+        };
     }
     return subject;
 }

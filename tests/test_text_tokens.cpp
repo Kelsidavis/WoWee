@@ -157,3 +157,28 @@ TEST_CASE("12340 saved player forms win on the next render without changing Decl
     names.clear();
     CHECK(names.find("Янтарис") == nullptr);
 }
+
+TEST_CASE("word forms are looked up only when the rendered text needs them", "[text][grammar]") {
+    auto s = nightElfHuntress();
+    int calls = 0;
+    s.lookupForm = [&](std::string_view word, unsigned index) {
+        ++calls;
+        CHECK(word == "Hunter");
+        CHECK(index == 6);
+        return std::string("hunter");
+    };
+
+    CHECK(game::resolveTextTokens("$N, $C", s) == "Shandris, Hunter");
+    CHECK(game::resolveTextTokens("$g|3-6($C):hello;", s) == "hello");
+    CHECK(game::resolveDisplayGrammar("||3-6(Hunter)", s) == "||3-6(Hunter)");
+    CHECK(game::resolveDisplayGrammar("|2 avion", s) == "d'avion");
+    CHECK(calls == 0);
+
+    CHECK(game::resolveTextTokens("|3-6($C)", s) == "hunter");
+    CHECK(calls == 1);
+    s.name = "|3-6(Hunter)";
+    CHECK(game::resolveTextTokens("$N", s) == "hunter");
+    CHECK(calls == 2);
+    CHECK(game::resolveDisplayGrammar("|3-6(Hunter)", s) == "hunter");
+    CHECK(calls == 3);
+}

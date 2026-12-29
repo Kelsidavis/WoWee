@@ -13,7 +13,8 @@
  * and it cannot reach into the UI to do it.
  */
 
-#include <memory>
+#include <functional>
+#include <string_view>
 #include <string>
 
 #include "game/character.hpp"
@@ -22,7 +23,6 @@ namespace wowee {
 namespace game {
 
 class GameHandler;
-class DeclinedWords;
 class PlayerNameForms;
 
 /// Who the text is being written for. Everything resolveTextTokens needs to
@@ -33,7 +33,8 @@ struct TextSubject {
     std::string className = "Adventurer";
     std::string raceName = "Unknown";
     Gender gender = Gender::NONBINARY;
-    std::shared_ptr<const DeclinedWords> declinedWords;
+    // Consult the DBCs only for a parsed |3- escape that needs a word form.
+    std::function<std::string(std::string_view, unsigned)> lookupForm;
     std::string englishClass, englishRace;
     const PlayerNameForms* playerForms = nullptr; // borrowed during formatting
     bool suggestOwnForms = false;

@@ -1,7 +1,6 @@
 #include "game/text_tokens.hpp"
 
 #include "game/character.hpp"
-#include "game/declined_words.hpp"
 #include "game/player_name_forms.hpp"
 
 #include <string>
@@ -43,9 +42,11 @@ static std::string caseOf(std::string_view word, unsigned index, const TextSubje
     }
     if (word == subject.englishClass) word = subject.className;
     else if (word == subject.englishRace) word = subject.raceName;
-    const auto form = subject.declinedWords
-        ? subject.declinedWords->lookup(word, index) : std::string_view{};
-    return std::string(form.empty() ? word : form);
+    if (subject.lookupForm) {
+        auto form = subject.lookupForm(word, index);
+        if (!form.empty()) return form;
+    }
+    return std::string(word);
 }
 
 std::string resolveDisplayGrammar(const std::string& text, const TextSubject& subject) {
