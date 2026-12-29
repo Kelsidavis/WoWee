@@ -1814,7 +1814,10 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Data
 if(WIN32)
     install(DIRECTORY "${CMAKE_BINARY_DIR}/bin/"
         DESTINATION bin
-        FILES_MATCHING PATTERN "*.dll")
+        FILES_MATCHING PATTERN "*.dll"
+        # The link to the checkout's Data. Installed above as files, and a link
+        # cannot be copied over them.
+        PATTERN "Data" EXCLUDE)
 endif()
 
 # Linux desktop integration (launcher + icon)
