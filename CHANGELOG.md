@@ -24,6 +24,12 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Assets built into a folder other than the default are found after a restart. The asset builder offered the choice and recorded it nowhere, so the client went on looking in the per-user folder. The builder and `extract_assets.ps1` now record the folder in `data_location.txt` beside the per-user `Data` folder
+
+- A `WOW_DATA_PATH` that holds no extraction no longer hides one the client can find elsewhere; the log says which folder it used
+
+- Windows builds by the documented CMake commands link `Data` beside the client. Only `build.ps1` did, and without it the client had no expansion profiles and opened no assets. The client also changes into its own directory at startup on Windows, as on Linux and macOS
+
 - The client prefers a discrete GPU over an integrated one when a machine has both. vk-bootstrap's `prefer_gpu_device_type` ranks nothing unless `allow_any_gpu_device_type(false)` is also set, so the loader's first device won: the integrated GPU, on a hybrid-graphics laptop. The client now ranks the devices itself: any GPU before Vulkan on the CPU (lavapipe, SwiftShader), then a device that reports Vulkan 1.3 before one that does not, then a discrete GPU before any other. That also ends lavapipe at 1.3 winning over a GPU whose driver stops at 1.2. A device that can present but not draw is no longer chosen
 
 - The client asks for the `VK_AMD_device_coherent_memory` feature only where the device has it. Mesa before 25.3 also lists the extension for AMD GPUs older than Vega (GFX6 to GFX8), which lack the feature, and asking for it there makes creating the device fail

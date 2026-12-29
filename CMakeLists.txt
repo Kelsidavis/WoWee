@@ -1739,6 +1739,18 @@ if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
             $<TARGET_FILE_DIR:wowee>/Data
         COMMENT "Symlinking Data to $<TARGET_FILE_DIR:wowee>/Data"
     )
+elseif(CMAKE_HOST_WIN32)
+    # A junction, which unlike a symlink needs no privilege on Windows. Only
+    # build.ps1 made one, so a build by the documented cmake commands had no
+    # expansion profiles to give an extraction and opened no assets.
+    add_custom_command(TARGET wowee POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+            -DLINK_TARGET=${CMAKE_CURRENT_SOURCE_DIR}/Data
+            -DLINK_PATH=$<TARGET_FILE_DIR:wowee>/Data
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/DataJunction.cmake
+        COMMENT "Linking Data to $<TARGET_FILE_DIR:wowee>/Data"
+        VERBATIM
+    )
 elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # Bundle the small client-side Data/ (expansion profiles + opcode tables)
     # directly; absolute symlinks are forbidden in app bundles.

@@ -14,9 +14,9 @@
  * directory, which is where a user's data belongs on that platform and is
  * writable without asking for anything.
  *
- * This is only the default. WOW_DATA_PATH still wins for the client and the
- * asset manager still lets the folder be chosen; neither of those goes through
- * here.
+ * That is the default. The asset manager lets another folder be chosen, and
+ * records the choice where the client reads it back; WOW_DATA_PATH comes before
+ * both. selectDataRoot is the order.
  */
 
 #include <algorithm>
@@ -93,6 +93,70 @@ inline bool holdsExtraction(const std::filesystem::path& dataRoot) {
     if (dataRoot.empty()) return false;
     if (fs::is_regular_file(dataRoot / "manifest.json", ec)) return true;
     return !installedExpansions(dataRoot).empty();
+}
+
+/// The file naming the folder assets were last built into, when that is not the
+/// per-user one. Empty if the platform names no per-user directory.
+inline std::filesystem::path dataRootRecord() {
+    const std::filesystem::path root = userDataRoot();
+    return root.empty() ? root : root.parent_path() / "data_location.txt";
+}
+
+/// The folder `record` names, or empty.
+inline std::filesystem::path recordedDataRoot(
+    const std::filesystem::path& record = dataRootRecord()) {
+    if (record.empty()) return {};
+    std::ifstream in(record, std::ios::binary);
+    std::string line;
+    if (!in || !std::getline(in, line)) return {};
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    return line;
+}
+
+/// Record `dataRoot` as the folder the client is to read. The per-user folder
+/// is the default and is recorded by removing the record. False if the record
+/// could not be written, which leaves the client looking somewhere else.
+inline bool recordDataRoot(const std::filesystem::path& dataRoot,
+                           const std::filesystem::path& userRoot = userDataRoot(),
+                           const std::filesystem::path& record = dataRootRecord()) {
+    namespace fs = std::filesystem;
+    if (dataRoot.empty() || record.empty()) return false;
+    std::error_code ec;
+    const fs::path full = fs::absolute(dataRoot, ec);
+    if (ec) return false;
+
+    std::error_code sameEc;
+    if (full == userRoot || fs::equivalent(full, userRoot, sameEc)) {
+        fs::remove(record, ec);
+        return !ec;
+    }
+    fs::create_directories(record.parent_path(), ec);
+    std::ofstream out(record, std::ios::binary | std::ios::trunc);
+    out << full.string() << '\n';
+    out.close();
+    return out.good();
+}
+
+/// The data root to read: the first of WOW_DATA_PATH, the recorded folder and
+/// the per-user one that holds an extraction. With none, `fromEnv` as given,
+/// which is empty when it is not set and leaves the caller to Data/ beside the
+/// client.
+///
+/// A WOW_DATA_PATH holding nothing does not hide an extraction elsewhere: the
+/// builder would finish, and the client would reopen on the empty folder.
+inline std::filesystem::path selectDataRoot(const std::filesystem::path& fromEnv,
+                                            const std::filesystem::path& recorded,
+                                            const std::filesystem::path& userRoot) {
+    for (const auto* root : {&fromEnv, &recorded, &userRoot}) {
+        if (holdsExtraction(*root)) return *root;
+    }
+    return fromEnv;
+}
+
+/// WOW_DATA_PATH, or empty.
+inline std::filesystem::path dataRootFromEnv() {
+    const char* d = std::getenv("WOW_DATA_PATH");
+    return d != nullptr ? std::filesystem::path(d) : std::filesystem::path();
 }
 
 /// `path` with its file name matched to what is on disk without regard to

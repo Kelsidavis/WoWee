@@ -200,3 +200,50 @@ TEST_CASE("the data folder being read is searched before the one beside the clie
 
     if (saved) setEnvVar("WOW_DATA_PATH", restore.c_str());
 }
+
+TEST_CASE("a folder chosen in the asset builder is found again") {
+    // The report: assets built on Windows into a folder other than the default,
+    // the client restarted, and no assets found.
+    Sandbox box;
+    Sandbox chosen;
+    const fs::path user = box.root / "Wowee" / "Data";
+    const fs::path record = box.root / "Wowee" / "data_location.txt";
+    chosen.extraction("wotlk");
+
+    CHECK(recordedDataRoot(record).empty());
+    CHECK(selectDataRoot("", recordedDataRoot(record), user).empty());
+
+    REQUIRE(recordDataRoot(chosen.root, user, record));
+    CHECK(recordedDataRoot(record) == chosen.root);
+    CHECK(selectDataRoot("", recordedDataRoot(record), user) == chosen.root);
+
+    // Going back to the per-user folder leaves no record to go stale.
+    REQUIRE(recordDataRoot(user, user, record));
+    CHECK_FALSE(fs::exists(record));
+    CHECK(recordDataRoot(user, user, record));
+}
+
+TEST_CASE("a record written by the PowerShell script reads the same") {
+    Sandbox box;
+    const fs::path record = box.root / "data_location.txt";
+    std::ofstream(record, std::ios::binary) << "/some where/Data\r\n";
+    CHECK(recordedDataRoot(record) == fs::path("/some where/Data"));
+}
+
+TEST_CASE("only a folder holding an extraction is selected") {
+    Sandbox env;
+    Sandbox recorded;
+    Sandbox user;
+
+    // Nothing anywhere: WOW_DATA_PATH as given, so what is reported is the
+    // folder that was asked for.
+    CHECK(selectDataRoot(env.root, recorded.root, user.root) == env.root);
+    CHECK(selectDataRoot("", recorded.root, user.root).empty());
+
+    user.extraction("wotlk");
+    CHECK(selectDataRoot(env.root, recorded.root, user.root) == user.root);
+    recorded.extraction("wotlk");
+    CHECK(selectDataRoot(env.root, recorded.root, user.root) == recorded.root);
+    env.extraction("wotlk");
+    CHECK(selectDataRoot(env.root, recorded.root, user.root) == env.root);
+}

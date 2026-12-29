@@ -45,7 +45,7 @@ This guide covers common issues and solutions for WoWee.
 ## Startup Issues
 
 ### The Client Opens the Asset Builder Instead of the Login Screen
-- **Cause**: No extracted assets were found. The client looks at `WOW_DATA_PATH` if set, then the per-user data directory (`~/Library/Application Support/Wowee/Data` on macOS, `%LOCALAPPDATA%\Wowee\Data` on Windows, `$XDG_DATA_HOME/wowee/Data` or `~/.local/share/wowee/Data` on Linux), then `./Data`
+- **Cause**: No extracted assets were found. The client looks at `WOW_DATA_PATH` if set, then the folder the asset builder last built into, then the per-user data directory (`~/Library/Application Support/Wowee/Data` on macOS, `%LOCALAPPDATA%\Wowee\Data` on Windows, `$XDG_DATA_HOME/wowee/Data` or `~/.local/share/wowee/Data` on Linux), then `./Data`
 - **Solution**:
   1. Build the assets from the screen that opened, or with `wowee_assets` or `extract_assets.sh` (see [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md))
   2. Restart the client after a build: the asset manager, DBC tables and loaders are set up once at startup

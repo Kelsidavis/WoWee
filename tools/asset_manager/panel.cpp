@@ -173,7 +173,8 @@ void drawGame(App& app, Page& p) {
 
     const std::vector<std::string> detail = installedDetail(app.outputDir.text());
     if (detail.empty()) {
-        note(p, "Nothing built here yet. This is where the client looks for its assets.");
+        note(p, "Nothing built here yet. The client reads this folder once a build into "
+                "it finishes.");
         return;
     }
     // Several games can share one folder, each under its own name, and the
@@ -369,6 +370,15 @@ void startPack(App& app, const std::string& profileId) {
     });
 }
 
+/// Have the client read `out` from its next start. Without this a folder chosen
+/// here was known to nothing but this window, and the client went on looking in
+/// the per-user one. Returns what to say when it could not be recorded.
+std::string useFromNextStart(const std::string& out) {
+    if (!wowee::core::holdsExtraction(out) || wowee::core::recordDataRoot(out)) return {};
+    return "Could not record this folder for the client. Set WOW_DATA_PATH to " + out +
+           " before starting it.";
+}
+
 /// Install a pack somebody else built, into the same tree a build writes to.
 void startImport(App& app, const std::string& zipPath) {
     std::string out = app.outputDir.text();
@@ -407,6 +417,9 @@ void startImport(App& app, const std::string& zipPath) {
             std::snprintf(line, sizeof(line), "Installed %zu files - %.1f GB - into %s",
                           result.files, raw, out.c_str());
             app.packNote = line;
+            if (const std::string trouble = useFromNextStart(out); !trouble.empty()) {
+                app.packNote += ". " + trouble;
+            }
         }
         app.importing.store(false);
     });
@@ -436,6 +449,16 @@ float actionsHeight(const App& app, const PaperUI& ui, float width) {
 }
 
 void drawRun(App& app, Page& p) {
+    // Whether or not every step succeeded: an upgrade that failed leaves the
+    // game under it usable, and useFromNextStart checks that there is one.
+    if (!app.buildingInto.empty() && app.job.finished()) {
+        if (const std::string trouble = useFromNextStart(app.buildingInto); !trouble.empty()) {
+            std::lock_guard<std::mutex> lock(app.packMutex);
+            app.packNote = trouble;
+        }
+        app.buildingInto.clear();
+    }
+
     const Base* base = baseById(app.selectedBase);
     const Profile profile = base != nullptr ? assemble(*base, app.chosen) : Profile{};
     const bool busy = app.job.running() || app.packing.load() || app.importing.load();
@@ -483,6 +506,7 @@ void drawRun(App& app, Page& p) {
                           readFrom(app.secondScan, app.secondDir.text()), out,
                           haveBorrow(app), haveLater(app));
             app.started = true;
+            app.buildingInto = out;
         }
     }
 
@@ -579,12 +603,16 @@ void rescan(App& app) {
 }
 
 void initPanelDefaults(App& app) {
-    // Where the client itself looks when nobody has said otherwise. Data/
-    // beside the working directory was eight minutes of extraction the client
-    // would never find, with nothing on screen saying where it went.
+    // The folder the client is reading, so a second game lands beside the
+    // first; with nothing built yet, the per-user one it looks in by default.
     const fs::path userData = wowee::core::userDataRoot();
-    app.outputDir.setText(userData.empty() ? (fs::current_path() / "Data").string()
-                                           : userData.string());
+    fs::path root = wowee::core::selectDataRoot(
+        wowee::core::dataRootFromEnv(), wowee::core::recordedDataRoot(), userData);
+    if (!wowee::core::holdsExtraction(root)) {
+        const fs::path beside = fs::current_path() / "Data";
+        root = userData.empty() || wowee::core::holdsExtraction(beside) ? beside : userData;
+    }
+    app.outputDir.setText(root.string());
 }
 
 bool finishedSuccessfully(const App& app) {

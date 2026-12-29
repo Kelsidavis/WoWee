@@ -221,8 +221,9 @@ same extractor:
 The builder and `wowee_assets` write to the per-user data directory by
 default, `$XDG_DATA_HOME/wowee/Data` (or `~/.local/share/wowee/Data`). The
 script writes to `Data/` in the checkout, which `build.sh` links into
-`build/bin`. At startup the client uses `WOW_DATA_PATH` if it is set, then the
-per-user directory if it holds an extraction, then `Data/` in its own directory.
+`build/bin`. At startup the client uses `WOW_DATA_PATH` if it holds an
+extraction, then the folder the builder last built into, then the per-user
+directory if it holds an extraction, then `Data/` in its own directory.
 
 ---
 
@@ -425,7 +426,8 @@ From the command line, after building (via either MSYS2 or Visual Studio):
 Or double-click `extract_assets.bat` and provide the path when prompted.
 You can also specify an expansion: `.\extract_assets.ps1 "C:\Games\WoW\Data" wotlk`
 
-The script writes to `Data\` in the checkout.
+The script writes to `Data\` in the checkout and records that folder for the
+client in `%LOCALAPPDATA%\Wowee\data_location.txt`.
 
 ---
 

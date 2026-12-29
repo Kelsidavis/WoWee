@@ -113,23 +113,36 @@ static wowee::core::LogLevel readLogLevelFromEnv() {
     return wowee::core::LogLevel::WARNING;
 }
 
-/// Point the client at the per-user data directory, if an extraction is there.
+/// Point the client at the folder its assets are in: WOW_DATA_PATH, the folder
+/// the asset builder recorded, or the per-user data directory.
 ///
-/// Only when nobody has said otherwise, and only when that directory actually
-/// holds an extraction - so a first run with nothing installed still falls
-/// through to Data/ beside the executable, which is what a development tree
-/// and a portable install both want.
+/// Only a folder that actually holds an extraction - so a first run with
+/// nothing installed still falls through to Data/ beside the executable, which
+/// is what a development tree and a portable install both want.
+///
+/// Returns what to log about it, or empty: the logger is not set up yet.
 ///
 /// This was macOS only, which left the asset manager and the client with no
 /// agreed destination on Linux or Windows at all: the manager wrote wherever
 /// the terminal was and the client looked beside itself.
-static void selectUserDataPath() {
-    if (std::getenv("WOW_DATA_PATH")) return;
+static std::string selectUserDataPath() {
+    const std::filesystem::path fromEnv = wowee::core::dataRootFromEnv();
+    const std::filesystem::path recorded = wowee::core::recordedDataRoot();
+    const std::filesystem::path dataRoot =
+        wowee::core::selectDataRoot(fromEnv, recorded, wowee::core::userDataRoot());
 
-    const std::filesystem::path dataRoot = wowee::core::userDataRoot();
-    if (!wowee::core::holdsExtraction(dataRoot)) return;
-
-    wowee::core::setEnvVar("WOW_DATA_PATH", dataRoot.string().c_str(), /*overwrite=*/false);
+    std::string note;
+    if (!fromEnv.empty() && dataRoot != fromEnv) {
+        note = "WOW_DATA_PATH is " + fromEnv.string() +
+               ", which holds no extracted assets; using " + dataRoot.string();
+    } else if (fromEnv.empty() && !recorded.empty() && dataRoot != recorded) {
+        note = "The assets were built into " + recorded.string() +
+               ", which holds none now; looking elsewhere";
+    }
+    if (!dataRoot.empty() && dataRoot != fromEnv) {
+        wowee::core::setEnvVar("WOW_DATA_PATH", dataRoot.string().c_str());
+    }
+    return note;
 }
 
 static int runMain([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
@@ -213,13 +226,18 @@ static int runMain([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
         ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
         if (len > 0) { buf[len] = '\0'; if (chdir(dirname(buf)) != 0) {} }
     }
+#elif defined(_WIN32)
+    if (const std::string dir = wowee::core::getExecutableDir(); !dir.empty()) {
+        std::error_code ec;
+        std::filesystem::current_path(dir, ec);
+    }
 #endif
 
     // After the working directory is settled, and on every platform: this used
     // to sit inside the macOS branch above, so Linux and Windows went on
     // looking beside the executable for assets the asset manager had written
     // to their own per-user directory.
-    selectUserDataPath();
+    const std::string dataPathNote = selectUserDataPath();
 
     try {
         wowee::core::Logger::getInstance().setLogLevel(readLogLevelFromEnv());
@@ -250,6 +268,7 @@ static int runMain([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
         constexpr const char* kArch = "unknown-arch";
 #endif
         LOG_WARNING("Wowee ", wowee::core::kVersionString, " ", kPlatform, " ", kArch);
+        if (!dataPathNote.empty()) LOG_WARNING(dataPathNote);
         LOG_INFO("Starting application...");
 
         // Seed portable config from the per-user location on first portable launch.

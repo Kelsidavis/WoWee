@@ -120,6 +120,19 @@ if ($skipDbc) {
 & $Binary @extraArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+# Record the folder for the client, as the asset builder does (recordDataRoot in
+# include/core/data_paths.hpp). Otherwise an older extraction in the per-user
+# folder is read instead of this one. UTF-8 without a byte order mark.
+if ($env:LOCALAPPDATA) {
+    $recordDir = Join-Path $env:LOCALAPPDATA "Wowee"
+    try {
+        New-Item -ItemType Directory -Path $recordDir -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $recordDir "data_location.txt"), "$OutputDir`n")
+    } catch {
+        Write-Warning "Could not record $OutputDir for the client; set WOW_DATA_PATH to it before starting wowee."
+    }
+}
+
 Write-Host ""
 if ($Expansion -eq "auto") {
     Write-Host "Done! Assets extracted under $OutputDir\expansions\<detected-expansion>"

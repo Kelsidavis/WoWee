@@ -218,15 +218,15 @@ overridden per saved server profile.
 
 The client looks for data in this order:
 
-1. `WOW_DATA_PATH`, if set
-2. The per-user data directory, if it holds an extraction:
+1. `WOW_DATA_PATH`, if it holds an extraction
+2. The folder the asset builder last built into, if that is not the per-user
+   one (recorded in `data_location.txt` beside the per-user `Data` folder)
+3. The per-user data directory, if it holds an extraction:
    `~/Library/Application Support/Wowee/Data` on macOS,
    `%LOCALAPPDATA%\Wowee\Data` on Windows, and `$XDG_DATA_HOME/wowee/Data`
    (default `~/.local/share/wowee/Data`) on Linux
-3. `Data/` in the working directory, which on Linux and macOS is the
-   executable's own directory. CMake links `build/bin/Data` to the checkout's
-   `Data/` on macOS and in a native Linux build; on Windows `build.ps1` makes a
-   junction. In the AppImage that directory is inside the image and holds only
+4. `Data/` in the executable's own directory. CMake links `build/bin/Data` to
+   the checkout's `Data/` in a native build, with a junction on Windows. In the AppImage that directory is inside the image and holds only
    the expansion profiles, so extract into the per-user directory, as above
 
 To store data elsewhere:

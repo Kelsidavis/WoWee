@@ -49,7 +49,7 @@ To extract from a terminal instead:
 ./extract_assets.sh /path/to/WoW/Data wotlk
 ```
 
-The client looks for data in `WOW_DATA_PATH` if set, then in the per-user data directory (`~/Library/Application Support/Wowee/Data` on macOS, `%LOCALAPPDATA%\Wowee\Data` on Windows, `~/.local/share/wowee/Data` on Linux) when it holds an extraction, then in `./Data/`. To override:
+The client looks for data in `WOW_DATA_PATH` if set, then in the folder the asset builder last built into, then in the per-user data directory (`~/Library/Application Support/Wowee/Data` on macOS, `%LOCALAPPDATA%\Wowee\Data` on Windows, `~/.local/share/wowee/Data` on Linux) when it holds an extraction, then in `./Data/`. To override:
 
 ```bash
 export WOW_DATA_PATH=/path/to/extracted/Data

@@ -48,6 +48,9 @@ struct App {
 
     Job job;
     bool started = false;
+    /// Where the running build writes, until it finishes and the folder is
+    /// recorded for the client. The field can be edited meanwhile.
+    std::string buildingInto;
     bool cascConfirmed = false;
     std::string cascError;
 

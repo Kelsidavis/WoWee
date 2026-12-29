@@ -157,12 +157,13 @@ This client's own settings sit under a **WoWee** heading in the game's Video, So
 
 ### Data Directory
 Game data is looked for in this order:
-1. `WOW_DATA_PATH`, if set
-2. The per-user data directory, if it holds an extraction (this is where the asset builder writes):
+1. `WOW_DATA_PATH`, if it holds an extraction
+2. The folder the asset builder last built into, if that is not the per-user one (recorded in `data_location.txt` beside the per-user `Data` folder)
+3. The per-user data directory, if it holds an extraction (this is where the asset builder writes by default):
    - macOS: `~/Library/Application Support/Wowee/Data`
    - Windows: `%LOCALAPPDATA%\Wowee\Data`
    - Linux: `$XDG_DATA_HOME/wowee/Data`, or `~/.local/share/wowee/Data`
-3. `Data/` in the working directory. On Linux and macOS the client changes into its own directory at startup. `build/bin/Data` points at the checkout's `Data/`: CMake links it on Linux and macOS, and `build.ps1` makes a junction on Windows
+4. `Data/` in the client's own directory, which it changes into at startup. CMake links `build/bin/Data` to the checkout's `Data/`, with a junction on Windows
 
 ### Settings
 - Settings are saved to `~/.wowee/settings.cfg` (Linux/macOS)

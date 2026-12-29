@@ -234,7 +234,7 @@ Wowee follows a modular architecture with clear separation of concerns:
 ### 6. Asset Pipeline (`src/pipeline/`)
 
 **AssetManager** - Runtime asset access
-- Extracted loose-file tree indexed by `manifest.json`. The data root is `WOW_DATA_PATH`, else the per-user data directory (`core::userDataRoot()` in `data_paths.hpp`) when it holds an extraction, else `./Data`; each installed game has its own tree under `expansions/<id>/`
+- Extracted loose-file tree indexed by `manifest.json`. The data root is the first that holds an extraction of `WOW_DATA_PATH`, the folder the asset builder recorded and the per-user data directory (`core::selectDataRoot()` in `data_paths.hpp`), else `./Data`; each installed game has its own tree under `expansions/<id>/`
 - Resolution order: the `override/` directory (upgraded assets, which may add files as well as replace them), the active game's manifest, the root manifest as a base fallback (refused when it was extracted from a different client), then the loose file on disk
 - File cache with configurable budget (256 MB min, 12 GB max)
 - Texture sidecars: a `.dds` (block-compressed) and then a `.png` are tried before the `.blp`
