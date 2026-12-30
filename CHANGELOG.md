@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+- Localized text resolves its grammar: Korean particles (`|1`), French elision (`|2`), Russian cases (`|3`) and three-form plurals (`|4`). On 3.3.5a the class and race in NPC and quest text come from the game data in the profile's language. With a ruRU profile, character selection offers the case forms of a Cyrillic name before the first login, dialogue and chat use the forms saved on the realm, and addons have `DeclineName` and `GetNumDeclensionSets` (#223)
+
+- The name field at character creation counts letters, not bytes, so Cyrillic names can use all twelve (#223)
+
 ### Changed
 - **Linux builds are AppImages.** The release workflow, the CI build and `container/run-linux.sh` and `.ps1` now produce one `wowee-<version>-<arch>.AppImage` instead of the `.tar.gz` release archive, the `.deb` CI artifact and the loose `build/linux` tree. It carries its libraries; the Vulkan loader and driver come from the system. `asset_extract` and the asset manager run from it as `--asset-extract` and `--asset-manager`. The container build keeps its CMake build tree in a Docker volume and rebuilds an existing builder image once, since it has no revision label. `container/appimage/build-appimage.sh` makes an AppImage from any build tree
 
