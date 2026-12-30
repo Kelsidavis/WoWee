@@ -41,9 +41,6 @@ public:
 
     [[nodiscard]] bool wardenGateSeen() const { return wardenGateSeen_; }
 
-    /** Increment packet-after-gate counter (called from handlePacket). */
-    void notifyPacketAfterGate() { ++wardenPacketsAfterGate_; }
-
     [[nodiscard]] bool wardenCharEnumBlockedLogged() const { return wardenCharEnumBlockedLogged_; }
     void setWardenCharEnumBlockedLogged(bool v) { wardenCharEnumBlockedLogged_ = v; }
 
@@ -61,7 +58,6 @@ private:
     bool wardenGateSeen_ = false;
     float wardenGateElapsed_ = 0.0f;
     float wardenGateNextStatusLog_ = 2.0f;
-    uint32_t wardenPacketsAfterGate_ = 0;
     bool wardenCharEnumBlockedLogged_ = false;
     std::unique_ptr<WardenCrypto> wardenCrypto_;
     std::unique_ptr<WardenMemory> wardenMemory_;

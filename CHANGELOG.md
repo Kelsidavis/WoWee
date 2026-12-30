@@ -24,6 +24,8 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- The Warden warnings in the log say when hash requests go unanswered because `WOWEE_WARDEN_ANSWER_HASH=0` is set. They named only a missing `.cr` file. The `packetsAfterGate` count, which was always 0, is gone from the log (#224)
+
 - Assets built into a folder other than the default are found after a restart. The asset builder offered the choice and recorded it nowhere, so the client went on looking in the per-user folder. The builder and `extract_assets.ps1` now record the folder in `data_location.txt` beside the per-user `Data` folder
 
 - A `WOW_DATA_PATH` that holds no extraction no longer hides one the client can find elsewhere; the log says which folder it used

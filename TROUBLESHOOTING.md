@@ -39,7 +39,8 @@ This guide covers common issues and solutions for WoWee.
      re-extract that expansion's assets from its own client, or copy its `WoW.exe` there
   2. To play without risking the account while it is looked into, start with
      `WOWEE_WARDEN_ANSWER_HASH=0`. The hash request then goes unanswered and no checks
-     are sent; servers that tolerate that are unaffected
+     are sent; servers that tolerate that are unaffected. Unset it again afterwards: while
+     it is set, the log warns that `WOWEE_WARDEN_ANSWER_HASH=0 is set`
   3. Report the log lines from `Warden:` and `WardenMemory:` with the server's name
 
 ## Startup Issues

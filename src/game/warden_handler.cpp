@@ -145,7 +145,6 @@ void WardenHandler::reset() {
     wardenGateSeen_ = false;
     wardenGateElapsed_ = 0.0f;
     wardenGateNextStatusLog_ = 2.0f;
-    wardenPacketsAfterGate_ = 0;
     wardenCharEnumBlockedLogged_ = false;
     wardenCrypto_.reset();
     wardenState_ = WardenState::WAIT_MODULE_USE;
@@ -203,8 +202,7 @@ void WardenHandler::update(float deltaTime) {
         wardenGateElapsed_ += deltaTime;
         if (wardenGateElapsed_ >= wardenGateNextStatusLog_) {
             LOG_DEBUG("Warden gate status: elapsed=", wardenGateElapsed_,
-                     "s connected=", owner_.getSocket()->isConnected() ? "yes" : "no",
-                     " packetsAfterGate=", wardenPacketsAfterGate_);
+                     "s connected=", owner_.getSocket()->isConnected() ? "yes" : "no");
             wardenGateNextStatusLog_ += 30.0f;
         }
     }
@@ -220,9 +218,14 @@ bool WardenHandler::loadWardenCRFile(const std::string& moduleHashHex) {
     if (!readWardenCR(crPath, wardenCheckOpcodes_, wardenCREntries_)) {
         if (!wardenAnswerHashEnabled() ||
             !knownWardenCR(moduleHashHex, wardenCheckOpcodes_, wardenCREntries_)) {
-            LOG_WARNING("Warden: No usable .cr file at ", crPath,
-                        " - hash requests go unanswered. Servers that tolerate that are unaffected; "
-                        "otherwise turn Warden off on the server");
+            if (!wardenAnswerHashEnabled()) {
+                LOG_WARNING("Warden: Hash requests go unanswered because WOWEE_WARDEN_ANSWER_HASH=0 is set "
+                            "and there is no usable .cr file at ", crPath,
+                            ". Unset it to have the client answer them");
+            } else {
+                LOG_WARNING("Warden: No usable .cr file at ", crPath,
+                            " and no built-in entry for this module - its own handler is asked instead");
+            }
             return false;
         }
         source = "the built-in TrinityCore/AzerothCore module table";
@@ -255,7 +258,6 @@ void WardenHandler::handleWardenData(network::Packet& packet) {
         wardenGateSeen_ = true;
         wardenGateElapsed_ = 0.0f;
         wardenGateNextStatusLog_ = 2.0f;
-        wardenPacketsAfterGate_ = 0;
     }
 
     // Initialize Warden crypto from session key on first packet
@@ -535,6 +537,9 @@ void WardenHandler::handleWardenData(network::Packet& packet) {
 
                 bool isTurtle = isActiveExpansion("turtle");
                 bool isClassic = (owner_.getBuild() <= 6005) && !isTurtle;
+                const char* reason = wardenAnswerHashEnabled()
+                    ? "no CR match and no answer from the module"
+                    : "no CR match and WOWEE_WARDEN_ANSWER_HASH=0 is set";
                 const char* turtleFallbackEnv = std::getenv("WOWEE_WARDEN_TURTLE_NO_CR");
                 const bool turtleFallbackAllowed =
                     turtleFallbackEnv && std::string(turtleFallbackEnv) == "fallback";
@@ -545,7 +550,7 @@ void WardenHandler::handleWardenData(network::Packet& packet) {
                     // the cipher state and waiting for follow-up checks is the only
                     // safe protocol behavior.
                     LOG_WARNING("Warden: HASH_REQUEST seed=", seedHex,
-                                " - no CR match, skipping response for Turtle "
+                                " - ", reason, ", skipping response for Turtle "
                                 "(set WOWEE_WARDEN_TURTLE_NO_CR=fallback to test the legacy fallback)");
                     wardenState_ = WardenState::WAIT_CHECKS;
                     break;
@@ -561,8 +566,8 @@ void WardenHandler::handleWardenData(network::Packet& packet) {
                     // silence, the session ends right after this, and a log
                     // that stops at the missing .cr file cannot say why.
                     LOG_WARNING("Warden: HASH_REQUEST seed=", seedHex,
-                                " - no CR match, not answering; a server that requires an "
-                                "answer will disconnect after this");
+                                " - ", reason, ", not answering; a server that requires an "
+                                "answer may disconnect");
                     wardenState_ = WardenState::WAIT_CHECKS;
                     break;
                 }
