@@ -738,6 +738,16 @@ target_link_libraries(test_packet PRIVATE catch2_main)
 add_test(NAME packet COMMAND test_packet)
 register_test_target(test_packet)
 
+# ── test_world_packet_header ─────────────────────────────────
+add_executable(test_world_packet_header
+    test_world_packet_header.cpp
+)
+target_include_directories(test_world_packet_header PRIVATE ${TEST_INCLUDE_DIRS})
+target_include_directories(test_world_packet_header SYSTEM PRIVATE ${TEST_SYSTEM_INCLUDE_DIRS})
+target_link_libraries(test_world_packet_header PRIVATE catch2_main)
+add_test(NAME world_packet_header COMMAND test_world_packet_header)
+register_test_target(test_world_packet_header)
+
 # ── test_bit_packet ──────────────────────────────────────────
 add_executable(test_bit_packet
     test_bit_packet.cpp

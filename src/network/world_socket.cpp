@@ -1,4 +1,5 @@
 #include "network/world_socket.hpp"
+#include "network/world_packet_header.hpp"
 #include "core/env_flag.hpp"
 #include "network/packet.hpp"
 #include "network/net_platform.hpp"
@@ -26,6 +27,10 @@ constexpr int kMinParsedPacketsPerUpdate = 8;
 constexpr int kDefaultMaxPacketCallbacksPerUpdate = 48;
 constexpr int kAbsoluteMaxPacketCallbacksPerUpdate = 64;
 constexpr int kMinPacketCallbacksPerUpdate = 1;
+constexpr uint32_t kMaxWorldPacketSize = 0x8000;
+// The large header can claim 8 MB. Half the receive buffer still leaves room for
+// what arrives behind the packet, and a desynced stream is caught sooner.
+constexpr uint32_t kMaxLargeWorldPacketSize = kMaxReceiveBufferBytes / 2;
 constexpr int kMaxRecvCallsPerUpdate = 64;
 constexpr size_t kMaxRecvBytesPerUpdate = 512 * 1024;
 constexpr size_t kMaxQueuedPacketCallbacks = 4096;
@@ -247,7 +252,7 @@ void WorldSocket::closeSocketNoJoin() {
     connected = false;
 }
 
-void WorldSocket::recordRecentPacket(bool outbound, uint16_t opcode, uint16_t payloadLen) {
+void WorldSocket::recordRecentPacket(bool outbound, uint16_t opcode, uint32_t payloadLen) {
     const auto now = std::chrono::steady_clock::now();
     recentPacketHistory_.push_back(RecentPacketTrace{now, outbound, opcode, payloadLen});
     while (!recentPacketHistory_.empty() &&
@@ -618,7 +623,7 @@ void WorldSocket::pumpNetworkIO() {
 }
 
 void WorldSocket::tryParsePackets() {
-    // World server packets have 4-byte incoming header: size(2) + opcode(2)
+    // Incoming headers are 4 or 5 bytes: see world_packet_header.hpp
     int parsedThisTick = 0;
     size_t parseOffset = receiveReadOffset_;
     size_t localHeaderBytesDecrypted = headerBytesDecrypted;
@@ -644,21 +649,32 @@ void WorldSocket::tryParsePackets() {
 
         // Decrypt header bytes in-place if encryption is enabled
         // Only decrypt bytes we haven't already decrypted
-        if (encryptionEnabled && localHeaderBytesDecrypted < 4) {
-            size_t toDecrypt = 4 - localHeaderBytesDecrypted;
+        auto decryptHeaderTo = [&](size_t headerBytes) {
+            if (!encryptionEnabled || localHeaderBytesDecrypted >= headerBytes) return;
+            uint8_t* from = receiveBuffer.data() + parseOffset + localHeaderBytesDecrypted;
+            const size_t toDecrypt = headerBytes - localHeaderBytesDecrypted;
             if (useVanillaCrypt) {
-                vanillaCrypt.decrypt(receiveBuffer.data() + parseOffset + localHeaderBytesDecrypted, toDecrypt);
+                vanillaCrypt.decrypt(from, toDecrypt);
             } else {
-                decryptCipher.process(receiveBuffer.data() + parseOffset + localHeaderBytesDecrypted, toDecrypt);
+                decryptCipher.process(from, toDecrypt);
             }
-            localHeaderBytesDecrypted = 4;
-        }
+            localHeaderBytesDecrypted = headerBytes;
+        };
+        decryptHeaderTo(kWorldHeaderBytes);
 
-        // Parse header (now decrypted in-place).
-        // Size: 2 bytes big-endian. For world packets, this includes opcode bytes.
-        uint16_t size = (receiveBuffer[parseOffset + 0] << 8) | receiveBuffer[parseOffset + 1];
-        // Opcode: 2 bytes little-endian.
-        uint16_t opcode = receiveBuffer[parseOffset + 2] | (receiveBuffer[parseOffset + 3] << 8);
+        // A 3.3.5a server puts a third size byte in front of packets over 0x7FFF bytes.
+        const bool largeHeadersPossible = encryptionEnabled && !useVanillaCrypt;
+        const size_t headerBytes = worldHeaderLength(receiveBuffer[parseOffset], largeHeadersPossible);
+        if ((receiveBuffer.size() - parseOffset) < headerBytes) {
+            // The fifth byte is not here yet - the first four stay decrypted in buffer
+            break;
+        }
+        decryptHeaderTo(headerBytes);
+
+        const WorldPacketHeader header =
+            decodeWorldHeader(receiveBuffer.data() + parseOffset, largeHeadersPossible);
+        const uint32_t size = header.size;
+        const uint16_t opcode = header.opcode;
         if (size < 2) {
             LOG_ERROR("World packet framing desync: invalid size=", size,
                       " rawHdr=", std::hex,
@@ -670,8 +686,8 @@ void WorldSocket::tryParsePackets() {
             closeSocketNoJoin();
             return;
         }
-        constexpr uint16_t kMaxWorldPacketSize = 0x8000;  // 32KB - allows large guild rosters, auction lists
-        if (size > kMaxWorldPacketSize) {
+        const uint32_t maxPacketSize = largeHeadersPossible ? kMaxLargeWorldPacketSize : kMaxWorldPacketSize;
+        if (size > maxPacketSize) {
             LOG_ERROR("World packet framing desync: oversized packet size=", size,
                       " rawHdr=", std::hex,
                       static_cast<int>(rawHeader[0]), " ",
@@ -683,8 +699,8 @@ void WorldSocket::tryParsePackets() {
             return;
         }
 
-        const uint16_t payloadLen = size - 2;
-        const size_t totalSize = 4 + payloadLen;
+        const uint32_t payloadLen = size - 2;
+        const size_t totalSize = headerBytes + payloadLen;
 
         if (headerTracePacketsLeft > 0) {
             LOG_INFO("WS HDR TRACE raw=",
@@ -733,7 +749,7 @@ void WorldSocket::tryParsePackets() {
         try {
             std::vector<uint8_t> packetData(payloadLen);
             if (payloadLen > 0) {
-                std::memcpy(packetData.data(), receiveBuffer.data() + parseOffset + 4, payloadLen);
+                std::memcpy(packetData.data(), receiveBuffer.data() + parseOffset + headerBytes, payloadLen);
             }
             // Queue packet; callbacks run after buffer state is finalized.
             parsedPackets->emplace_back(opcode, std::move(packetData));

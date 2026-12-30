@@ -1086,6 +1086,7 @@ set(WOWEE_HEADERS
     include/network/packet.hpp
     include/network/tcp_socket.hpp
     include/network/world_socket.hpp
+    include/network/world_packet_header.hpp
     include/network/net_platform.hpp
 
     include/platform/process.hpp
