@@ -258,3 +258,19 @@ TEST_CASE("the placeholder a remembered password shows survives being stored",
     REQUIRE(e.codepointCount() == 8);
     REQUIRE(e.text() == "\x01\x01\x01\x01\x01\x01\x01\x01");
 }
+
+TEST_CASE("Character names count letters independently of their UTF-8 width") {
+    TextEdit name(48, 12);
+    CHECK(name.insert("Янтарис"));
+    CHECK(name.text() == "Янтарис");
+    name.selectAll();
+    CHECK(name.insert("АБВГДЕЁЖЗИЙКЛ"));
+    CHECK(name.text() == "АБВГДЕЁЖЗИЙК");
+    CHECK_FALSE(name.insert("л"));
+    name.setCaret(2);
+    name.setCaret(6, true);
+    CHECK(name.insert("яяя"));
+    CHECK(name.text() == "АяяГДЕЁЖЗИЙК");
+    name.setText("abcdefghijklm");
+    CHECK(name.text() == "abcdefghijkl");
+}

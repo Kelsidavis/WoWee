@@ -37,7 +37,7 @@ public:
 private:
     /// WoW allows twelve characters in a name. See paper_ui.hpp for why this
     /// screen draws its own box around them rather than asking ImGui for one.
-    TextEdit name_{12};
+    TextEdit name_{48, 12};
     /// The controls, and the frame-to-frame state behind them.
     PaperUI ui_;
     int raceIndex = 0;

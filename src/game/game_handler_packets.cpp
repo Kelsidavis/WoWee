@@ -75,6 +75,7 @@ bool isAuthCharPipelineOpcode(LogicalOpcode op) {
         case Opcode::SMSG_CLIENTCACHE_VERSION:
         case Opcode::SMSG_TUTORIAL_FLAGS:
         case Opcode::SMSG_WARDEN_DATA:
+        case Opcode::SMSG_SET_PLAYER_DECLINED_NAMES_RESULT:
         case Opcode::SMSG_CHAR_ENUM:
         case Opcode::SMSG_CHAR_CREATE:
         case Opcode::SMSG_CHAR_DELETE:
@@ -171,6 +172,13 @@ void GameHandler::registerCoreOpcodes() {
             }
         }
         if (charDeleteCallback_) charDeleteCallback_(success, msg);
+    };
+    dispatchTable_[Opcode::SMSG_SET_PLAYER_DECLINED_NAMES_RESULT] = [this](network::Packet& packet) {
+        if (state != WorldState::CHAR_LIST_RECEIVED || !declinedNames_.receive(packet)) return;
+        if (declinedNames_.state == DeclinedNamesRequest::State::Accepted) {
+            for (auto& c : characters)
+                if (c.guid == declinedNames_.guid) c.flags |= characterFlagDeclined;
+        }
     };
     dispatchTable_[Opcode::SMSG_CHAR_ENUM] = [this](network::Packet& packet) {
         if (state == WorldState::CHAR_LIST_REQUESTED)
@@ -3369,7 +3377,6 @@ void GameHandler::registerRemainingOpcodes() {
         Opcode::SMSG_RESET_RANGED_COMBAT_TIMER,
         Opcode::SMSG_SEND_ALL_COMBAT_LOG,
         Opcode::SMSG_SET_EXTRA_AURA_INFO_NEED_UPDATE,
-        Opcode::SMSG_SET_PLAYER_DECLINED_NAMES_RESULT,
         Opcode::SMSG_SET_PROJECTILE_POSITION,
         Opcode::SMSG_SPELL_CHANCE_RESIST_PUSHBACK,
         Opcode::SMSG_SPELL_UPDATE_CHAIN_TARGETS,

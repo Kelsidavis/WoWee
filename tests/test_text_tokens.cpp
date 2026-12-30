@@ -7,6 +7,7 @@
 #include <catch_amalgamated.hpp>
 
 #include "game/text_tokens.hpp"
+#include "game/player_name_forms.hpp"
 
 using namespace wowee;
 
@@ -85,4 +86,99 @@ TEST_CASE("a dollar that means nothing in particular is kept", "[text][tokens]")
     const auto s = nightElfHuntress();
     CHECK(game::resolveTextTokens("It costs $5 and change.", s) == "It costs $5 and change.");
     CHECK(game::resolveTextTokens("Ends with a $", s) == "Ends with a $");
+}
+
+TEST_CASE("declension wrappers keep readable text without the dictionary", "[text][tokens]") {
+    auto s = nightElfHuntress();
+    s.className = "Воин";
+    s.englishClass = "Warrior";
+    CHECK(game::resolveTextTokens("Приветствую тебя, |3-6($c).", s) == "Приветствую тебя, Воин.");
+    CHECK(game::resolveTextTokens("|3-6(Warrior)", s) == "Воин");
+    CHECK(game::resolveTextTokens("|3-2($N) |3-10(Незнакомец)", s) == "Shandris Незнакомец");
+    CHECK(game::resolveTextTokens("|3-6(А) |3-7(Б)", s) == "А Б");
+    CHECK(game::resolveTextTokens("|cffffcc00|3-2($R)|r", s) == "|cffffcc00Night Elf|r");
+    for (const std::string text : {"||3-6(x)", "|3-6(", "|3-1()", "|3-0(x)", "|3-11(x)",
+                                   "|3-9(x", "|3-x(name)", "|3-6(a(b))", "|3-10("})
+        CHECK(game::resolveTextTokens(text, s) == text);
+}
+
+TEST_CASE("postpositions follow the final syllable after substitution", "[text][grammar]") {
+    auto s = nightElfHuntress();
+    s.name = "라면";
+    CHECK(game::resolveTextTokens("$N|1을;를;", s) == "라면을");
+    CHECK(game::resolveTextTokens("나무|1을;를;", s) == "나무를");
+    CHECK(game::resolveTextTokens("|cffffffff라면|r|1은;는;", s) == "|cffffffff라면|r은");
+    CHECK(game::resolveTextTokens("나무|1을;를", s) == "나무|1을;를");
+    CHECK(game::resolveTextTokens("A|1a;b;", s) == "A|1a;b;");
+}
+
+TEST_CASE("contractions respect spacing and quoted pipes", "[text][grammar]") {
+    auto s = nightElfHuntress();
+    s.name = "Éric";
+    CHECK(game::resolveTextTokens("|2 fraise |2avion |2   $N", s) == "de fraise d'avion d'Éric");
+    CHECK(game::resolveTextTokens("||2 avion ||1a;b; |2 ", s) == "||2 avion ||1a;b; |2 ");
+    CHECK(game::resolveTextTokens("|Hfoo:|2 avion|h|2 avion|h", s) == "|Hfoo:|2 avion|hd'avion|h");
+}
+
+
+TEST_CASE("12340 saved player forms win on the next render without changing DeclineName") {
+    game::PlayerNameForms names;
+    game::TextSubject s;
+    s.name = "Янтарис";
+    s.gender = game::Gender::MALE;
+    s.playerForms = &names;
+    s.suggestOwnForms = true;
+    const auto first = game::resolveTextTokens("Письмо |3-2($N)", s);
+    CHECK(first == "Письмо Янтарису");
+    game::NameCases unchanged;
+    unchanged.fill(s.name);
+    names.remember(2, s.name, unchanged);
+    CHECK(game::resolveTextTokens("Письмо |3-2($N)", s) == "Письмо Янтарис");
+    CHECK(game::declineName(s.name, 2, 1).value()[1] == "Янтарису");
+    CHECK(first == "Письмо Янтарису");
+    const game::NameCases other{"Зунара","Зунару","Зунара","Зунаром","Зунаре"};
+    names.remember(3, "Зунар", other);
+    for (unsigned i = 0; i < other.size(); ++i) {
+        const auto prefix = "|3-" + std::to_string(i + 1) + "(";
+        CHECK(game::resolveDisplayGrammar(prefix + "Зунар)", s) == other[i]);
+        CHECK(game::resolveDisplayGrammar(prefix + "|Hplayer:Янтарис:9:WHISPER:Янтарис|h[Зунар]|h)", s)
+              == "|Hplayer:Янтарис:9:WHISPER:Янтарис|h[" + other[i] + "]|h");
+    }
+    CHECK(game::resolveDisplayGrammar("Шепнуть |3-2(Зунар): $N", s) == "Шепнуть Зунару: $N");
+    CHECK(game::resolveDisplayGrammar("Зунар ||3-2(Зунар) |3-6(Зунар)", s) == "Зунар ||3-2(Зунар) Зунар");
+    CHECK(game::resolveDisplayGrammar("|3-2(|Hplayer:Зунар|h[Zondaff]|h)", s) == "|Hplayer:Зунар|h[Zondaff]|h");
+    CHECK(game::resolveDisplayGrammar("|3-2(|Hplayer:Зунар|h[Зунар]", s) == "|3-2(|Hplayer:Зунар|h[Зунар]");
+    CHECK(game::resolveDisplayGrammar("Вы шепчете |3-2(|Hplayer:Зунар:9|h[|cffABC123Зунар|r]|h):", s)
+          == "Вы шепчете |Hplayer:Зунар:9|h[|cffABC123Зунару|r]|h:");
+    names.forget(2, "Зунар");
+    REQUIRE(names.find("Зунар"));
+    names.forget(3, "Зунар");
+    CHECK(game::resolveDisplayGrammar("|3-2(Зунар)", s) == "Зунар");
+    names.clear();
+    CHECK(names.find("Янтарис") == nullptr);
+}
+
+TEST_CASE("word forms are looked up only when the rendered text needs them", "[text][grammar]") {
+    auto s = nightElfHuntress();
+    int calls = 0;
+    s.lookupForm = [&](std::string_view word, unsigned index) {
+        ++calls;
+        CHECK(word == "Hunter");
+        CHECK(index == 6);
+        return std::string("hunter");
+    };
+
+    CHECK(game::resolveTextTokens("$N, $C", s) == "Shandris, Hunter");
+    CHECK(game::resolveTextTokens("$g|3-6($C):hello;", s) == "hello");
+    CHECK(game::resolveDisplayGrammar("||3-6(Hunter)", s) == "||3-6(Hunter)");
+    CHECK(game::resolveDisplayGrammar("|2 avion", s) == "d'avion");
+    CHECK(calls == 0);
+
+    CHECK(game::resolveTextTokens("|3-6($C)", s) == "hunter");
+    CHECK(calls == 1);
+    s.name = "|3-6(Hunter)";
+    CHECK(game::resolveTextTokens("$N", s) == "hunter");
+    CHECK(calls == 2);
+    CHECK(game::resolveDisplayGrammar("|3-6(Hunter)", s) == "hunter");
+    CHECK(calls == 3);
 }

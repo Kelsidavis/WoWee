@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/paper_ui.hpp"
+#include "ui/text_edit.hpp"
 #include "ui/ui_services.hpp"
 #include "game/game_handler.hpp"
 #include <imgui.h>
@@ -58,6 +59,8 @@ public:
      * Reset selection state (e.g., when switching servers)
      */
     void reset() {
+        declineGuid_ = 0;
+        declineSent_ = false;
         selectedCharacterIndex = -1;
         characterSelected = false;
         selectedCharacterGuid = 0;
@@ -95,6 +98,15 @@ public:
     void selectCharacterByName(const std::string& name);
 
 private:
+    void showNameSet(const game::Character& c, int page);
+    [[nodiscard]] bool renderDeclension(game::GameHandler& handler, const game::Character& c, ImVec2 screen);
+    uint64_t declineGuid_ = 0;
+    int declinePage_ = 1, declineCount_ = 0;
+    bool declineSent_ = false;
+    double declineStart_ = 0;
+    std::string declineError_;
+    std::array<TextEdit, 5> declineFields_{TextEdit(60, 15), TextEdit(60, 15), TextEdit(60, 15), TextEdit(60, 15), TextEdit(60, 15)};
+
     UIServices services_;  // Injected service references
 
     // UI state

@@ -919,6 +919,9 @@ TextSubject ChatHandler::monsterLineSubject(const MessageChatData& data) {
         return textSubjectFor(owner_);
     }
     TextSubject subject;
+    const auto reader = textSubjectFor(owner_);
+    subject.playerForms = reader.playerForms;
+    subject.lookupForm = reader.lookupForm;
     if (isPlayerGuid(data.receiverGuid)) {
         if (std::string name = knownPlayerName(data.receiverGuid); !name.empty()) {
             subject.name = std::move(name);

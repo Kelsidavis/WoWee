@@ -1078,6 +1078,7 @@ uint32_t GameHandler::generateClientSeed() {
 void GameHandler::setState(WorldState newState) {
     if (state != newState) {
         LOG_DEBUG("World state: ", static_cast<int>(state), " -> ", static_cast<int>(newState));
+        if (newState != WorldState::CHAR_LIST_RECEIVED) declinedNames_ = {};
         state = newState;
     }
 }

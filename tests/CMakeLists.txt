@@ -373,6 +373,14 @@ wowee_test_link_glm(test_lua_arg_coercion)
 add_test(NAME lua_arg_coercion COMMAND test_lua_arg_coercion)
 register_test_target(test_lua_arg_coercion)
 
+add_executable(test_name_declension test_name_declension.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/name_declension.cpp)
+target_include_directories(test_name_declension PRIVATE ${TEST_INCLUDE_DIRS})
+target_include_directories(test_name_declension SYSTEM PRIVATE ${TEST_SYSTEM_INCLUDE_DIRS})
+target_link_libraries(test_name_declension PRIVATE catch2_main lua51)
+add_test(NAME name_declension COMMAND test_name_declension)
+register_test_target(test_name_declension)
+
 # ── framexml_emit ────────────────────────────────────────────
 # Not a test: a one-file dump of what the emitter produces, for answering
 # questions about emitted Lua without starting the client.
@@ -642,12 +650,15 @@ wowee_add_test(test_chat_types
 wowee_add_test(test_chat_window_background
     SOURCES test_chat_window_background.cpp)
 
+wowee_add_packet_test(test_player_name_forms)
+
 # ── test_text_tokens ────────────────────────────────────────
 # The server writes the player as a blank - "$N, you have done well" - and the
 # client fills it in. Nothing did on the chat path, so every scripted NPC in the
 # game addressed the player as "$N". Pure: the substitution takes the four facts
 # it needs about the reader rather than a client.
-add_executable(test_text_tokens test_text_tokens.cpp ${CMAKE_SOURCE_DIR}/src/game/text_tokens.cpp)
+add_executable(test_text_tokens test_text_tokens.cpp ${CMAKE_SOURCE_DIR}/src/game/text_tokens.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/name_declension.cpp)
 target_include_directories(test_text_tokens PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_text_tokens SYSTEM PRIVATE ${TEST_SYSTEM_INCLUDE_DIRS})
 target_link_libraries(test_text_tokens PRIVATE catch2_main)
@@ -674,6 +685,12 @@ target_include_directories(test_widget_tree SYSTEM PRIVATE ${TEST_SYSTEM_INCLUDE
 target_link_libraries(test_widget_tree PRIVATE catch2_main)
 add_test(NAME widget_tree COMMAND test_widget_tree)
 register_test_target(test_widget_tree)
+
+wowee_add_test(test_declined_names SOURCES
+    test_declined_names.cpp
+    ${CMAKE_SOURCE_DIR}/src/network/packet.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/name_declension.cpp
+)
 
 # ── test_text_edit ──────────────────────────────────────────
 wowee_add_test(test_text_edit SOURCES
@@ -1461,6 +1478,7 @@ register_test_target(test_text_wrap)
 # ── test_text_markup ─────────────────────────────────────────
 add_executable(test_text_markup
     test_text_markup.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/plural_escape.cpp
 )
 target_include_directories(test_text_markup PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_text_markup SYSTEM PRIVATE
@@ -1485,6 +1503,7 @@ register_test_target(test_simple_html)
 # ── test_link_hit ────────────────────────────────────────────
 add_executable(test_link_hit
     test_link_hit.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/plural_escape.cpp
 )
 target_include_directories(test_link_hit PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_link_hit SYSTEM PRIVATE
@@ -1530,6 +1549,7 @@ register_test_target(test_chat_markup_parser)
 add_executable(test_font_em_scale
     test_font_em_scale.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/interface_fonts.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/plural_escape.cpp
 )
 target_include_directories(test_font_em_scale PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_font_em_scale SYSTEM PRIVATE
@@ -1552,6 +1572,7 @@ wowee_add_test(test_quest_text SOURCES test_quest_text.cpp)
 add_executable(test_interface_text_lines
     test_interface_text_lines.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/interface_fonts.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/plural_escape.cpp
 )
 target_include_directories(test_interface_text_lines PRIVATE ${TEST_INCLUDE_DIRS})
 target_include_directories(test_interface_text_lines SYSTEM PRIVATE

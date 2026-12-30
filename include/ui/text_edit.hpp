@@ -24,7 +24,8 @@ namespace wowee::ui {
 class TextEdit {
 public:
     TextEdit() = default;
-    explicit TextEdit(size_t maxBytes) : maxBytes_(maxBytes) {}
+    explicit TextEdit(size_t maxBytes, size_t maxChars = 0)
+        : maxBytes_(maxBytes), maxChars_(maxChars) {}
 
     // ---- contents -------------------------------------------------------
 
@@ -105,6 +106,7 @@ private:
     /// One byte short of the 256-byte fields the login screen keeps, so a
     /// full field still has room for its terminator when it is copied out.
     size_t maxBytes_ = 255;
+    size_t maxChars_ = 0; // Optional codepoint limit in addition to the byte budget.
 };
 
 } // namespace wowee::ui

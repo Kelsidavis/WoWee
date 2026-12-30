@@ -589,9 +589,11 @@ CHECKS = [
     # pushed to the game each frame beside setAutoLoot and setAutoRepair - a
     # client setting, not a capability FrameXML is missing. Twenty-four on
     # 2026-12-22, with more of those windows gone; the twenty-fifth is the one
-    # to look at.
+    # to look at. Twenty-six with declined names: submitDeclinedNames
+    # and declinedNamesRequest are used only by character selection, before
+    # FrameXML loads. Keep both visible in the report alongside selectCharacter.
     ("framexml_unreachable_verbs.py",
-     r"^(\d+) verbs this client's own windows can reach", 24,
+     r"^(\d+) verbs this client's own windows can reach", 26,
      "verbs only this client's own windows could reach"),
     # Emote tokens FrameXML can hand DoEmote that it cannot answer. One,
     # named "unused", which is a placeholder in FrameXML's own list. It was

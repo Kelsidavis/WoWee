@@ -666,6 +666,7 @@ set(WOWEE_SOURCES
     src/game/game_handler_packets.cpp
     src/game/game_handler_callbacks.cpp
     src/game/chat_handler.cpp
+    src/game/name_declension.cpp
     src/game/text_tokens.cpp
     src/game/text_tokens_subject.cpp
     src/game/movement_handler.cpp
@@ -2061,6 +2062,7 @@ if(STORMLIB_LIBRARY AND STORMLIB_INCLUDE_DIR AND SDL3_FOUND AND EXISTS ${IMGUI_D
         src/ui/paper_ui.cpp
         src/ui/text_edit.cpp
         src/ui/interface_fonts.cpp
+        src/ui/plural_escape.cpp
         src/pipeline/asset_inventory.cpp
         src/rendering/m2_model_classifier.cpp
         tools/asset_extract/extractor.cpp

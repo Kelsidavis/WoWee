@@ -1,5 +1,6 @@
 // DBC binary parsing tests with synthetic data
 #include <catch_amalgamated.hpp>
+#include "game/declined_words.hpp"
 #include "pipeline/dbc_loader.hpp"
 #include "pipeline/dbc_layout.hpp"
 #include <cstring>
@@ -506,4 +507,38 @@ TEST_CASE("Spell.dbc's created item comes from CREATE_ITEM and CREATE_ITEM_2", "
     CHECK(wowee::pipeline::spellCreatedItem(dbc, 0, effectFields, itemTypeFields) == 2840);
     CHECK(wowee::pipeline::spellCreatedItem(dbc, 1, effectFields, itemTypeFields) == 39900);
     CHECK(wowee::pipeline::spellCreatedItem(dbc, 2, effectFields, itemTypeFields) == 0);
+}
+
+TEST_CASE("Russian case indices join by word ID, not row number", "[dbc][declension]") {
+    auto words = std::make_shared<DBCFile>();
+    auto cases = std::make_shared<DBCFile>();
+    using namespace std::string_literals;
+    REQUIRE(words->load(buildSyntheticDBC(1, 2, {{42, 1}}, "\0Воин\0"s)));
+    REQUIRE(cases->load(buildSyntheticDBC(4, 4, {
+        {7,42,6,1}, {8,42,2,10}, {9,77,1,1}, {10,42,0,1}
+    }, "\0воин\0воину\0"s)));
+    wowee::game::DeclinedWords table(words, cases);
+    CHECK(table.lookup("Воин", 6) == "воин");
+    CHECK(table.lookup("Воин", 2) == "воину");
+    CHECK(table.lookup("Воин", 1).empty());
+    CHECK(table.lookup("Воин", 0).empty());
+    CHECK(table.lookup("Воин", 11).empty());
+    CHECK(table.lookup("Друг", 6).empty());
+}
+
+TEST_CASE("profile locale selects the DBC column before gender fallback", "[dbc][grammar]") {
+    using namespace std::string_literals;
+    using Words = wowee::game::DeclinedWords;
+    using wowee::game::Gender;
+    auto file = std::make_shared<DBCFile>();
+    std::vector<uint32_t> row(55);
+    row[0] = 1;
+    row[5] = 1;
+    row[6] = 4;
+    row[23] = 7;
+    REQUIRE(file->load(buildSyntheticDBC(1, 55, {row}, "\0ko\0fr\0FR\0"s)));
+    CHECK(Words::characterName(file, 1, Gender::FEMALE, 4, Words::localeSlot("koKR")) == "ko");
+    CHECK(Words::characterName(file, 1, Gender::FEMALE, 4, Words::localeSlot("frFR")) == "FR");
+    CHECK(Words::characterName(file, 1, Gender::MALE, 4, Words::localeSlot("frFR")) == "fr");
+    CHECK(Words::characterName(file, 1, Gender::MALE, 4, Words::localeSlot("xxXX")).empty());
 }

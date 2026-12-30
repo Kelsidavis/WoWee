@@ -2,6 +2,7 @@
 #include "ui/link_hit.hpp"
 #include "ui/text_markup.hpp"
 #include "ui/plural_escape.hpp"
+#include "game/text_tokens.hpp"
 #include "ui/widget_tree.hpp"
 #include "ui/interface_fonts.hpp"
 #include "ui/ui_colors.hpp"
@@ -1442,6 +1443,17 @@ int lua_Frame_SetWheelEnabled(lua_State* L) {
 // Chat. AddMessage was a name in the method list and nothing else, so every
 // line the interface was handed went nowhere: the frame received the events,
 // formatted the text, and dropped it.
+// Render only here. CHAT_MSG_* arguments, link destinations and user edits
+// retain their original bytes. In particular "$N" is literal in widget text.
+static std::string displayText(lua_State* L, const char* text) {
+    auto shown = wowee::ui::resolvePluralEscapes(text);
+    if (wowee::game::hasGrammarEscape(shown)) {
+        if (auto* gh = wowee::addons::getGameHandler(L))
+            return wowee::game::resolveDisplayGrammar(shown, wowee::game::textSubjectFor(*gh));
+    }
+    return shown;
+}
+
 int lua_MessageFrame_AddMessage(lua_State* L) {
     auto* w = widgetOf(L, 1);
     if (!w) return 0;
@@ -1450,7 +1462,9 @@ int lua_MessageFrame_AddMessage(lua_State* L) {
     // strings too - "you may not do that for another %d |4second:seconds;" -
     // and a message frame never passes through SetText, so resolving it there
     // alone would have left every one of these lines showing the escape.
-    m.text = wowee::ui::resolvePluralEscapes(luaL_optstring(L, 2, ""));
+    const char* raw = luaL_optstring(L, 2, "");
+    m.text = displayText(L, raw);
+    if (m.text != raw) m.original = raw;
     // WoW's colours are optional and default to the frame's own.
     m.color[0] = static_cast<float>(luaL_optnumber(L, 3, w->color[0]));
     m.color[1] = static_cast<float>(luaL_optnumber(L, 4, w->color[1]));
@@ -1513,7 +1527,7 @@ int lua_MessageFrame_GetMessageInfo(lua_State* L) {
     }
     if (!found) return 0;
     const auto& m = *found;
-    lua_pushstring(L, m.text.c_str());
+    lua_pushstring(L, m.source().c_str());
     lua_pushnumber(L, m.accessId);
     lua_pushnumber(L, m.lineId);
     if (!m.hasExtra)          lua_pushnil(L);
@@ -3771,7 +3785,7 @@ int lua_FontString_SetText(lua_State* L) {
     // which costs far more than the empty label does: one such call took out
     // chatconfigframe's whole OnEvent.
     const char* text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
-    const std::string shown = wowee::ui::resolvePluralEscapes(text);
+    const std::string shown = displayText(L, text);
     if (auto* w = widgetOf(L, 1)) w->text = shown;
     // GetText answers what was set, not what is drawn. WoW resolves the escape
     // on the way to the screen and hands the original back, and FrameXML reads

@@ -462,6 +462,10 @@ struct Widget {
         bool extraIsNumber = false;
         double extraNumber = 0.0;
         std::string extra;
+        // GetMessageInfo returns the input, even when the displayed text
+        // has already been inflected. Save a second string only on change.
+        std::string original;
+        [[nodiscard]] const std::string& source() const { return original.empty() ? text : original; }
     };
     std::deque<Message> messages;
     /// How long a message stays before it fades out, in seconds, and how long
