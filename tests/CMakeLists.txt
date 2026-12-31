@@ -1079,6 +1079,11 @@ wowee_add_packet_test(test_gameobject_query_layout)
 # all. Same link set as test_char_enum_layout, and for the same reason.
 wowee_add_packet_test(test_guild_roster_layout)
 
+# ── test_initial_spells ────────────────────────────────────────────────
+# SMSG_INITIAL_SPELLS past 1024 spells, where the parser used to stop and read
+# the rest of them as cooldowns.
+wowee_add_packet_test(test_initial_spells)
+
 # ── test_char_enum_layout ──────────────────────────────────────────────
 # SMSG_CHAR_ENUM, parsed by three separate functions with no coverage at all.
 # Links the same set test_taxi_packets does: the classic and TBC parsers pull

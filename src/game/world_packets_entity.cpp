@@ -1052,24 +1052,17 @@ bool InitialSpellsParser::parse(network::Packet& packet, InitialSpellsData& data
     data.talentSpec = packet.readUInt8();
     uint16_t spellCount = packet.readUInt16();
 
-    // Cap spell count to prevent excessive iteration.
-    // WotLK characters with all ranks, mounts, professions, and racials can
-    // know 400-600 spells; 1024 covers all practical cases with headroom.
-    constexpr uint16_t kMaxSpells = 1024;
-    if (spellCount > kMaxSpells) {
-        LOG_WARNING("SMSG_INITIAL_SPELLS: spellCount=", spellCount, " exceeds max ", kMaxSpells,
-                    ", capping");
-        spellCount = kMaxSpells;
-    }
-
+    // No limit of our own. The count is sixteen bits and every read below is
+    // checked against what is left, and stopping early leaves the rest of the
+    // spells to be read as the cooldown count and the cooldowns.
     LOG_DEBUG("SMSG_INITIAL_SPELLS: spellCount=", spellCount,
               vanillaFormat ? " (uint16 spell format)" : " (uint32 spell format)");
 
-    data.spellIds.reserve(spellCount);
+    // Classic/TBC spell: spellId(2) + slot/unknown(2) = 4 bytes
+    // WotLK spell: spellId(4) + unknown(2) = 6 bytes
+    const size_t spellEntrySize = vanillaFormat ? 4 : 6;
+    data.spellIds.reserve(std::min<size_t>(spellCount, packet.getRemainingSize() / spellEntrySize));
     for (uint16_t i = 0; i < spellCount; ++i) {
-        // Classic/TBC spell: spellId(2) + slot/unknown(2) = 4 bytes
-        // WotLK spell: spellId(4) + unknown(2) = 6 bytes
-        size_t spellEntrySize = vanillaFormat ? 4 : 6;
         if (!packet.hasRemaining(spellEntrySize)) {
             LOG_WARNING("SMSG_INITIAL_SPELLS: spell ", i, " truncated (", spellCount, " expected)");
             break;
@@ -1097,21 +1090,11 @@ bool InitialSpellsParser::parse(network::Packet& packet, InitialSpellsData& data
 
     uint16_t cooldownCount = packet.readUInt16();
 
-    // Cap cooldown count to prevent excessive iteration.
-    // Some servers include entries for all spells (even with zero remaining time)
-    // to communicate category cooldown data, so the count can be high.
-    constexpr uint16_t kMaxCooldowns = 1024;
-    if (cooldownCount > kMaxCooldowns) {
-        LOG_WARNING("SMSG_INITIAL_SPELLS: cooldownCount=", cooldownCount, " exceeds max ", kMaxCooldowns,
-                    ", capping");
-        cooldownCount = kMaxCooldowns;
-    }
-
-    data.cooldowns.reserve(cooldownCount);
+    // Classic/TBC cooldown: spellId(2) + itemId(2) + categoryId(2) + cooldownMs(4) + categoryCooldownMs(4) = 14 bytes
+    // WotLK cooldown: spellId(4) + itemId(2) + categoryId(2) + cooldownMs(4) + categoryCooldownMs(4) = 16 bytes
+    const size_t cooldownEntrySize = vanillaFormat ? 14 : 16;
+    data.cooldowns.reserve(std::min<size_t>(cooldownCount, packet.getRemainingSize() / cooldownEntrySize));
     for (uint16_t i = 0; i < cooldownCount; ++i) {
-        // Classic/TBC cooldown: spellId(2) + itemId(2) + categoryId(2) + cooldownMs(4) + categoryCooldownMs(4) = 14 bytes
-        // WotLK cooldown: spellId(4) + itemId(2) + categoryId(2) + cooldownMs(4) + categoryCooldownMs(4) = 16 bytes
-        size_t cooldownEntrySize = vanillaFormat ? 14 : 16;
         if (!packet.hasRemaining(cooldownEntrySize)) {
             LOG_WARNING("SMSG_INITIAL_SPELLS: cooldown ", i, " truncated (", cooldownCount, " expected)");
             break;
