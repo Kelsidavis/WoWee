@@ -423,9 +423,11 @@ public:
      * @param origin Ray origin (e.g., character head position)
      * @param direction Ray direction (normalized)
      * @param maxDistance Maximum ray distance to check
+     * @param outNormal When given, the surface's world normal, turned upward
      * @return Distance to first intersection, or maxDistance if no hit
      */
-    float raycastBoundingBoxes(const glm::vec3& origin, const glm::vec3& direction, float maxDistance) const;
+    float raycastBoundingBoxes(const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
+                               glm::vec3* outNormal = nullptr) const;
 
     /**
      * Limit expensive collision/raycast queries to objects near a focus point.

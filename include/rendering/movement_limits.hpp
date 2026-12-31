@@ -181,6 +181,51 @@ inline bool wmoFloorIsWayIn(float terrainZ, float feetZ, float stepUpBudget) {
     return terrainOutOfReach(terrainZ, feetZ, stepUpBudget);
 }
 
+/// Where a step taken in flight ends, when it would end above a ceiling.
+///
+/// Wall collision leaves out surfaces flat enough to stand on, because the
+/// floor pick answers for those - from above. From below nothing did, and a
+/// flying mount climbed through every storey of a tower.
+///
+/// `cast(origin, direction, reach)` answers the nearest surface along a ray as
+/// a distance and an upward normal, or nothing. The step is cast from the
+/// middle of the body, so a sloping ceiling flown into sideways turns it along
+/// the slope, and then what is over the head takes back any climb there is no
+/// room for. It never pushes the feet below where they were, so standing under
+/// something low is not being held down.
+template <typename CastFn>
+glm::vec3 flightStepUnderCeiling(CastFn&& cast, const glm::vec3& from, const glm::vec3& to,
+                                 float bodyHeight) {
+    const glm::vec3 up(0.0f, 0.0f, 1.0f);
+    const glm::vec3 middle(0.0f, 0.0f, 0.5f * bodyHeight);
+    constexpr float kClearance = 0.3f;
+
+    glm::vec3 end = to;
+    const glm::vec3 step = to - from;
+    const float length = glm::length(step);
+    if (length < 1e-4f) return to;
+    const glm::vec3 direction = step / length;
+    if (const auto hit = cast(from + middle, direction, length + kClearance);
+        hit && isWalkableNormal(hit->normal.z) && glm::dot(direction, hit->normal) > 0.0f) {
+        const float free = std::clamp(hit->distance - kClearance, 0.0f, length);
+        glm::vec3 rest = direction * (length - free);
+        rest -= std::max(0.0f, glm::dot(rest, hit->normal)) * hit->normal;
+        end = from + direction * free + rest;
+    }
+
+    if (end.z > from.z) {
+        const float headroom = bodyHeight - middle.z;
+        // From the height the step started at, so a fast climb cannot start the
+        // cast on the far side of the ceiling.
+        const glm::vec3 under(end.x, end.y, from.z);
+        const float climb = end.z - from.z;
+        if (const auto hit = cast(under + middle, up, headroom + climb)) {
+            end.z = from.z + std::clamp(hit->distance - headroom, 0.0f, climb);
+        }
+    }
+    return end;
+}
+
 /// The floor a player entering the world stands on: the one nearest the height
 /// the server gave. The highest within reach is the storey above, or the hill
 /// over a cave, as often as it is the right one.

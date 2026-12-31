@@ -4303,7 +4303,8 @@ bool WMORenderer::isInsideInteriorWMO(float glX, float glY, float glZ) const {
     return isInsideWMOGroups(glX, glY, glZ, /*interiorOnly=*/true, nullptr);
 }
 
-float WMORenderer::raycastBoundingBoxes(const glm::vec3& origin, const glm::vec3& direction, float maxDistance) const {
+float WMORenderer::raycastBoundingBoxes(const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
+                                        glm::vec3* outNormal) const {
     QueryTimer timer(&queryTimeMs, &queryCallCount);
     float closestHit = maxDistance;
     // The camera is a solid sphere and every solid surface stops it: floors and
@@ -4426,6 +4427,11 @@ float WMORenderer::raycastBoundingBoxes(const glm::vec3& origin, const glm::vec3
                 if (worldDist < MIN_HIT_DISTANCE) continue;
                 if (worldDist < closestHit && worldDist <= maxDistance) {
                     closestHit = worldDist;
+                    if (outNormal) {
+                        const glm::vec3 n = glm::normalize(
+                            glm::vec3(instance.modelMatrix * glm::vec4(triNormal, 0.0f)));
+                        *outNormal = n.z < 0.0f ? -n : n;
+                    }
                 }
             }
         }

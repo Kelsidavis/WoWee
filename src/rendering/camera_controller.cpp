@@ -780,6 +780,25 @@ glm::vec3 CameraController::moveFollowedCharacter(float /*deltaTime*/, FrameInpu
                     targetPos = slid;
                 }
             }
+            // And a ceiling holds it down - see flightStepUnderCeiling.
+            if (wmoRenderer) {
+                struct Surface {
+                    float distance;
+                    glm::vec3 normal;
+                };
+                const float bodyHeight =
+                    kPivotReferenceHeight + (mounted_ ? mountHeightOffset_ : 0.0f);
+                targetPos = movement::flightStepUnderCeiling(
+                    [this](const glm::vec3& origin, const glm::vec3& direction,
+                           float reach) -> std::optional<Surface> {
+                        glm::vec3 normal(0.0f, 0.0f, 1.0f);
+                        const float d =
+                            wmoRenderer->raycastBoundingBoxes(origin, direction, reach, &normal);
+                        if (d >= reach) return std::nullopt;
+                        return Surface{.distance = d, .normal = normal};
+                    },
+                    flightFrom, targetPos, bodyHeight);
+            }
             // Skip all ground physics - go straight to collision/WMO sections
         } else {
 

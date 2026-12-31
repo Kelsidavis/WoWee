@@ -277,3 +277,66 @@ TEST_CASE("Entering the world stands on the floor nearest the server height", "[
     CHECK(entryFloor(10.0f, {std::nullopt, std::nullopt, 8.0f}) == 8.0f);
     CHECK_FALSE(entryFloor(10.0f, {std::nullopt, std::nullopt, std::nullopt}).has_value());
 }
+
+TEST_CASE("A flying mount does not climb through a ceiling", "[movement][flight]") {
+    using wowee::rendering::movement::flightStepUnderCeiling;
+    struct Hit {
+        float distance;
+        glm::vec3 normal;
+    };
+    constexpr float kBody = 4.0f;
+    // A plane through `point` facing up by `n`, seen from either side.
+    const auto plane = [](glm::vec3 point, glm::vec3 n) {
+        n = glm::normalize(n);
+        return [=](const glm::vec3& o, const glm::vec3& d, float reach) -> std::optional<Hit> {
+            const float along = glm::dot(d, n);
+            if (std::abs(along) < 1e-5f) return std::nullopt;
+            const float t = glm::dot(point - o, n) / along;
+            if (t < 0.0f || t >= reach) return std::nullopt;
+            return Hit{t, n};
+        };
+    };
+    const auto flat = plane({0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 1.0f});
+
+    SECTION("a climb stops with the head under it, however fast") {
+        for (float speed : {0.5f, 3.0f, 40.0f}) {
+            glm::vec3 at(0.0f, 0.0f, 3.0f);
+            for (int i = 0; i < 100; ++i) {
+                at = flightStepUnderCeiling(flat, at, at + glm::vec3(0.0f, 0.0f, speed), kBody);
+            }
+            CHECK(at.z == Catch::Approx(6.0f).margin(1e-3));
+        }
+    }
+
+    SECTION("climbing forward slides along it") {
+        const glm::vec3 end = flightStepUnderCeiling(flat, glm::vec3(0.0f, 0.0f, 6.0f),
+                                                     glm::vec3(1.0f, 0.0f, 7.0f), kBody);
+        CHECK(end.x == Catch::Approx(1.0f).margin(1e-3));
+        CHECK(end.z == Catch::Approx(6.0f).margin(1e-3));
+    }
+
+    SECTION("a sloping ceiling flown into level turns the step down it") {
+        const auto slope = plane({0.0f, 0.0f, 10.0f}, {0.5f, 0.0f, 1.0f});
+        glm::vec3 at(0.0f, 0.0f, 3.0f);
+        for (int i = 0; i < 60; ++i) {
+            at = flightStepUnderCeiling(slope, at, at + glm::vec3(0.5f, 0.0f, 0.0f), kBody);
+            CHECK(at.z + 0.5f * kBody < 10.0f - 0.5f * at.x);
+        }
+        CHECK(at.x > 10.0f);
+    }
+
+    SECTION("less room than the body needs holds nobody down") {
+        const glm::vec3 from(0.0f, 0.0f, 7.0f);
+        CHECK(flightStepUnderCeiling(flat, from, from + glm::vec3(1.0f, 0.0f, 0.0f), kBody).z == 7.0f);
+        CHECK(flightStepUnderCeiling(flat, from, from + glm::vec3(0.0f, 0.0f, 1.0f), kBody).z == 7.0f);
+        CHECK(flightStepUnderCeiling(flat, from, from - glm::vec3(0.0f, 0.0f, 1.0f), kBody).z == 6.0f);
+    }
+
+    SECTION("open sky, and a floor below, change nothing") {
+        const glm::vec3 above(0.0f, 0.0f, 12.0f);
+        CHECK(flightStepUnderCeiling(flat, above, above + glm::vec3(1.0f, 0.0f, 3.0f), kBody) ==
+              above + glm::vec3(1.0f, 0.0f, 3.0f));
+        CHECK(flightStepUnderCeiling(flat, above, above - glm::vec3(0.0f, 0.0f, 1.0f), kBody) ==
+              above - glm::vec3(0.0f, 0.0f, 1.0f));
+    }
+}
