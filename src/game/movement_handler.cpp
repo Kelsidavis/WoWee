@@ -491,6 +491,17 @@ bool MovementHandler::restoreWorldTransferFallbackIfNearOrigin(const char* conte
 // sendMovement
 // ============================================================
 
+void MovementHandler::endFall() {
+    movementInfo.flags &= ~static_cast<uint32_t>(MovementFlags::FALLING);
+    isFalling_ = false;
+    fallStartMs_ = 0;
+    movementInfo.fallTime = 0;
+    movementInfo.jumpVelocity = 0.0f;
+    movementInfo.jumpSinAngle = 0.0f;
+    movementInfo.jumpCosAngle = 0.0f;
+    movementInfo.jumpXYSpeed = 0.0f;
+}
+
 void MovementHandler::setFlightAirborne(bool airborne) {
     const uint32_t canFly = static_cast<uint32_t>(MovementFlags::CAN_FLY);
     const uint32_t flying = static_cast<uint32_t>(MovementFlags::FLYING);
@@ -498,7 +509,11 @@ void MovementHandler::setFlightAirborne(bool airborne) {
     const bool now = (movementInfo.flags & flying) != 0;
     if (airborne == now) return;
     if (airborne) {
+        // In the air without a climb: off a ledge, or logged in up there. No
+        // START_ASCEND goes out for either, so the heartbeat says it.
+        endFall();
         movementInfo.flags |= flying;
+        sendMovement(Opcode::MSG_MOVE_HEARTBEAT);
         return;
     }
     // Landed. Said with a heartbeat, which carries the flags and is never
@@ -638,14 +653,7 @@ void MovementHandler::sendMovement(Opcode opcode) {
                                     static_cast<uint32_t>(MovementFlags::TURN_RIGHT));
             break;
         case Opcode::MSG_MOVE_FALL_LAND:
-            movementInfo.flags &= ~static_cast<uint32_t>(MovementFlags::FALLING);
-            isFalling_ = false;
-            fallStartMs_ = 0;
-            movementInfo.fallTime = 0;
-            movementInfo.jumpVelocity = 0.0f;
-            movementInfo.jumpSinAngle = 0.0f;
-            movementInfo.jumpCosAngle = 0.0f;
-            movementInfo.jumpXYSpeed = 0.0f;
+            endFall();
             break;
         case Opcode::MSG_MOVE_HEARTBEAT:
             timeSinceLastMoveHeartbeat_ = 0.0f;
@@ -675,14 +683,7 @@ void MovementHandler::sendMovement(Opcode opcode) {
             // Entering water ends a fall, and nothing else would: FALL_LAND is
             // sent on touching ground and a swimmer never touches it, so a
             // jump into a lake left FALLING set with fallTime still climbing.
-            movementInfo.flags &= ~static_cast<uint32_t>(MovementFlags::FALLING);
-            isFalling_ = false;
-            fallStartMs_ = 0;
-            movementInfo.fallTime = 0;
-            movementInfo.jumpVelocity = 0.0f;
-            movementInfo.jumpSinAngle = 0.0f;
-            movementInfo.jumpCosAngle = 0.0f;
-            movementInfo.jumpXYSpeed = 0.0f;
+            endFall();
             break;
         case Opcode::MSG_MOVE_STOP_SWIM:
             movementInfo.flags &= ~static_cast<uint32_t>(MovementFlags::SWIMMING);

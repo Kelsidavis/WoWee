@@ -29,6 +29,8 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- A flying mount that lands somewhere high flies on when it rides off the edge, where it fell with its wings folded until space was pressed (#239)
+
 - NPCs that ride a mount are drawn on it, as other players are, on every expansion. The mount follows its rider, walks, runs or flies with them and goes when they dismount (#235)
 
 - Flying creatures fly. The drakes around Wyrmrest Temple stood on the air with folded wings; the client now reads the flight mark on a creature's path, levitation, hover and, on WotLK, the server's animation tier, and uses the flying stand, walk and run of models that have them (#230)

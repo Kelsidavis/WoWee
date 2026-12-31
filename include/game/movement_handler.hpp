@@ -191,6 +191,8 @@ public:
     /// reads flight from. Only while flight is allowed: a FLYING the server
     /// set by itself is left alone.
     void setFlightAirborne(bool airborne);
+    /// Clears FALLING and the jump data that goes with it.
+    void endFall();
     /// Where the last movement packet that went out put the player, in
     /// canonical coordinates - which is where the server has them - and false
     /// before any has.

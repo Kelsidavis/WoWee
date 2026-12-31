@@ -246,4 +246,16 @@ glm::vec3 flightStepUnderCeiling(CastFn&& cast, const glm::vec3& from, const glm
     return !floorZ || serverZ - *floorZ > kStandingSlack;
 }
 
+/// Whether a player who may fly and has lost the ground takes off rather than
+/// falls: riding off a ledge is flying on from it. `floorZ` is the floor below,
+/// or nothing when none has been found for longer than a seam between floors.
+///
+/// Not for a bump at riding speed, which breaks contact for a frame or two, nor
+/// for a drop short enough to step down.
+[[nodiscard]] inline bool ledgeTakesOff(float feetZ, std::optional<float> floorZ,
+                                        float airborneSeconds) {
+    constexpr float kBumpSeconds = 0.15f;
+    return airborneSeconds >= kBumpSeconds && entersWorldFlying(feetZ, floorZ);
+}
+
 } // namespace wowee::rendering::movement

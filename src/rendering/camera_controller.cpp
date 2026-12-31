@@ -2544,6 +2544,20 @@ void CameraController::updateThirdPersonCamera(float deltaTime, FrameInput& f) {
         std::abs(targetPos.z - lastGroundZ) < 0.3f) {
         flightAirborne_ = false;
         LOG_WARNING("Flight: landed");
+    } else if (flyingActive_ && !flightAirborne_ && !grounded && !swimming &&
+               !externalFollow_ && !seatedInChair_ && !knockbackActive_ &&
+               verticalVelocity <= 0.0f &&
+               (hasRealGround_ || noGroundTimer_ >= NO_GROUND_GRACE) &&
+               !groundNotStreamedYet(targetPos.x, targetPos.y) &&
+               movement::ledgeTakesOff(
+                   targetPos.z,
+                   hasRealGround_ ? std::optional<float>(lastGroundZ) : std::nullopt,
+                   airborneSeconds_)) {
+        // Off a ledge. Space was the only way back into the air, so a mount
+        // that had touched down anywhere high fell from it.
+        flightAirborne_ = true;
+        verticalVelocity = 0.0f;
+        LOG_WARNING("Flight: took off from a ledge");
     }
     updateOrbitCamera(deltaTime, f, targetPos);
 }

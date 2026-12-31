@@ -268,6 +268,14 @@ TEST_CASE("Logging in above the floor is logging in flying", "[movement][flight]
     CHECK_FALSE(entersWorldFlying(51.0f, 52.0f));
 }
 
+TEST_CASE("Riding a flying mount off a ledge flies on from it", "[movement][flight]") {
+    using wowee::rendering::movement::ledgeTakesOff;
+    CHECK(ledgeTakesOff(120.0f, 52.0f, 0.2f));
+    CHECK(ledgeTakesOff(120.0f, std::nullopt, 0.6f));
+    CHECK_FALSE(ledgeTakesOff(120.0f, 52.0f, 0.02f)); // a bump, or a seam in the floor
+    CHECK_FALSE(ledgeTakesOff(53.0f, 52.0f, 0.5f));   // a drop to step down
+}
+
 TEST_CASE("Entering the world stands on the floor nearest the server height", "[movement]") {
     using wowee::rendering::movement::entryFloor;
     // Upstairs in a tavern: terrain below, this floor, the next one up.
