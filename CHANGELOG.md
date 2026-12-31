@@ -29,6 +29,18 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Guild rosters over 1000 members are read whole. The list stopped at 1000, and members after that were missing from it and from the online count. Offline members show the zone they logged out in (#225)
+
+- A flying mount still flies after logging out and back in, and a character that logged out in the air comes back in the air. Slow fall, water walking and hover are kept as well (#228)
+
+- Buttons draw their text in the font, colour and alignment the interface declares for them. Most drew it in the default font, white and centred, gossip options among them. Innkeeper and spirit healer options show their icon (#234)
+
+- Other players stay in the saddle while their mount moves, where they sank through it, and sit at the height the mount's model gives (#237)
+
+- Party members show their name instead of "Unknown" (#238), and a party no longer stays on screen after switching to a character that is not in it
+
+- Characters with more than 1024 spells have all of them. The rest were read as cooldowns
+
 - Packets over 32 KB from a 3.3.5a server no longer drop the connection. The server marks them with a third size byte, which the client did not read; it logged `World packet framing desync: oversized packet` and disconnected (#224)
 
 - The Warden warnings in the log say when hash requests go unanswered because `WOWEE_WARDEN_ANSWER_HASH=0` is set. They named only a missing `.cr` file. The `packetsAfterGate` count, which was always 0, is gone from the log (#224)
