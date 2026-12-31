@@ -1,7 +1,9 @@
 #pragma once
 
-#include <optional>
+#include <algorithm>
 #include <cmath>
+#include <initializer_list>
+#include <optional>
 #include <glm/glm.hpp>
 
 namespace wowee::rendering::movement {
@@ -177,6 +179,18 @@ inline float floorArbitrationAnchor(bool grounded, float feetZ, float lastGround
 /// ramp a tunnel. Where the player is standing answers it and the gap does not.
 inline bool wmoFloorIsWayIn(float terrainZ, float feetZ, float stepUpBudget) {
     return terrainOutOfReach(terrainZ, feetZ, stepUpBudget);
+}
+
+/// The floor a player entering the world stands on: the one nearest the height
+/// the server gave. The highest within reach is the storey above, or the hill
+/// over a cave, as often as it is the right one.
+[[nodiscard]] inline std::optional<float> entryFloor(
+    float serverZ, std::initializer_list<std::optional<float>> floors) {
+    std::optional<float> best;
+    for (const auto& floor : floors) {
+        if (floor && (!best || std::abs(*floor - serverZ) < std::abs(*best - serverZ))) best = floor;
+    }
+    return best;
 }
 
 /// Whether a player who may fly comes into the world already in the air: the

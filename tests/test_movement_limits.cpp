@@ -267,3 +267,13 @@ TEST_CASE("Logging in above the floor is logging in flying", "[movement][flight]
     CHECK_FALSE(entersWorldFlying(52.3f, 52.0f)); // mounted and standing
     CHECK_FALSE(entersWorldFlying(51.0f, 52.0f));
 }
+
+TEST_CASE("Entering the world stands on the floor nearest the server height", "[movement]") {
+    using wowee::rendering::movement::entryFloor;
+    // Upstairs in a tavern: terrain below, this floor, the next one up.
+    CHECK(entryFloor(42.2f, {26.3f, 42.1f, std::nullopt}) == 42.1f);
+    // A cave under a hill.
+    CHECK(entryFloor(10.0f, {22.0f, 9.8f, std::nullopt}) == 9.8f);
+    CHECK(entryFloor(10.0f, {std::nullopt, std::nullopt, 8.0f}) == 8.0f);
+    CHECK_FALSE(entryFloor(10.0f, {std::nullopt, std::nullopt, std::nullopt}).has_value());
+}

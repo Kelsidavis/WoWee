@@ -3471,6 +3471,16 @@ void CameraController::reset() {
 
     glm::vec3 spawnPos = defaultPosition;
 
+    // The floor queries pass over anything away from the collision focus, and
+    // it is still where the last character stood. Left there, the building
+    // under this one is not solid yet, and they are put on the ground below it.
+    if (wmoRenderer) {
+        wmoRenderer->setCollisionFocus(spawnPos, COLLISION_FOCUS_RADIUS_THIRD_PERSON);
+    }
+    if (m2Renderer) {
+        m2Renderer->setCollisionFocus(spawnPos, COLLISION_FOCUS_RADIUS_THIRD_PERSON);
+    }
+
     auto evalFloorAt = [&](float x, float y, float refZ) -> std::optional<float> {
         std::optional<float> terrainH;
         std::optional<float> wmoH;
@@ -3498,7 +3508,32 @@ void CameraController::reset() {
     // position when no WMO floor is found (e.g. WMO not loaded yet in cities).
     // This prevents spawning under WMO cities like Stormwind.
     if (onlineMode) {
-        auto h = evalFloorAt(spawnPos.x, spawnPos.y, spawnPos.z);
+        // From above the feet, for a server height a little under the floor. The
+        // building query weighs what it finds against the feet; the doodad one
+        // answers the highest, so it looks less far up.
+        constexpr float kWmoProbeLift = 4.0f;
+        constexpr float kM2ProbeLift = 2.0f;
+        const auto entryFloorAt = [&](float x, float y) {
+            std::optional<float> terrainH;
+            std::optional<float> wmoH;
+            std::optional<float> m2H;
+            if (terrainManager) terrainH = terrainManager->getHeightAt(x, y);
+            if (wmoRenderer) {
+                wmoH = wmoRenderer->getFloorHeight(x, y, spawnPos.z + kWmoProbeLift, nullptr,
+                                                   spawnPos.z);
+            }
+            if (m2Renderer) m2H = m2Renderer->getFloorHeight(x, y, spawnPos.z + kM2ProbeLift);
+            return movement::entryFloor(spawnPos.z, {terrainH, wmoH, m2H});
+        };
+        auto h = entryFloorAt(spawnPos.x, spawnPos.y);
+        // One ray falls between two planks. Before believing a drop, ask
+        // around the feet.
+        if (!h || spawnPos.z - *h > 1.0f) {
+            for (const glm::vec2& offset : feetCross(0.35f)) {
+                h = movement::entryFloor(
+                    spawnPos.z, {h, entryFloorAt(spawnPos.x + offset.x, spawnPos.y + offset.y)});
+            }
+        }
         flyingActive_ = false;
         flightAirborne_ = false;
         entryFlightPending_ = true;
