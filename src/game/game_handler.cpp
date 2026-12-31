@@ -180,21 +180,35 @@ bool GameHandler::connect(const std::string& host,
 }
 
 void GameHandler::disconnect() {
-    taxiRecoverPending_ = onTaxiFlight_;
     if (socket) {
         socket->disconnect();
         socket.reset();
     }
+    // Warden state is WardenHandler's; this used to clear a second copy of it
+    // that nothing ever filled.
+    if (wardenHandler_) wardenHandler_->reset();
+    pendingIncomingPackets_.clear();
+    clearWorldSession();
+    setState(WorldState::DISCONNECTED);
+    LOG_INFO("Disconnected from world server");
+}
+
+void GameHandler::returnToCharacterList() {
+    clearWorldSession();
+    // Warden and the packet queue belong to the connection, which stays: the
+    // server's next check comes under the same keys.
+    setState(WorldState::READY);
+    requestCharacterList();
+}
+
+void GameHandler::clearWorldSession() {
+    taxiRecoverPending_ = onTaxiFlight_;
     activeCharacterGuid_ = 0;
     guildNameCache_.clear();
     pendingGuildNameQueries_.clear();
     friendGuids_.clear();
     contacts_.clear();
     transportAttachments_.clear();
-    // Warden state is WardenHandler's; this used to clear a second copy of it
-    // that nothing ever filled.
-    if (wardenHandler_) wardenHandler_->reset();
-    pendingIncomingPackets_.clear();
     // Fire despawn callbacks so the renderer releases M2/character model resources.
     for (const auto& [guid, entity] : entityController_->getEntityManager().getEntities()) {
         if (guid == playerGuid) continue;
@@ -212,8 +226,6 @@ void GameHandler::disconnect() {
     if (spellHandler_) spellHandler_->clearUnitAurasCache();
     if (combatHandler_) combatHandler_->clearCombatText();
     entityController_->clearAll();
-    setState(WorldState::DISCONNECTED);
-    LOG_INFO("Disconnected from world server");
 }
 
 void GameHandler::resetDbcCaches() {

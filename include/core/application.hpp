@@ -129,8 +129,10 @@ public:
 
 
 
-    // Logout to login screen
-    void logoutToLogin();
+    /// Where leaving the world leads: the character list after a logout, the
+    /// login screen when there is no connection left to ask for one.
+    enum class LogoutTo { CharacterSelection, Login };
+    void leaveWorld(LogoutTo destination);
 
     // Render bounds lookup (for click targeting / selection) - delegates to EntitySpawner
     bool getRenderBoundsForGuid(uint64_t guid, glm::vec3& outCenter, float& outRadius) const;
@@ -185,8 +187,8 @@ private:
     /// follows the entity, which reads as a ring sliding off a still NPC.
     void syncRenderInstancesToEntities(float deltaTime);
     void render();
-    void performLogoutToLogin();
-    void processDeferredLogoutToLogin();
+    void performLeaveWorld(LogoutTo destination);
+    void processDeferredLeaveWorld();
 
     /// Take the interface down, because the character it belongs to is leaving.
     ///
@@ -368,7 +370,7 @@ private:
     AppState state = AppState::AUTHENTICATION;
     bool running = false;
     bool renderingFrame_ = false;
-    bool logoutToLoginPending_ = false;
+    std::optional<LogoutTo> leaveWorldPending_;
     /// Why the player is back at the login screen, when it was not their idea.
     std::string disconnectNotice_;
     bool playerCharacterSpawned = false;

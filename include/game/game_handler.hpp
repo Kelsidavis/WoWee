@@ -209,6 +209,12 @@ public:
     void disconnect();
 
     /**
+     * Leave the world and ask for the character list on the same connection,
+     * which is what a finished logout does
+     */
+    void returnToCharacterList();
+
+    /**
      * Check if connected to world server
      */
     bool isConnected() const override;
@@ -4175,6 +4181,8 @@ private:
      * Change state with logging
      */
     void setState(WorldState newState);
+    /// Forget the character that was in the world and everything around it.
+    void clearWorldSession();
 
     /**
      * Fail connection with reason

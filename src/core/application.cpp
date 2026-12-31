@@ -2087,7 +2087,7 @@ void Application::run() {
             throw;
         }
 
-        processDeferredLogoutToLogin();
+        processDeferredLeaveWorld();
 
         // Exit gracefully on GPU device lost (unrecoverable)
         if (renderer && renderer->getVkContext() && renderer->getVkContext()->isDeviceLost()) {
@@ -2362,7 +2362,7 @@ void Application::setState(AppState newState) {
             if (uiManager && assetManager) {
                 uiManager->getCharacterScreen().setAssetManager(assetManager.get());
             }
-            // A backstop. Leaving the world goes through performLogoutToLogin,
+            // A backstop. Leaving the world goes through performLeaveWorld,
             // which takes the interface down there; this catches any other way
             // of arriving here with it still standing, and does nothing when
             // it is already down.
@@ -2487,7 +2487,7 @@ void Application::setState(AppState newState) {
                         if (window) window->setShouldClose(true);
                     } else {
                         LOG_INFO("Logout complete - returning to character select");
-                        logoutToLogin();
+                        leaveWorld(LogoutTo::CharacterSelection);
                     }
                 });
                 gameHandler->setKnockBackCallback([this](float vcos, float vsin, float hspeed, float vspeed) {
@@ -2652,25 +2652,26 @@ void Application::handleWorldDisconnect() {
     LOG_WARNING("Disconnected from the world server; returning to login");
 
     disconnectNotice_ = "You have been disconnected from the server.";
-    logoutToLogin();
+    leaveWorld(LogoutTo::Login);
 }
 
-void Application::logoutToLogin() {
+void Application::leaveWorld(LogoutTo destination) {
     if (renderingFrame_) {
-        if (!logoutToLoginPending_) {
+        if (!leaveWorldPending_) {
             LOG_INFO("Logout requested during render; deferring until frame completes");
         }
-        logoutToLoginPending_ = true;
+        leaveWorldPending_ = destination;
         return;
     }
 
-    performLogoutToLogin();
+    performLeaveWorld(destination);
 }
 
-void Application::processDeferredLogoutToLogin() {
-    if (!logoutToLoginPending_) return;
-    logoutToLoginPending_ = false;
-    performLogoutToLogin();
+void Application::processDeferredLeaveWorld() {
+    if (!leaveWorldPending_) return;
+    const LogoutTo destination = *leaveWorldPending_;
+    leaveWorldPending_.reset();
+    performLeaveWorld(destination);
 }
 
 void Application::unloadInterface() {
@@ -2690,8 +2691,13 @@ void Application::unloadInterface() {
     addonsLoaded_ = false;
 }
 
-void Application::performLogoutToLogin() {
+void Application::performLeaveWorld(LogoutTo destination) {
     LOG_INFO("Logout requested");
+
+    // The character list comes from the world server, so it takes the
+    // connection the logout was made on.
+    const bool toCharacters = destination == LogoutTo::CharacterSelection &&
+                              gameHandler && gameHandler->isConnected();
 
     // The interface leaves the world with the character that was wearing it.
     //
@@ -2710,7 +2716,9 @@ void Application::performLogoutToLogin() {
         gameHandler->getTransportManager()->setWMORenderer(nullptr);
     }
 
-    if (gameHandler) {
+    if (toCharacters) {
+        gameHandler->returnToCharacterList();
+    } else if (gameHandler) {
         gameHandler->disconnect();
     }
 
@@ -2775,12 +2783,13 @@ void Application::performLogoutToLogin() {
         }
     }
 
-    // Clear stale realm/character selection so switching servers starts fresh
+    // The realm is still the one chosen when the character list comes next, and
+    // stale when the login screen does.
     if (uiManager) {
-        uiManager->getRealmScreen().reset();
+        if (!toCharacters) uiManager->getRealmScreen().reset();
         uiManager->getCharacterScreen().reset();
     }
-    setState(AppState::AUTHENTICATION);
+    setState(toCharacters ? AppState::CHARACTER_SELECTION : AppState::AUTHENTICATION);
 
     // Said on the screen the player lands on, because there is nowhere to say
     // it on the way out: the world is being torn down as this runs.
@@ -5191,7 +5200,7 @@ void Application::render() {
     stageStatFrames_ += 1;
     reportStageTimes();
     renderingFrame_ = false;
-    processDeferredLogoutToLogin();
+    processDeferredLeaveWorld();
 }
 
 void Application::noteStageTime(const char* stage, float milliseconds) {

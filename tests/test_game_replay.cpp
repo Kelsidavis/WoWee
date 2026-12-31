@@ -617,3 +617,37 @@ TEST_CASE("a spell go miss shows what the server says happened", "[replay]") {
         CHECK(types == std::vector<wowee::game::CombatTextEntry::Type>{type});
     }
 }
+
+// WorldSession::LogoutPlayer sends SMSG_LOGOUT_COMPLETE, empty, and keeps the
+// session open for the character list.
+TEST_CASE("a finished logout asks for the character list on the same connection", "[replay]") {
+    using wowee::game::Opcode;
+    using wowee::game::WorldState;
+    Session s;
+    s.spawnPlayer({{UF::UNIT_FIELD_HEALTH, 181}});
+    s.receive(UpdateObject().create(kMob, wowee::game::ObjectType::UNIT,
+                                    {{UF::UNIT_FIELD_HEALTH, 100}}));
+    int despawned = 0;
+    s.handler().setCreatureDespawnCallback([&](uint64_t guid) { despawned += guid == kMob; });
+    s.handler().setLogoutCompleteCallback([&](bool exiting) {
+        CHECK_FALSE(exiting);
+        s.handler().returnToCharacterList();
+    });
+    REQUIRE(s.sent().of(Opcode::CMSG_CHAR_ENUM).empty());
+
+    s.receive(wowee::network::Packet(wowee::game::wireOpcode(Opcode::SMSG_LOGOUT_COMPLETE)));
+
+    CHECK(s.handler().isConnected());
+    CHECK(s.handler().getState() == WorldState::CHAR_LIST_REQUESTED);
+    CHECK(s.sent().of(Opcode::CMSG_CHAR_ENUM).size() == 1);
+    CHECK(despawned == 1);
+    CHECK_FALSE(s.handler().getEntityManager().getEntity(kMob));
+    CHECK_FALSE(s.handler().getEntityManager().getEntity(Session::kPlayerGuid));
+
+    // An account with no characters: the list arriving is what makes the
+    // screen selectable again.
+    wowee::network::Packet list(wowee::game::wireOpcode(Opcode::SMSG_CHAR_ENUM));
+    list.writeUInt8(0);
+    s.receive(list);
+    CHECK(s.handler().getState() == WorldState::CHAR_LIST_RECEIVED);
+}
