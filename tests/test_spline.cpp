@@ -31,6 +31,21 @@ TEST_CASE("Pre-WotLK monster-move run mode has the protocol spline bit", "[splin
         wowee::game::SplineFlag::PRE_WOTLK_RUNMODE));
 }
 
+TEST_CASE("a path says whether its creature walks, runs or flies", "[spline][movement]") {
+    using namespace wowee::game;
+    const auto walking = static_cast<uint32_t>(MovementFlags::WALKING);
+    const auto flying = static_cast<uint32_t>(MovementFlags::FLYING);
+    CHECK(splineLocomotionFlags(0u, SplineFlagSet::Wotlk) == 0u);
+    CHECK(splineLocomotionFlags(0x1000u, SplineFlagSet::Wotlk) == walking);
+    CHECK(splineLocomotionFlags(0x2000u, SplineFlagSet::Wotlk) == flying);
+    CHECK(splineLocomotionFlags(0x3000u, SplineFlagSet::Wotlk) == (walking | flying));
+    // DONE and PARABOLIC's neighbours there, run and fly here.
+    CHECK(splineLocomotionFlags(0x0300u, SplineFlagSet::Wotlk) == 0u);
+    CHECK(splineLocomotionFlags(0u, SplineFlagSet::PreWotlk) == walking);
+    CHECK(splineLocomotionFlags(0x0100u, SplineFlagSet::PreWotlk) == 0u);
+    CHECK(splineLocomotionFlags(0x0300u, SplineFlagSet::PreWotlk) == flying);
+}
+
 TEST_CASE("WotLK AzerothCore create spline consumes uncompressed nodes", "[spline][packet]") {
     wowee::network::Packet packet;
     writeWotlkCreateSplineHeader(packet, 2);

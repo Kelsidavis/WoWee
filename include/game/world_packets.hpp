@@ -418,6 +418,21 @@ enum class MovementFlags : uint32_t {
     HOVER               = 0x40000000,
 };
 
+/// The flags that put another unit in the air.
+///
+/// A creature is held up by whichever of these its server uses, moving or not.
+/// A player carries the same ones standing on the ground - a flying mount, a
+/// priest's Levitate - so only actual flight counts. Vanilla spends the FLYING
+/// bit on being aboard a transport.
+[[nodiscard]] constexpr uint32_t airborneMoveFlags(bool creature, bool classicLike) {
+    const uint32_t flying =
+        classicLike ? 0u : static_cast<uint32_t>(MovementFlags::FLYING);
+    if (!creature) return flying;
+    return flying | static_cast<uint32_t>(MovementFlags::CAN_FLY) |
+           static_cast<uint32_t>(MovementFlags::LEVITATING) |
+           static_cast<uint32_t>(MovementFlags::HOVER);
+}
+
 /// The flags that mean the player is under way, as opposed to standing in a
 /// state.
 ///

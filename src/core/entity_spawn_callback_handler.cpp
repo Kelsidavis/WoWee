@@ -149,10 +149,9 @@ void EntitySpawnCallbackHandler::setupCallbacks() {
                 float durationSec = static_cast<float>(durationMs) / 1000.0f;
                 renderer_.getCharacterRenderer()->moveInstanceTo(instanceId, renderPos, durationSec);
             }
-            // Play the server-selected ground locomotion animation for the
-            // duration of the spline move. Monster patrols report Walk through
-            // SMSG_MONSTER_MOVE's spline flags before this callback runs.
-            // WoW M2 animation IDs: 4=Walk, 5=Run.
+            // Play the server-selected locomotion animation for the duration
+            // of the spline move. SMSG_MONSTER_MOVE's spline flags say walk,
+            // run or fly, and are published before this callback runs.
             // Don't override Death animation (1). The per-frame sync loop will return to
             // Stand when movement stops.
             if (durationMs > 0) {
@@ -163,8 +162,8 @@ void EntitySpawnCallbackHandler::setupCallbacks() {
                     uint32_t curAnimId = 0; float curT = 0.0f, curDur = 0.0f;
                     auto* cr = renderer_.getCharacterRenderer();
                     bool gotState = cr->getAnimationState(instanceId, curAnimId, curT, curDur);
-                    const bool walking = entitySpawner_.getCreatureWalkingState().count(guid) > 0;
-                    const uint32_t targetAnim = walking ? rendering::anim::WALK : rendering::anim::RUN;
+                    const uint32_t targetAnim =
+                        entitySpawner_.unitLocomotionAnimation(guid, instanceId, true);
                     // Only restart when the selected locomotion animation changed.
                     if (!gotState || (curAnimId != rendering::anim::DEATH && curAnimId != targetAnim)) {
                         cr->playAnimation(instanceId, targetAnim, /*loop=*/true);

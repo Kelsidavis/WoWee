@@ -1,4 +1,5 @@
 #include "core/entity_spawner.hpp"
+#include "rendering/animation/unit_locomotion_anim.hpp"
 #include "rendering/m2_model_classifier.hpp"
 #include "core/appearance_composer.hpp"
 #include "pipeline/char_sections.hpp"
@@ -132,6 +133,7 @@ void EntitySpawner::shutdown() {
     creatureWasSwimming_.clear();
     creatureWasFlying_.clear();
     creatureWasWalking_.clear();
+    unitMoveFlags_.clear();
     creatureSwimmingState_.clear();
     creatureWalkingState_.clear();
     creatureFlyingState_.clear();
@@ -178,6 +180,7 @@ void EntitySpawner::resetAllState() {
     creatureWasSwimming_.clear();
     creatureWasFlying_.clear();
     creatureWasWalking_.clear();
+    unitMoveFlags_.clear();
     creatureSwimmingState_.clear();
     creatureWalkingState_.clear();
     creatureFlyingState_.clear();
@@ -236,6 +239,22 @@ void EntitySpawner::clearMountState() {
 void EntitySpawner::setRemotePlayerMountDisplayId(uint64_t guid, uint32_t displayId) {
     if (guid == 0) return;
     pendingRemotePlayerMounts_[guid] = displayId;
+}
+
+bool EntitySpawner::isUnitFlying(uint64_t guid) const {
+    if (creatureFlyingState_.count(guid)) return true;
+    if (!gameHandler_) return false;
+    const auto entity = gameHandler_->getEntityManager().getEntity(guid);
+    return entity && entity->getType() == game::ObjectType::UNIT &&
+           std::static_pointer_cast<game::Unit>(entity)->hasAirborneAnimTier();
+}
+
+uint32_t EntitySpawner::unitLocomotionAnimation(uint64_t guid, uint32_t instanceId, bool moving) const {
+    const auto* cr = renderer_->getCharacterRenderer();
+    return rendering::unitLocomotionAnimation(
+        {.moving = moving, .walking = creatureWalkingState_.count(guid) > 0,
+         .swimming = creatureSwimmingState_.count(guid) > 0, .flying = isUnitFlying(guid)},
+        [&](uint32_t id) { return cr->hasAnimation(instanceId, id); });
 }
 
 void EntitySpawner::removeRemotePlayerMount(uint64_t guid) {

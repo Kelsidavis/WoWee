@@ -51,9 +51,10 @@ struct SplineBlockData {
 // ── Spline flag constants ───────────────────────────────────────
 namespace SplineFlag {
     // Classic/TBC ground locomotion for SMSG_MONSTER_MOVE: set means Run,
-    // clear means Walk. WotLK repurposed this bit as DONE and sends separate
-    // SET_WALK_MODE / SET_RUN_MODE opcodes instead.
+    // clear means Walk. WotLK repurposed this bit as DONE and marks walking
+    // instead - see SplineFlagWotlk::WALKMODE.
     constexpr uint32_t PRE_WOTLK_RUNMODE = 0x00000100;
+    constexpr uint32_t PRE_WOTLK_FLYING  = 0x00000200;
     constexpr uint32_t FINAL_POINT    = 0x00010000;
     constexpr uint32_t FINAL_TARGET   = 0x00020000;
     constexpr uint32_t FINAL_ANGLE    = 0x00040000;
@@ -129,6 +130,22 @@ enum class SplineFlagSet { PreWotlk, Wotlk };
     const glm::vec3& startPos,
     bool useTbcUncompressedMask = false,
     SplineFlagSet flagSet = SplineFlagSet::PreWotlk);
+
+/// How a creature gets along a path, as MovementFlags: WALKING, FLYING, both
+/// or neither.
+///
+/// Every path says, and has to be believed over the walk mode and flight
+/// opcodes: a patrol walks a path without the creature being told to walk.
+[[nodiscard]] constexpr uint32_t splineLocomotionFlags(uint32_t splineFlags,
+                                                       SplineFlagSet flagSet) {
+    const bool wotlk = flagSet == SplineFlagSet::Wotlk;
+    const bool walking = wotlk ? (splineFlags & SplineFlagWotlk::WALKMODE) != 0
+                               : isPreWotlkSplineWalking(splineFlags);
+    const bool flying = (splineFlags & (wotlk ? SplineFlagWotlk::FLYING
+                                              : SplineFlag::PRE_WOTLK_FLYING)) != 0;
+    return (walking ? static_cast<uint32_t>(MovementFlags::WALKING) : 0u) |
+           (flying ? static_cast<uint32_t>(MovementFlags::FLYING) : 0u);
+}
 
 /// Parse a MonsterMove spline body where waypoints are always compressed (Vanilla format).
 /// `startPos` is the creature's current position.

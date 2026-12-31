@@ -101,6 +101,20 @@ void MovementHandler::applyServerMovementStates(uint32_t serverFlags) {
     movementInfo.flags = (movementInfo.flags & ~states) | (serverFlags & states);
 }
 
+void MovementHandler::publishSplineLocomotion(const Entity& entity, uint32_t splineFlags) {
+    if (entity.getType() != ObjectType::UNIT || !owner_.unitMoveFlagsCallbackRef()) return;
+    const auto flagSet = isPreWotlk() ? SplineFlagSet::PreWotlk : SplineFlagSet::Wotlk;
+    constexpr uint32_t kWalking = static_cast<uint32_t>(MovementFlags::WALKING);
+    constexpr uint32_t kFlying = static_cast<uint32_t>(MovementFlags::FLYING);
+    const uint32_t flags = splineLocomotionFlags(splineFlags, flagSet);
+    // Vanilla's word for flight is the bit CAN_FLY has here; see airborneMoveFlags().
+    const uint32_t flyBit =
+        isClassicLikeExpansion() ? static_cast<uint32_t>(MovementFlags::CAN_FLY) : kFlying;
+    owner_.unitMoveFlagsCallbackRef()(entity.getGuid(),
+                                      (flags & kWalking) | ((flags & kFlying) ? flyBit : 0u),
+                                      kWalking | flyBit);
+}
+
 void MovementHandler::registerOpcodes(DispatchTable& table) {
     // Creature movement
     table[Opcode::SMSG_MONSTER_MOVE] = [this](network::Packet& packet) { handleMonsterMove(packet); };
@@ -109,12 +123,9 @@ void MovementHandler::registerOpcodes(DispatchTable& table) {
 
     // Spline move: consume-only (no state change)
     for (auto op : { Opcode::SMSG_SPLINE_MOVE_FEATHER_FALL,
-                     Opcode::SMSG_SPLINE_MOVE_GRAVITY_DISABLE,
-                     Opcode::SMSG_SPLINE_MOVE_GRAVITY_ENABLE,
                      Opcode::SMSG_SPLINE_MOVE_LAND_WALK,
                      Opcode::SMSG_SPLINE_MOVE_NORMAL_FALL,
-                     Opcode::SMSG_SPLINE_MOVE_ROOT,
-                     Opcode::SMSG_SPLINE_MOVE_SET_HOVER }) {
+                     Opcode::SMSG_SPLINE_MOVE_ROOT }) {
         table[op] = [](network::Packet& packet) {
             if (packet.hasRemaining(1))
                 (void)packet.readPackedGuid();
@@ -156,6 +167,13 @@ void MovementHandler::registerOpcodes(DispatchTable& table) {
         // SWIMMING, WALKING and FLYING, so the opcode landed, was parsed, and
         // changed nothing. A gryphon told to fly kept its ground animation.
         table[Opcode::SMSG_SPLINE_MOVE_SET_FLYING]    = makeSynthHandler(kFlyBits, kFlyBits);
+        // The other two ways a server holds a creature in the air.
+        constexpr uint32_t kLevitateBit = asFlag(MovementFlags::LEVITATING);
+        constexpr uint32_t kHoverBit = asFlag(MovementFlags::HOVER);
+        table[Opcode::SMSG_SPLINE_MOVE_GRAVITY_DISABLE] = makeSynthHandler(kLevitateBit, kLevitateBit);
+        table[Opcode::SMSG_SPLINE_MOVE_GRAVITY_ENABLE]  = makeSynthHandler(0u, kLevitateBit);
+        table[Opcode::SMSG_SPLINE_MOVE_SET_HOVER]     = makeSynthHandler(kHoverBit, kHoverBit);
+        table[Opcode::SMSG_SPLINE_MOVE_UNSET_HOVER]   = makeSynthHandler(0u, kHoverBit);
         table[Opcode::SMSG_SPLINE_MOVE_START_SWIM]    = makeSynthHandler(kSwimBit, kSwimBit);
         table[Opcode::SMSG_SPLINE_MOVE_STOP_SWIM]     = makeSynthHandler(0u, kSwimBit);
     }
@@ -291,9 +309,8 @@ void MovementHandler::registerOpcodes(DispatchTable& table) {
         handleClientControlUpdate(packet);
     };
 
-    // Spline move flag changes for other units (unroot/unset_hover/water_walk)
+    // Spline move flag changes for other units (unroot/water_walk)
     for (auto op : {Opcode::SMSG_SPLINE_MOVE_UNROOT,
-                    Opcode::SMSG_SPLINE_MOVE_UNSET_HOVER,
                     Opcode::SMSG_SPLINE_MOVE_WATER_WALK}) {
         table[op] = [](network::Packet& packet) {
             // Minimal parse: PackedGuid only - no animation-relevant state change.
@@ -1660,21 +1677,9 @@ void MovementHandler::handleMonsterMove(network::Packet& packet) {
         return;
     }
 
-    // Classic/TBC creature patrols encode ground locomotion in the spline:
-    // RUNMODE set means Run, while a clear bit means Walk. Publish it before
-    // the render callback. WotLK uses the separate spline mode opcodes already
-    // registered above, and 0x100 means DONE there, so do not reinterpret it.
-    const bool usesPreWotlkSplineFlags = isActiveExpansion("classic") ||
-                                          isActiveExpansion("turtle") ||
-                                          isActiveExpansion("tbc");
-    if (usesPreWotlkSplineFlags && entity->getType() == ObjectType::UNIT &&
-        owner_.unitMoveFlagsCallbackRef()) {
-        const uint32_t locomotionFlags =
-            isPreWotlkSplineWalking(data.splineFlags)
-                ? static_cast<uint32_t>(MovementFlags::WALKING)
-                : 0u;
-        owner_.unitMoveFlagsCallbackRef()(data.guid, locomotionFlags, ~0u);
-    }
+    // Before the render callback, which picks the animation. A stop carries no
+    // spline, so it says nothing about how.
+    if (data.moveType != 1) publishSplineLocomotion(*entity, data.splineFlags);
 
     if (data.hasDest) {
         glm::vec3 destCanonical = core::coords::serverToCanonical(
@@ -1853,17 +1858,7 @@ void MovementHandler::handleMonsterMoveTransport(network::Packet& packet) {
     float destLocalZ = spline.hasDest ? spline.destination.z : localZ;
     bool hasDest = spline.hasDest;
 
-    const bool usesPreWotlkSplineFlags = isActiveExpansion("classic") ||
-                                          isActiveExpansion("turtle") ||
-                                          isActiveExpansion("tbc");
-    if (usesPreWotlkSplineFlags && entity->getType() == ObjectType::UNIT &&
-        owner_.unitMoveFlagsCallbackRef()) {
-        const uint32_t locomotionFlags =
-            isPreWotlkSplineWalking(splineFlags)
-                ? static_cast<uint32_t>(MovementFlags::WALKING)
-                : 0u;
-        owner_.unitMoveFlagsCallbackRef()(moverGuid, locomotionFlags, ~0u);
-    }
+    publishSplineLocomotion(*entity, splineFlags);
 
     if (!owner_.getTransportManager()) {
         LOG_WARNING("SMSG_MONSTER_MOVE_TRANSPORT: TransportManager not available for mover 0x",

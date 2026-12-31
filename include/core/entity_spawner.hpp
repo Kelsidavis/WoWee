@@ -240,7 +240,13 @@ public:
     std::unordered_map<uint64_t, bool>& getCreatureWasSwimming() { return creatureWasSwimming_; }
     std::unordered_map<uint64_t, bool>& getCreatureWasFlying() { return creatureWasFlying_; }
     std::unordered_map<uint64_t, bool>& getCreatureWasWalking() { return creatureWasWalking_; }
+    std::unordered_map<uint64_t, uint32_t>& getUnitMoveFlags() { return unitMoveFlags_; }
     std::unordered_map<uint64_t, bool>& getCreatureSwimmingState() { return creatureSwimmingState_; }
+    /// In the air, by its movement flags or by the pose the server gives it.
+    [[nodiscard]] bool isUnitFlying(uint64_t guid) const;
+    /// The animation that fits how a unit is getting about, for its own model
+    /// or for its mount's.
+    [[nodiscard]] uint32_t unitLocomotionAnimation(uint64_t guid, uint32_t instanceId, bool moving) const;
     std::unordered_map<uint64_t, bool>& getCreatureWalkingState() { return creatureWalkingState_; }
     std::unordered_map<uint64_t, bool>& getCreatureFlyingState() { return creatureFlyingState_; }
     std::unordered_map<uint64_t, uint32_t>& getCreatureActiveEmotes() { return creatureActiveEmotes_; }
@@ -417,6 +423,7 @@ private:
     std::unordered_map<uint64_t, bool> creatureWasSwimming_;
     std::unordered_map<uint64_t, bool> creatureWasFlying_;
     std::unordered_map<uint64_t, bool> creatureWasWalking_;
+    std::unordered_map<uint64_t, uint32_t> unitMoveFlags_;  // game::MovementFlags last heard
     std::unordered_map<uint64_t, bool> creatureSwimmingState_;
     std::unordered_map<uint64_t, bool> creatureWalkingState_;
     std::unordered_map<uint64_t, bool> creatureFlyingState_;

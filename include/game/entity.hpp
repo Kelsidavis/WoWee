@@ -411,6 +411,12 @@ public:
         visibilityFlags &= static_cast<uint8_t>(~UNIT_VIS_FLAG_CREEP);
     }
 
+    // Animation tier (byte 3 of UNIT_FIELD_BYTES_1, 3.x only): 0 ground,
+    // 2 hover, 3 fly. The server's word that a creature poses as if in the air,
+    // with or without a movement flag to match.
+    void setAnimTier(uint8_t tier) { animTier = tier; }
+    [[nodiscard]] bool hasAirborneAnimTier() const { return animTier == 2 || animTier == 3; }
+
     // Dynamic flags (UNIT_DYNAMIC_FLAGS, index 147)
     [[nodiscard]] uint32_t getDynamicFlags() const { return dynamicFlags; }
     void setDynamicFlags(uint32_t f) { dynamicFlags = f; }
@@ -451,6 +457,7 @@ protected:
     uint32_t mountDisplayId = 0;
     uint32_t unitFlags = 0;
     uint8_t visibilityFlags = 0;
+    uint8_t animTier = 0;
     uint32_t dynamicFlags = 0;
     uint32_t npcFlags = 0;
     uint32_t npcEmoteState = 0;

@@ -877,6 +877,10 @@ bool EntityController::applyUnitFieldsOnCreate(const UpdateBlock& block,
             if (!uid.empty()) pendingEvents_.emit(event, {uid});
         };
 
+        if (ufi.bytes1 != 0xFFFF && key == ufi.bytes1 && !isPreWotlk()) {
+            unit->setAnimTier(static_cast<uint8_t>(val >> 24));
+        }
+
         if (key == ufi.health) {
             unit->setHealth(val);
             emitForUnit("UNIT_HEALTH");
@@ -1132,6 +1136,7 @@ EntityController::UnitFieldUpdateResult EntityController::applyUnitFieldsOnUpdat
             const uint8_t oldVisibilityFlags = unit->getVisibilityFlags();
             const uint8_t newVisibilityFlags = static_cast<uint8_t>((val >> 16) & 0xFF);
             unit->setVisibilityFlags(newVisibilityFlags);
+            if (!isPreWotlk()) unit->setAnimTier(static_cast<uint8_t>(val >> 24));
 
             if (block.guid == owner_.getPlayerGuid()) {
                 const bool wasStealthed = (oldVisibilityFlags & UNIT_VIS_FLAG_CREEP) != 0;

@@ -1766,7 +1766,8 @@ bool EntitySpawner::loadRemoteMountModel(uint32_t displayId, uint32_t& modelId,
         pipeline::loadExternalAnimations(
             *assetManager_, modelPath, m2Data, model,
             {rendering::anim::STAND, rendering::anim::WALK, rendering::anim::RUN,
-             rendering::anim::FLY_IDLE, rendering::anim::FLY_FORWARD});
+             rendering::anim::FLY_IDLE, rendering::anim::FLY_FORWARD, rendering::anim::FLY_STAND,
+             rendering::anim::FLY_WALK, rendering::anim::FLY_RUN});
 
         modelId = nextCreatureModelId_++;
         if (!cr->loadModel(model, modelId)) return false;
@@ -1854,16 +1855,7 @@ void EntitySpawner::processPendingRemotePlayerMounts() {
                 auto entity = gameHandler_->getEntityManager().getEntity(guid);
                 return entity && entity->isActivelyMoving();
             }();
-            const bool flying = creatureFlyingState_.count(guid) > 0;
-            const bool walking = creatureWalkingState_.count(guid) > 0;
-            uint32_t mountAnim = moving
-                ? (flying ? rendering::anim::FLY_FORWARD
-                          : (walking ? rendering::anim::WALK : rendering::anim::RUN))
-                : (flying ? rendering::anim::FLY_IDLE : rendering::anim::STAND);
-            if (!cr->hasAnimation(mountInstance, mountAnim)) {
-                mountAnim = moving ? rendering::anim::RUN : rendering::anim::STAND;
-            }
-            cr->playAnimation(mountInstance, mountAnim, true);
+            cr->playAnimation(mountInstance, unitLocomotionAnimation(guid, mountInstance, moving), true);
             cr->playAnimation(playerIt->second, rendering::anim::MOUNT, true);
             remotePlayerMounts_[guid] = {.displayId = displayId, .modelId = modelId,
                                          .instanceId = mountInstance, .riderHeight = riderHeight};
@@ -1918,6 +1910,7 @@ void EntitySpawner::despawnCreature(uint64_t guid) {
     creatureWasSwimming_.erase(guid);
     creatureWasFlying_.erase(guid);
     creatureWasWalking_.erase(guid);
+    unitMoveFlags_.erase(guid);
     creatureSwimmingState_.erase(guid);
     creatureWalkingState_.erase(guid);
     creatureFlyingState_.erase(guid);

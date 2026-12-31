@@ -241,6 +241,8 @@ public:
 
 private:
     // --- Packet handlers ---
+    /// Tell the renderer whether a creature walks, runs or flies this path.
+    void publishSplineLocomotion(const Entity& entity, uint32_t splineFlags);
     void handleMonsterMove(network::Packet& packet);
     void handleMonsterMoveTransport(network::Packet& packet);
     void handleOtherPlayerMovement(network::Packet& packet);

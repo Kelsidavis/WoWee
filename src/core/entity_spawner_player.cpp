@@ -888,6 +888,7 @@ void EntitySpawner::despawnPlayer(uint64_t guid) {
     pendingOnlinePlayerEquipment_.erase(guid);
     deadCreatureGuids_.erase(guid);
     creatureRenderPosCache_.erase(guid);
+    unitMoveFlags_.erase(guid);
     creatureSwimmingState_.erase(guid);
     creatureWalkingState_.erase(guid);
     creatureFlyingState_.erase(guid);

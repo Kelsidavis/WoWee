@@ -10,6 +10,7 @@
 #include "rendering/animation_controller.hpp"
 #include "rendering/animation/animation_ids.hpp"
 #include "rendering/animation/emote_registry.hpp"
+#include "game/game_utils.hpp"
 #include "game/game_handler.hpp"
 #include "game/spell_classification.hpp"
 #include "game/world_packets.hpp"
@@ -320,15 +321,18 @@ void AnimationCallbackHandler::setupCallbacks() {
         // mask of all ones; the spline opcodes each pass the one bit they are
         // named after, so starting to swim no longer says anything about
         // whether the creature is also flying.
-        const auto apply = [&](game::MovementFlags flag, auto& state) {
-            const uint32_t bit = static_cast<uint32_t>(flag);
-            if ((mask & bit) == 0) return;
-            if (moveFlags & bit) state[guid] = true;
-            else                 state.erase(guid);
+        uint32_t& known = entitySpawner_.getUnitMoveFlags()[guid];
+        known = (known & ~mask) | (moveFlags & mask);
+        const auto entity = gameHandler_.getEntityManager().getEntity(guid);
+        const bool creature = entity && entity->getType() == game::ObjectType::UNIT;
+        const auto apply = [&](uint32_t bits, auto& state) {
+            if (known & bits) state[guid] = true;
+            else              state.erase(guid);
         };
-        apply(game::MovementFlags::SWIMMING, entitySpawner_.getCreatureSwimmingState());
-        apply(game::MovementFlags::WALKING,  entitySpawner_.getCreatureWalkingState());
-        apply(game::MovementFlags::FLYING,   entitySpawner_.getCreatureFlyingState());
+        apply(static_cast<uint32_t>(game::MovementFlags::SWIMMING), entitySpawner_.getCreatureSwimmingState());
+        apply(static_cast<uint32_t>(game::MovementFlags::WALKING), entitySpawner_.getCreatureWalkingState());
+        apply(game::airborneMoveFlags(creature, game::isClassicLikeExpansion()),
+              entitySpawner_.getCreatureFlyingState());
     });
 
     // Emote animation callback - play server-driven emote animations on NPCs and other players.

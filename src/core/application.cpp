@@ -3470,7 +3470,6 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
         auto& _creatureRenderPosCache = entitySpawner_->getCreatureRenderPosCache();
         auto& _creatureSwimmingState = entitySpawner_->getCreatureSwimmingState();
         auto& _creatureWalkingState = entitySpawner_->getCreatureWalkingState();
-        auto& _creatureFlyingState = entitySpawner_->getCreatureFlyingState();
         auto& _creatureActiveEmotes = entitySpawner_->getCreatureActiveEmotes();
         auto& _creatureWasMoving = entitySpawner_->getCreatureWasMoving();
         auto& _creatureWasSwimming = entitySpawner_->getCreatureWasSwimming();
@@ -3525,7 +3524,7 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
             // Ground-moving entities need client floor projection between server
             // spline points. Use the floor nearest server Z so outdoor terrain
             // above a tunnel cannot move the model into/onto the WMO shell.
-            const bool groundCreature = !_creatureFlyingState.count(guid) &&
+            const bool groundCreature = !entitySpawner_->isUnitFlying(guid) &&
                                         !_creatureSwimmingState.count(guid);
             if (entity->isActivelyMoving() && groundCreature) {
                 if (auto floorZ = movingEntityFloor(renderer.get(), renderPos,
@@ -3601,7 +3600,7 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
                 // Don't override Death (1) animation.
                 const bool isSwimmingNow = _creatureSwimmingState.count(guid) > 0;
                 const bool isWalkingNow  = _creatureWalkingState.count(guid) > 0;
-                const bool isFlyingNow   = _creatureFlyingState.count(guid) > 0;
+                const bool isFlyingNow   = entitySpawner_->isUnitFlying(guid);
                 bool prevMoving   = _creatureWasMoving[guid];
                 bool prevSwimming = _creatureWasSwimming[guid];
                 bool prevFlying   = _creatureWasFlying[guid];
@@ -3621,29 +3620,32 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
                     uint32_t curAnimId = 0; float curT = 0.0f, curDur = 0.0f;
                     bool gotState = charRenderer->getAnimationState(instanceId, curAnimId, curT, curDur);
                     if (!gotState || curAnimId != rendering::anim::DEATH) {
-                        uint32_t targetAnim;
-                        if (isMovingNow) {
-                            if (isFlyingNow)        targetAnim = rendering::anim::FLY_FORWARD;
-                            else if (isSwimmingNow) targetAnim = rendering::anim::SWIM;
-                            else if (isWalkingNow)  targetAnim = rendering::anim::WALK;
-                            else                    targetAnim = rendering::anim::RUN;
-                        } else {
-                            if (isFlyingNow)        targetAnim = rendering::anim::FLY_IDLE;
-                            else if (isSwimmingNow) targetAnim = rendering::anim::SWIM_IDLE;
-                            else {
-                                // Resume a retained state emote (work/chop loop),
-                                // but only if this model ships the animation -
-                                // display swaps can land on models without it
-                                // (the log-carrying peasant has no chop anim).
-                                targetAnim = rendering::anim::STAND;
-                                auto emoteIt = _creatureActiveEmotes.find(guid);
-                                if (emoteIt != _creatureActiveEmotes.end() &&
-                                    charRenderer->hasAnimation(instanceId, emoteIt->second)) {
-                                    targetAnim = emoteIt->second;
-                                }
+                        uint32_t targetAnim =
+                            entitySpawner_->unitLocomotionAnimation(guid, instanceId, isMovingNow);
+                        if (targetAnim == rendering::anim::STAND) {
+                            // Resume a retained state emote (work/chop loop),
+                            // but only if this model ships the animation -
+                            // display swaps can land on models without it
+                            // (the log-carrying peasant has no chop anim).
+                            auto emoteIt = _creatureActiveEmotes.find(guid);
+                            if (emoteIt != _creatureActiveEmotes.end() &&
+                                charRenderer->hasAnimation(instanceId, emoteIt->second)) {
+                                targetAnim = emoteIt->second;
                             }
                         }
                         charRenderer->playAnimation(instanceId, targetAnim, /*loop=*/true);
+                    }
+                } else if (isFlyingNow) {
+                    // An attack or an emote ends in Stand, on the ground. Back
+                    // to the air.
+                    uint32_t curAnimId = 0; float curT = 0.0f, curDur = 0.0f;
+                    if (charRenderer->getAnimationState(instanceId, curAnimId, curT, curDur) &&
+                        curAnimId == rendering::anim::STAND) {
+                        const uint32_t pose =
+                            entitySpawner_->unitLocomotionAnimation(guid, instanceId, isMovingNow);
+                        if (pose != curAnimId && charRenderer->hasAnimation(instanceId, pose)) {
+                            charRenderer->playAnimation(instanceId, pose, /*loop=*/true);
+                        }
                     }
                 }
             }
@@ -3683,7 +3685,6 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
         auto& _pCreatureWasWalking = entitySpawner_->getCreatureWasWalking();
         auto& _pCreatureSwimmingState = entitySpawner_->getCreatureSwimmingState();
         auto& _pCreatureWalkingState = entitySpawner_->getCreatureWalkingState();
-        auto& _pCreatureFlyingState = entitySpawner_->getCreatureFlyingState();
         auto& _pCreatureRenderPosCache = entitySpawner_->getCreatureRenderPosCache();
         const uint64_t playerTargetGuid = gameHandler->hasTarget()
             ? gameHandler->getTargetGuid() : 0;
@@ -3722,7 +3723,7 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
 
             // Match creature projection: terrain alone is not a valid floor in
             // WMO overlap regions (tunnels, buildings, bridges).
-            const bool groundPlayer = !_pCreatureFlyingState.count(guid) &&
+            const bool groundPlayer = !entitySpawner_->isUnitFlying(guid) &&
                                       !_pCreatureSwimmingState.count(guid);
             if (entity->isActivelyMoving() && groundPlayer) {
                 if (auto floorZ = movingEntityFloor(renderer.get(), renderPos,
@@ -3781,7 +3782,7 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
                 // Drive movement animation (same logic as creatures)
                 const bool isSwimmingNow = _pCreatureSwimmingState.count(guid) > 0;
                 const bool isWalkingNow  = _pCreatureWalkingState.count(guid) > 0;
-                const bool isFlyingNow   = _pCreatureFlyingState.count(guid) > 0;
+                const bool isFlyingNow   = entitySpawner_->isUnitFlying(guid);
                 // In Mount in the air too: 3.3.5 has no rider flight poses.
                 const uint32_t mountedRiderAnim = rendering::anim::MOUNT;
                 bool prevMoving   = _pCreatureWasMoving[guid];
@@ -3805,27 +3806,14 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
                             // The rider keeps the mounted seat pose; locomotion
                             // belongs to the separately rendered mount model.
                             targetAnim = mountedRiderAnim;
-                            uint32_t mountAnim = rendering::anim::STAND;
-                            if (isMovingNow) {
-                                if (isFlyingNow) mountAnim = rendering::anim::FLY_FORWARD;
-                                else if (isWalkingNow) mountAnim = rendering::anim::WALK;
-                                else mountAnim = rendering::anim::RUN;
-                            } else if (isFlyingNow) {
-                                mountAnim = rendering::anim::FLY_IDLE;
-                            }
-                            if (!charRenderer->hasAnimation(remoteMount->instanceId, mountAnim)) {
-                                mountAnim = isMovingNow ? rendering::anim::RUN : rendering::anim::STAND;
-                            }
-                            charRenderer->playAnimation(remoteMount->instanceId, mountAnim, true);
-                        } else if (isMovingNow) {
-                            if (isFlyingNow)        targetAnim = rendering::anim::FLY_FORWARD;
-                            else if (isSwimmingNow) targetAnim = rendering::anim::SWIM;
-                            else if (isWalkingNow)  targetAnim = rendering::anim::WALK;
-                            else                    targetAnim = rendering::anim::RUN;
+                            charRenderer->playAnimation(
+                                remoteMount->instanceId,
+                                entitySpawner_->unitLocomotionAnimation(guid, remoteMount->instanceId,
+                                                                        isMovingNow),
+                                /*loop=*/true);
                         } else {
-                            if (isFlyingNow)        targetAnim = rendering::anim::FLY_IDLE;
-                            else if (isSwimmingNow) targetAnim = rendering::anim::SWIM_IDLE;
-                            else                    targetAnim = rendering::anim::STAND;
+                            targetAnim =
+                                entitySpawner_->unitLocomotionAnimation(guid, instanceId, isMovingNow);
                         }
                         charRenderer->playAnimation(instanceId, targetAnim, /*loop=*/true);
                     }
