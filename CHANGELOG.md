@@ -29,6 +29,12 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Logging out returns to character selection, on the same connection, where it went to the login screen (#227)
+
+- The extra action bars appear when they are turned on, the bottom right one included, and Action bar scale resizes the bars. Settings > Action Bars can also keep their empty slots visible. The sliders that moved bars this client no longer draws are gone (#232)
+
+- In a window narrower than 4:3 the interface shrinks to fit the width, so the ends of the main action bar stay on screen (#232)
+
 - Guild rosters over 1000 members are read whole. The list stopped at 1000, and members after that were missing from it and from the online count. Offline members show the zone they logged out in (#225)
 
 - A flying mount still flies after logging out and back in, and a character that logged out in the air comes back in the air. Slow fall, water walking and hover are kept as well (#228)
