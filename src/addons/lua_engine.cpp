@@ -4127,6 +4127,10 @@ int lua_Region_GetVertexColor(lua_State* L) {
 int lua_Frame_SetNormalFontObject(lua_State* L) {
     auto* tree = wowee::addons::getWidgetTree(L);
     if (!tree) return 0;
+    // Kept for a label that arrives later - see SetFontString.
+    lua_pushvalue(L, 2);
+    lua_setfield(L, 1, "__normalFont");
+
     // The label, not the button: a button has no text of its own.
     //
     // Made here if it does not exist yet. A template names its font as it is
@@ -6841,7 +6845,14 @@ void LuaEngine::registerCoreAPI() {
         "function mt:SetID(id) self.__id = id end\n"
         "function mt:GetID() return self.__id or 0 end\n"
         "function mt:GetScrollChild() return self.__scrollChild end\n"
-        "function mt:SetFontString(fs) self.__fontString = fs end\n"
+        // A template's <NormalFont> comes before its <ButtonText>, so the font
+        // has gone onto a label made on demand that this one replaces.
+        "function mt:SetFontString(fs)\n"
+        "    self.__fontString = fs\n"
+        "    if fs and self.__normalFont then\n"
+        "        self:SetNormalFontObject(self.__normalFont)\n"
+        "    end\n"
+        "end\n"
         // Made on demand when a button is asked for one it has not been
         // given. Every button has a font string in the real client, and
         // FrameXML assumes it: FCF_SetTabColor does
