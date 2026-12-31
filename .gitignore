@@ -3,6 +3,7 @@ build/
 build_asan/
 build-asan/
 build-android/
+build-clang/
 build-android-deps/
 build-debug/
 build-ios/
@@ -87,6 +88,7 @@ extern/*
 !extern/vk-bootstrap
 !extern/FidelityFX-SDK
 !extern/FidelityFX-FSR2
+!extern/fsr2_vk_permutations
 !extern/vk_mem_alloc.h
 !extern/lua-5.1.5
 !extern/VERSIONS.md

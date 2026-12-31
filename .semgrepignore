@@ -5,4 +5,5 @@ extern/stb_image.h
 extern/stb_image_write.h
 extern/vk-bootstrap/
 extern/FidelityFX-FSR2/
+extern/fsr2_vk_permutations/
 extern/FidelityFX-SDK/

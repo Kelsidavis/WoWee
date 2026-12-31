@@ -29,7 +29,7 @@ Detection expects:
 - `extern/FidelityFX-FSR2/src/ffx-fsr2-api/ffx_fsr2.h`
 - `extern/FidelityFX-FSR2/src/ffx-fsr2-api/vk/shaders/ffx_fsr2_accumulate_pass_permutations.h`
 - If permutation headers are missing in the SDK checkout, WoWee CMake copies a vendored snapshot from:
-  - `third_party/fsr2_vk_permutations`
+  - `extern/fsr2_vk_permutations`
 
 ## Build Flags
 

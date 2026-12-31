@@ -471,6 +471,6 @@ Pass these to the configure step as `-D<option>=ON|OFF`.
     branch, tag or commit)
 - With `WOWEE_ENABLE_AMD_FSR2=ON`, if the SDK checkout is missing its generated
   Vulkan permutation headers, CMake bootstraps them from:
-  - `third_party/fsr2_vk_permutations`
+  - `extern/fsr2_vk_permutations`
 - With `WOWEE_ENABLE_AMD_FSR2=ON` and no SDK headers, CMake warns and the
   build uses the internal FSR2 fallback path.
