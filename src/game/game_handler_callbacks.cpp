@@ -682,7 +682,10 @@ void GameHandler::selectCharacter(uint64_t characterGuid) {
     // and everything that asks "am I in a guild" answered yes. The guild vault
     // is where that showed: the click passed the check, the server refused it
     // with error 9, and an empty vault window was already on screen.
-    if (socialHandler_) socialHandler_->clearGuildMembership();
+    if (socialHandler_) {
+        socialHandler_->clearGuildMembership();
+        socialHandler_->clearGroupMembership();
+    }
 
     LOG_INFO("========================================");
     LOG_INFO("   ENTERING WORLD");

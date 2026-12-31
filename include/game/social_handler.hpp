@@ -235,6 +235,19 @@ public:
         hasGuildRoster_ = false;
         guildQueryData_ = GuildQueryResponseData{};
     }
+
+    /// Forget the group, for a character that is not in it. The server sends a
+    /// group list at login only to a character that has a group.
+    void clearGroupMembership() {
+        partyData = GroupListData{};
+        pendingGroupInvite = false;
+        pendingInviterName.clear();
+        pendingReadyCheck_ = false;
+        readyCheckReadyCount_ = 0;
+        readyCheckNotReadyCount_ = 0;
+        readyCheckInitiator_.clear();
+        readyCheckResults_.clear();
+    }
     [[nodiscard]] const std::vector<std::string>& getGuildRankNames() const { return guildRankNames_; }
     /// The rights bitmask of the player's own guild rank, or 0 when it is not
     /// known. The roster carries one per rank and the member row names which
