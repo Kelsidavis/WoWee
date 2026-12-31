@@ -28,6 +28,7 @@
 #include "rendering/vk_pipeline.hpp"
 #include "rendering/vk_shader.hpp"
 #include "rendering/character_material_policy.hpp"
+#include "rendering/m2_billboard.hpp"
 #include "rendering/vk_buffer.hpp"
 #include "rendering/vk_utils.hpp"
 #include "rendering/vk_frame_data.hpp"
@@ -1854,6 +1855,9 @@ bool CharacterRenderer::loadModel(const pipeline::M2Model& model, uint32_t id) {
         std::string lowerName = gpuModel.data.name;
         std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        gpuModel.hasBillboardBones =
+            std::any_of(gpuModel.data.bones.begin(), gpuModel.data.bones.end(),
+                        [](const auto& bone) { return (bone.flags & kM2BillboardMask) != 0; });
         gpuModel.isKoboldFlame =
             (lowerName.find("kobold") != std::string::npos) &&
             ((lowerName.find("candle") != std::string::npos) ||
@@ -2085,6 +2089,7 @@ void CharacterRenderer::playAnimation(uint32_t instanceId, uint32_t animationId,
 }
 
 void CharacterRenderer::update(float deltaTime, const glm::vec3& cameraPos) {
+    cameraPos_ = cameraPos;
     // Distance culling for animation updates in dense areas.
     const float animUpdateRadius = static_cast<float>(envSizeOrDefault("WOWEE_CHAR_ANIM_RADIUS", 120));
     const float animUpdateRadiusSq = animUpdateRadius * animUpdateRadius;
@@ -2370,6 +2375,29 @@ void CharacterRenderer::setArmAnimations(uint32_t instanceId, uint32_t leftArmAn
     }
 }
 
+namespace {
+
+struct BoneSample {
+    glm::vec3 translation;
+    glm::quat rotation;
+    glm::vec3 scale;
+};
+
+// Resolves global sequences: bones with globalSequence >= 0 use sequence 0
+// with time wrapped at the global sequence duration, independent of the
+// character's current animation.
+BoneSample sampleBone(const pipeline::M2Bone& bone, float animTime, float globalSeqTime,
+                      int sequenceIndex, const std::vector<uint32_t>& globalSeqDurations) {
+    return {.translation = m2_track::sampleVec3(bone.translation, sequenceIndex, animTime, globalSeqTime,
+                                                globalSeqDurations, glm::vec3(0.0f)),
+            .rotation = m2_track::sampleQuat(bone.rotation, sequenceIndex, animTime, globalSeqTime,
+                                             globalSeqDurations),
+            .scale = m2_track::sampleVec3(bone.scale, sequenceIndex, animTime, globalSeqTime,
+                                          globalSeqDurations, glm::vec3(1.0f))};
+}
+
+} // namespace
+
 void CharacterRenderer::calculateBoneMatrices(CharacterInstance& instance) {
     if (!instance.cachedModel) return;
     auto& model = instance.cachedModel->data;
@@ -2404,6 +2432,17 @@ void CharacterRenderer::calculateBoneMatrices(CharacterInstance& instance) {
     const bool armsOwnSequences = (instance.armSequenceIndex[0] >= 0 || instance.armSequenceIndex[1] >= 0) &&
                                   instance.boneArm.size() == numBones;
 
+    // Cards that turn to the viewer, on creatures. A scene behind the
+    // character screens is framed by one camera and stays as authored.
+    const bool billboards = instance.cachedModel->hasBillboardBones &&
+                            instance.creatureMaterialRules && !instance.isSceneModel;
+    glm::vec3 cameraInModel(0.0f);
+    if (billboards) {
+        const glm::mat4 toWorld = instance.hasOverrideModelMatrix ? instance.overrideModelMatrix
+                                                                  : getModelMatrix(instance);
+        cameraInModel = glm::vec3(glm::inverse(toWorld) * glm::vec4(cameraPos_, 1.0f));
+    }
+
     for (size_t i = 0; i < numBones; i++) {
         const auto& bone = model.bones[i];
 
@@ -2416,6 +2455,16 @@ void CharacterRenderer::calculateBoneMatrices(CharacterInstance& instance) {
             if (duration > 0.0f) {
                 time = instance.armSequenceLoops[arm] ? std::fmod(time, duration) : std::min(time, duration);
             }
+        }
+
+        if (billboards && (bone.flags & kM2BillboardMask) != 0) {
+            const bool hasParent =
+                bone.parentBone >= 0 && static_cast<size_t>(bone.parentBone) < numBones;
+            const BoneSample s = sampleBone(bone, time, instance.globalSequenceTime, sequence, gsd);
+            instance.boneMatrices[i] = m2BillboardBoneMatrix(
+                bone.flags, hasParent ? instance.boneMatrices[bone.parentBone] : glm::mat4(1.0f),
+                bone.pivot, s.translation, s.rotation, s.scale, cameraInModel);
+            continue;
         }
 
         // Local transform includes pivot bracket: T(pivot)*T*R*S*T(-pivot)
@@ -2469,18 +2518,8 @@ void CharacterRenderer::calculateBoneMatrices(CharacterInstance& instance) {
 
 glm::mat4 CharacterRenderer::getBoneTransform(const pipeline::M2Bone& bone, float animTime, float globalSeqTime,
                                                int sequenceIndex, const std::vector<uint32_t>& globalSeqDurations) {
-    // Resolve global sequences: bones with globalSequence >= 0 use sequence 0
-    // with time wrapped at the global sequence duration, independent of the
-    // character's current animation.
-    glm::vec3 translation = m2_track::sampleVec3(
-        bone.translation, sequenceIndex, animTime, globalSeqTime,
-        globalSeqDurations, glm::vec3(0.0f));
-    glm::quat rotation = m2_track::sampleQuat(
-        bone.rotation, sequenceIndex, animTime, globalSeqTime,
-        globalSeqDurations);
-    glm::vec3 scale = m2_track::sampleVec3(
-        bone.scale, sequenceIndex, animTime, globalSeqTime,
-        globalSeqDurations, glm::vec3(1.0f));
+    const auto [translation, rotation, scale] =
+        sampleBone(bone, animTime, globalSeqTime, sequenceIndex, globalSeqDurations);
 
     // M2 bone transform: T(pivot) * T(trans) * R(rot) * S(scale) * T(-pivot).
     // Build directly instead of chaining glm::translate/rotate/scale (each of
