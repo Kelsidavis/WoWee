@@ -962,11 +962,18 @@ bool parseGuildRosterBody(network::Packet& packet, GuildRosterData& data,
     }
     uint32_t numMembers = packet.readUInt32();
 
-    // Cap members and ranks to prevent unbounded memory allocation
-    const uint32_t MAX_GUILD_MEMBERS = 1000;
-    if (numMembers > MAX_GUILD_MEMBERS) {
-        LOG_WARNING("GuildRosterParser: numMembers capped (requested=", numMembers, ")");
-        numMembers = MAX_GUILD_MEMBERS;
+    // Bounded by what the packet can hold, not by a guild size: servers run
+    // guilds of several thousand, and a fixed limit dropped everyone after it,
+    // the player included.
+    //
+    // The shortest member there is: guid, online, an empty name, rank, level,
+    // class, zone and two empty notes.
+    constexpr size_t kMinMemberBytes = 8 + 1 + 1 + 4 + 1 + 1 + 4 + 1 + 1;
+    const size_t maxMembers = packet.getRemainingSize() / kMinMemberBytes + 1;
+    if (numMembers > maxMembers) {
+        LOG_WARNING("GuildRosterParser: numMembers=", numMembers,
+                    " is more than the packet can hold, reading at most ", maxMembers);
+        numMembers = static_cast<uint32_t>(maxMembers);
     }
 
     data.motd = packet.readString();
@@ -1024,6 +1031,7 @@ bool parseGuildRosterBody(network::Packet& packet, GuildRosterData& data,
         // Validate minimum bytes before reading member (guid+online+name at minimum is 9+ bytes)
         if (!packet.hasRemaining(9)) {
             LOG_WARNING("GuildRosterParser: truncated member at index ", i);
+            data.members.resize(i);
             break;
         }
         auto& m = data.members[i];
@@ -1089,7 +1097,7 @@ bool parseGuildRosterBody(network::Packet& packet, GuildRosterData& data,
             }
         }
     }
-    LOG_INFO("Parsed SMSG_GUILD_ROSTER: ", numMembers, " members, motd=", data.motd);
+    LOG_INFO("Parsed SMSG_GUILD_ROSTER: ", data.members.size(), " members, motd=", data.motd);
     return true;
 }
 

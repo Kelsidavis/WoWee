@@ -250,3 +250,46 @@ TEST_CASE("a truncated roster stops rather than reading past the end",
         CHECK(data.members.size() <= 2);
     }
 }
+
+TEST_CASE("a guild of thousands is read whole", "[guild][wire]") {
+    // The roster stopped at a thousand members, so a larger guild lost the rest
+    // of the list and counted nobody online when they were all past the cut.
+    constexpr uint32_t kMembers = 2742;
+    Writer w;
+    w.u32(kMembers);
+    w.cstr("");
+    w.cstr("");
+    w.u32(0);  // no ranks
+    for (uint32_t i = 0; i < kMembers; ++i) {
+        const bool last = i + 1 == kMembers;
+        writeMember(w, i + 1, last ? "Zed" : "", last, 0, 80, 1, 0, last ? 1519 : 12, "", "",
+                    kWotlk);
+    }
+    auto packet = makePacket(w.bytes);
+    GuildRosterData data;
+    REQUIRE(GuildRosterParser::parse(packet, data));
+    REQUIRE(data.members.size() == kMembers);
+    CHECK(data.members.back().name == "Zed");
+    CHECK(data.members.back().online);
+    CHECK(data.members.back().zoneId == 1519);
+}
+
+TEST_CASE("a member count the packet cannot hold allocates no more than it could",
+          "[guild][wire]") {
+    auto bytes = buildRoster(kWotlk);
+    bytes[0] = bytes[1] = bytes[2] = bytes[3] = 0xFF;
+    auto packet = makePacket(bytes);
+    GuildRosterData data;
+    REQUIRE(GuildRosterParser::parse(packet, data));
+    REQUIRE(data.members.size() == 2);
+    CHECK(data.members[1].name == "Borel");
+}
+
+TEST_CASE("every roster and every change to one has its own revision", "[guild]") {
+    GuildRosterData a;
+    GuildRosterData b;
+    CHECK(a.revision != b.revision);
+    const auto before = a.revision;
+    a.touch();
+    CHECK(a.revision != before);
+}

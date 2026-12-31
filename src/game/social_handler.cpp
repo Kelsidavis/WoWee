@@ -2620,6 +2620,7 @@ bool SocialHandler::guildMemberOnlineTransition(const std::string& name, bool no
         if (m.name == name) {
             if (m.online == nowOnline) return false;
             m.online = nowOnline;
+            guildRoster_.touch();
             return true;
         }
     }

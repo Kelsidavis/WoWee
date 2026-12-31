@@ -1444,7 +1444,19 @@ struct GuildRosterData {
     std::vector<GuildRankInfo> ranks;
     std::vector<GuildRosterMember> members;
 
+    /// Different for every roster and every change to one, so a sorted view of
+    /// it can be kept until it goes out of date. Call touch() after changing a
+    /// member in place.
+    uint32_t revision = nextRevision();
+    void touch() { revision = nextRevision(); }
+
     [[nodiscard]] bool isEmpty() const { return members.empty(); }
+
+private:
+    static uint32_t nextRevision() {
+        static uint32_t last = 0;
+        return ++last;
+    }
 };
 
 /// The two facts that separate SMSG_GUILD_ROSTER's three shapes.

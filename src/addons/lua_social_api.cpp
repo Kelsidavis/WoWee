@@ -360,9 +360,8 @@ bool& guildShowOffline() { static bool show = true; return show; }
 std::string& guildSortField() { static std::string field = "name"; return field; }
 bool& guildSortReverse() { static bool rev = false; return rev; }
 
-std::vector<const game::GuildRosterMember*> guildRosterView(game::GameHandler* gh) {
+std::vector<const game::GuildRosterMember*> buildGuildRosterView(game::GameHandler* gh) {
     std::vector<const game::GuildRosterMember*> view;
-    if (!gh) return view;
     const auto& roster = gh->getGuildRoster();
     view.reserve(roster.members.size());
     for (const auto& m : roster.members) {
@@ -379,8 +378,8 @@ std::vector<const game::GuildRosterMember*> guildRosterView(game::GameHandler* g
         else if (by == "rank")   { if (a->rankIndex != b->rankIndex) return a->rankIndex < b->rankIndex; }
         else if (by == "note")   { if (a->publicNote != b->publicNote) return a->publicNote < b->publicNote; }
         else if (by == "zone")   {
-            const std::string za = a->online ? gh->getWhoAreaName(a->zoneId) : std::string();
-            const std::string zb = b->online ? gh->getWhoAreaName(b->zoneId) : std::string();
+            const std::string za = a->zoneId ? gh->getWhoAreaName(a->zoneId) : std::string();
+            const std::string zb = b->zoneId ? gh->getWhoAreaName(b->zoneId) : std::string();
             if (za != zb) return za < zb;
         } else if (by == "online") {
             // Longest offline last, which is what the "last online" column
@@ -392,6 +391,35 @@ std::vector<const game::GuildRosterMember*> guildRosterView(game::GameHandler* g
     };
     std::stable_sort(view.begin(), view.end(), less);
     if (guildSortReverse()) std::reverse(view.begin(), view.end());
+    return view;
+}
+
+/// The view above, kept until the roster or the order changes. The panel asks
+/// for one row at a time, and sorting a guild of thousands again for each row
+/// is felt.
+const std::vector<const game::GuildRosterMember*>& guildRosterView(game::GameHandler* gh) {
+    static std::vector<const game::GuildRosterMember*> view;
+    static const game::GuildRosterMember* builtFrom = nullptr;
+    static uint32_t revision = 0;
+    static std::string field;
+    static bool reverse = false;
+    static bool offline = false;
+    if (!gh) {
+        view.clear();
+        revision = 0;
+        return view;
+    }
+    const auto& roster = gh->getGuildRoster();
+    if (revision != roster.revision || builtFrom != roster.members.data() ||
+        field != guildSortField() || reverse != guildSortReverse() ||
+        offline != guildShowOffline()) {
+        view = buildGuildRosterView(gh);
+        revision = roster.revision;
+        builtFrom = roster.members.data();
+        field = guildSortField();
+        reverse = guildSortReverse();
+        offline = guildShowOffline();
+    }
     return view;
 }
 
@@ -477,7 +505,7 @@ static int lua_GetNumGuildMembers(lua_State* L) {
     // the whole roster while indexing a filtered view walked off the end of it.
     // The second is how many of the guild are online, filtered or not, which is
     // what the "N of M online" line means.
-    const auto view = guildRosterView(gh);
+    const auto& view = guildRosterView(gh);
     int online = 0;
     for (const auto& m : gh->getGuildRoster().members)
         if (m.online) online++;
@@ -491,7 +519,7 @@ static int lua_GetGuildRosterInfo(lua_State* L) {
     auto* gh = getGameHandler(L);
     int index = static_cast<int>(luaL_checknumber(L, 1));
     if (!gh || index < 1) { return luaReturnNil(L); }
-    const auto view = guildRosterView(gh);
+    const auto& view = guildRosterView(gh);
     if (index > static_cast<int>(view.size())) { return luaReturnNil(L); }
     const auto& m = *view[static_cast<size_t>(index) - 1];
 
@@ -503,7 +531,8 @@ static int lua_GetGuildRosterInfo(lua_State* L) {
     lua_pushnumber(L, m.level);                              // 4: level
     lua_pushstring(L, m.classId < 12 ? kLuaClasses[m.classId] : "Unknown"); // 5: class
     std::string zone;
-    if (m.zoneId != 0 && m.online) zone = gh->getWhoAreaName(m.zoneId);
+    // Offline members too: the server sends the zone they logged out in.
+    if (m.zoneId != 0) zone = gh->getWhoAreaName(m.zoneId);
     lua_pushstring(L, zone.c_str());                         // 6: zone
     lua_pushstring(L, m.publicNote.c_str());                 // 7: note
     lua_pushstring(L, m.officerNote.c_str());                // 8: officerNote
@@ -808,7 +837,7 @@ int& selectedGuildRosterRow() { static int row = 0; return row; }
 /// the client's own verbs take a name, so this is where the two meet.
 std::string guildRosterNameAt(game::GameHandler* gh, int index) {
     if (!gh || index < 1) return {};
-    const auto view = guildRosterView(gh);
+    const auto& view = guildRosterView(gh);
     if (index > static_cast<int>(view.size())) return {};
     return view[static_cast<size_t>(index) - 1]->name;
 }
@@ -1510,7 +1539,7 @@ void registerSocialLuaAPI(lua_State* L) {
             auto* gh = getGameHandler(L);
             const int idx = static_cast<int>(luaL_optnumber(L, 1, 0));
             if (!gh || idx < 1) return luaReturnNil(L);
-            const auto view = guildRosterView(gh);
+            const auto& view = guildRosterView(gh);
             if (idx > static_cast<int>(view.size())) return luaReturnNil(L);
             // The roster reports it in days, fractionally.
             const float days = view[static_cast<size_t>(idx) - 1]->lastOnline;
