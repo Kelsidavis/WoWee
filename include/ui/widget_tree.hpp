@@ -18,6 +18,7 @@
 // grows upward. Converting at the point of drawing keeps every anchor rule here
 // readable against Blizzard's own documentation, rather than mirrored.
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -907,6 +908,16 @@ public:
     /// The canvas height the interface lays out in. The scale a screen of a
     /// given pixel height gets is pixelHeight / this, times the user's own.
     static constexpr float kInterfaceHeight = 768.0f;
+    /// And the width it is authored for. The main bar alone is this wide, so a
+    /// window narrower than 4:3 takes its scale from its width: from the height
+    /// the bar ran off both sides, and the buttons there could not be reached.
+    static constexpr float kInterfaceWidth = 1024.0f;
+    /// Pixels per interface unit before the player's own scale.
+    static float baseScale(float pixelW, float pixelH) {
+        if (pixelH <= 0.0f) return 1.0f;
+        const float byHeight = pixelH / kInterfaceHeight;
+        return pixelW > 0.0f ? std::min(byHeight, pixelW / kInterfaceWidth) : byHeight;
+    }
     /// The shortest layout the shipped frames still fit in: the 600 of an
     /// 800x600 screen, which is the smallest the interface was authored for.
     static constexpr float kMinLayoutHeight = 600.0f;

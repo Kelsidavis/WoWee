@@ -507,11 +507,10 @@ TEST_CASE("The interface is laid out in units, whatever the display is",
     // rounding error: treating units as pixels drew the whole interface at
     // half size on a 1528-tall window.
     //
-    // Only the height sets the scale. The width follows from it, which is why
-    // a wide display shows more of the world beside the same-sized frames
-    // rather than larger ones - and why a portrait display, where the height
-    // is the long side, draws the interface bigger. That is what the original
-    // client does too.
+    // The height sets the scale and the width follows from it, which is why a
+    // wide display shows more of the world beside the same-sized frames rather
+    // than larger ones. Below 4:3 the width sets it instead: the interface
+    // needs 1024 units across, and its main bar is all of them.
     WidgetTree tree;
 
     SECTION("a 768-tall display is one unit per pixel") {
@@ -528,15 +527,16 @@ TEST_CASE("The interface is laid out in units, whatever the display is",
         REQUIRE(tree.get(tree.root())->rectW == Catch::Approx(3440.0f * 768.0f / 1440.0f));
     }
 
-    SECTION("a portrait display is narrow in units and scaled up") {
-        // 1080x1920 rotated. The virtual screen is 432 units across, so the
-        // interface is drawn at two and a half times size against very little
-        // width - which is the original client's behaviour on the same
-        // monitor, not a fault to correct here.
-        tree.layout(1080.0f, 1920.0f);
-        REQUIRE(tree.uiScale() == Catch::Approx(2.5f));
-        REQUIRE(tree.get(tree.root())->rectW == Catch::Approx(432.0f));
-        REQUIRE(tree.get(tree.root())->rectH == Catch::Approx(768.0f));
+    SECTION("a window narrower than 4:3 still has the width the bars need") {
+        // Two clients side by side on a 3840x2054 desktop. By height alone the
+        // main bar was 1024 units in 718, and its end buttons were off screen.
+        for (auto wh : {std::pair<float, float>{1920.0f, 2054.0f}, {1080.0f, 1920.0f}}) {
+            tree.layout(wh.first, wh.second);
+            REQUIRE(tree.uiScale() == Catch::Approx(wh.first / 1024.0f));
+            REQUIRE(tree.get(tree.root())->rectW == Catch::Approx(1024.0f));
+            REQUIRE(tree.get(tree.root())->rectH ==
+                    Catch::Approx(wh.second * 1024.0f / wh.first));
+        }
     }
 
     SECTION("a frame keeps its authored size in units on every display") {

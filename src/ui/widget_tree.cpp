@@ -724,7 +724,7 @@ void WidgetTree::noteScreenSize(float pixelW, float pixelH) {
     lastPixelH_ = pixelH;
     // The same scale the full pass works out, so a rect resolved before that
     // pass is in the units everything else will be in.
-    uiScale_ = (pixelH / kInterfaceHeight) * userScale_;
+    uiScale_ = baseScale(pixelW, pixelH) * userScale_;
     markLayoutDirty();
 }
 
@@ -789,10 +789,10 @@ void WidgetTree::layout(float pixelW, float pixelH) {
     lastPixelH_ = pixelH;
     // How many pixels one interface unit is worth. Everything below works in
     // units; only the renderer and hit testing convert.
-    // The screen's height decides the base, and the player's UI Scale
-    // multiplies it. A smaller scale means a smaller interface and more units
+    // The screen decides the base, by its height unless it is narrow, and the
+    // player's UI Scale multiplies it. A smaller scale means a smaller interface and more units
     // of room, which is what the slider is understood to do.
-    uiScale_ = ((pixelH > 0.0f) ? (pixelH / kInterfaceHeight) : 1.0f) * userScale_;
+    uiScale_ = baseScale(pixelW, pixelH) * userScale_;
     const float screenW = (uiScale_ > 0.0f) ? (pixelW / uiScale_) : pixelW;
     // The same division as the width, and it used to be the constant instead.
     // The two agree at a user scale of 1 and only there: the screen shows
