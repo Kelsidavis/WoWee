@@ -29,6 +29,12 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Portals and glows that are creatures turn to face the camera, where they stood still and went thin from the side (#226)
+
+- Creatures and mounts draw their second texture, reflections, scrolling textures and tint. The Celestial Steed is a glowing blue instead of dark (#236)
+
+- Models with one opacity for all their animations use it in all of them. Past the first they were drawn solid
+
 - Logging out returns to character selection, on the same connection, where it went to the login screen (#227)
 
 - The extra action bars appear when they are turned on, the bottom right one included, and Action bar scale resizes the bars. Settings > Action Bars can also keep their empty slots visible. The sliders that moved bars this client no longer draws are gone (#232)
