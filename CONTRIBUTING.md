@@ -98,7 +98,7 @@ is expected for gameplay-affecting changes.
   Omit it and the module's signature is checked against Blizzard's own key,
   which is right for a server running a genuine module. A server that builds
   its own module signs it with a key of its own, and its key can be pulled
-  out of that server's client with `extract_warden_rsa.py`. The value is
+  out of that server's client with `tools/extract_warden_rsa.py`. The value is
   refused unless it is exactly 512 hex characters: a key wrong in one nibble
   fails verification the same way no key at all does.
 
