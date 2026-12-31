@@ -29,6 +29,10 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Entering the world inside a building puts the character on its floor. After switching characters or a long teleport they could end up on the ground under it (#233)
+
+- A flying mount no longer passes up through the floors and ceilings of buildings (#229)
+
 - Portals and glows that are creatures turn to face the camera, where they stood still and went thin from the side (#226)
 
 - Creatures and mounts draw their second texture, reflections, scrolling textures and tint. The Celestial Steed is a glowing blue instead of dark (#236)
