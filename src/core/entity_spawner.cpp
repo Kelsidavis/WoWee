@@ -81,7 +81,7 @@ void EntitySpawner::update() {
     processPendingTransportRegistrations();
     processPendingTransportDoodads();
     processPendingMount();
-    processPendingRemotePlayerMounts();
+    processPendingUnitMounts();
     syncCreatureStealthVisuals();
 }
 
@@ -143,8 +143,8 @@ void EntitySpawner::shutdown() {
     creatureWeaponAttachAttempts_.clear();
     playerInstances_.clear();
     onlinePlayerAppearance_.clear();
-    remotePlayerMounts_.clear();
-    pendingRemotePlayerMounts_.clear();
+    unitMounts_.clear();
+    pendingUnitMounts_.clear();
     gameObjectInstances_.clear();
 }
 
@@ -171,8 +171,8 @@ void EntitySpawner::resetAllState() {
     creatureRenderPosCache_.clear();
     playerInstances_.clear();
     onlinePlayerAppearance_.clear();
-    remotePlayerMounts_.clear();
-    pendingRemotePlayerMounts_.clear();
+    unitMounts_.clear();
+    pendingUnitMounts_.clear();
     gameObjectInstances_.clear();
 
     // Clear animation state maps
@@ -236,9 +236,28 @@ void EntitySpawner::clearMountState() {
     pendingMountDisplayId_ = 0;
 }
 
-void EntitySpawner::setRemotePlayerMountDisplayId(uint64_t guid, uint32_t displayId) {
+void EntitySpawner::setUnitMountDisplayId(uint64_t guid, uint32_t displayId) {
     if (guid == 0) return;
-    pendingRemotePlayerMounts_[guid] = displayId;
+    pendingUnitMounts_[guid] = displayId;
+}
+
+uint32_t EntitySpawner::unitInstanceId(uint64_t guid) const {
+    if (auto it = playerInstances_.find(guid); it != playerInstances_.end()) return it->second;
+    if (auto it = creatureInstances_.find(guid); it != creatureInstances_.end()) return it->second;
+    return 0;
+}
+
+void EntitySpawner::liftRider(uint64_t guid, uint32_t riderInstance, float height) {
+    // The cached position moves with it, or the sync loop reads the step as
+    // the unit moving and plays a frame of Run.
+    auto* cr = renderer_->getCharacterRenderer();
+    glm::vec3 pos(0.0f);
+    if (cr->getInstancePosition(riderInstance, pos)) {
+        cr->setInstancePosition(riderInstance, pos + glm::vec3(0.0f, 0.0f, height));
+    }
+    if (auto it = creatureRenderPosCache_.find(guid); it != creatureRenderPosCache_.end()) {
+        it->second.z += height;
+    }
 }
 
 bool EntitySpawner::isUnitFlying(uint64_t guid) const {
@@ -257,19 +276,25 @@ uint32_t EntitySpawner::unitLocomotionAnimation(uint64_t guid, uint32_t instance
         [&](uint32_t id) { return cr->hasAnimation(instanceId, id); });
 }
 
-void EntitySpawner::removeRemotePlayerMount(uint64_t guid) {
-    auto it = remotePlayerMounts_.find(guid);
-    if (it == remotePlayerMounts_.end()) return;
+void EntitySpawner::removeUnitMount(uint64_t guid) {
+    auto it = unitMounts_.find(guid);
+    if (it == unitMounts_.end()) return;
     if (renderer_) {
         if (auto* cr = renderer_->getCharacterRenderer()) {
             if (it->second.instanceId != 0) cr->removeInstance(it->second.instanceId);
-            auto playerIt = playerInstances_.find(guid);
-            if (playerIt != playerInstances_.end()) {
-                cr->playAnimation(playerIt->second, rendering::anim::STAND, true);
+            if (const uint32_t rider = unitInstanceId(guid)) {
+                liftRider(guid, rider, -it->second.riderHeight);
+                // One that was killed in the saddle is already falling.
+                if (deadCreatureGuids_.count(guid) == 0) {
+                    const auto entity = gameHandler_
+                        ? gameHandler_->getEntityManager().getEntity(guid) : nullptr;
+                    const bool moving = entity && entity->isActivelyMoving();
+                    cr->playAnimation(rider, unitLocomotionAnimation(guid, rider, moving), true);
+                }
             }
         }
     }
-    remotePlayerMounts_.erase(it);
+    unitMounts_.erase(it);
 }
 
 void EntitySpawner::queueTransportRegistration(uint64_t guid, uint32_t entry, uint32_t displayId,
@@ -2337,6 +2362,14 @@ void EntitySpawner::spawnOnlineCreature(uint64_t guid, uint32_t displayId, float
     creatureModelIds_[guid] = modelId;
     creatureDisplayIds_[guid] = displayId;
     creatureRenderPosCache_[guid] = renderPos;
+    // As for players: the mount field came before there was anyone to seat.
+    if (gameHandler_) {
+        const auto entity = gameHandler_->getEntityManager().getEntity(guid);
+        if (entity && entity->getType() == game::ObjectType::UNIT) {
+            const uint32_t mount = std::static_pointer_cast<game::Unit>(entity)->getMountDisplayId();
+            if (mount != 0) setUnitMountDisplayId(guid, mount);
+        }
+    }
     if (weaponsAttachedNow) {
         creatureWeaponsAttached_.insert(guid);
         creatureWeaponAttachAttempts_.erase(guid);

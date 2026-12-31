@@ -3524,13 +3524,20 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
             // Ground-moving entities need client floor projection between server
             // spline points. Use the floor nearest server Z so outdoor terrain
             // above a tunnel cannot move the model into/onto the WMO shell.
+            const auto* mount = entitySpawner_->getUnitMount(guid);
+            std::optional<glm::vec3> previousFloorPos = previousRenderPos;
+            if (mount && previousFloorPos) previousFloorPos->z -= mount->riderHeight;
             const bool groundCreature = !entitySpawner_->isUnitFlying(guid) &&
                                         !_creatureSwimmingState.count(guid);
             if (entity->isActivelyMoving() && groundCreature) {
                 if (auto floorZ = movingEntityFloor(renderer.get(), renderPos,
-                                                    previousRenderPos)) {
+                                                    previousFloorPos)) {
                     renderPos.z = *floorZ;
                 }
+            }
+            if (mount) {
+                charRenderer->setInstancePosition(mount->instanceId, renderPos);
+                renderPos.z += mount->riderHeight;
             }
 
             // No visual collision guard here any more.
@@ -3622,7 +3629,15 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
                     if (!gotState || curAnimId != rendering::anim::DEATH) {
                         uint32_t targetAnim =
                             entitySpawner_->unitLocomotionAnimation(guid, instanceId, isMovingNow);
-                        if (targetAnim == rendering::anim::STAND) {
+                        if (mount) {
+                            // The rider stays seated and the mount does the moving.
+                            targetAnim = rendering::anim::MOUNT;
+                            charRenderer->playAnimation(
+                                mount->instanceId,
+                                entitySpawner_->unitLocomotionAnimation(guid, mount->instanceId,
+                                                                        isMovingNow),
+                                /*loop=*/true);
+                        } else if (targetAnim == rendering::anim::STAND) {
                             // Resume a retained state emote (work/chop loop),
                             // but only if this model ships the animation -
                             // display swaps can land on models without it
@@ -3635,14 +3650,15 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
                         }
                         charRenderer->playAnimation(instanceId, targetAnim, /*loop=*/true);
                     }
-                } else if (isFlyingNow) {
-                    // An attack or an emote ends in Stand, on the ground. Back
-                    // to the air.
+                } else if (mount || isFlyingNow) {
+                    // An attack or an emote ends in Stand, which is on foot and
+                    // on the ground. Back to the saddle, or the air.
                     uint32_t curAnimId = 0; float curT = 0.0f, curDur = 0.0f;
                     if (charRenderer->getAnimationState(instanceId, curAnimId, curT, curDur) &&
                         curAnimId == rendering::anim::STAND) {
-                        const uint32_t pose =
-                            entitySpawner_->unitLocomotionAnimation(guid, instanceId, isMovingNow);
+                        const uint32_t pose = mount
+                            ? rendering::anim::MOUNT
+                            : entitySpawner_->unitLocomotionAnimation(guid, instanceId, isMovingNow);
                         if (pose != curAnimId && charRenderer->hasAnimation(instanceId, pose)) {
                             charRenderer->playAnimation(instanceId, pose, /*loop=*/true);
                         }
@@ -3651,6 +3667,9 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
             }
             float renderYaw = entity->getOrientation() + glm::radians(90.0f);
             charRenderer->setInstanceRotation(instanceId, glm::vec3(0.0f, 0.0f, renderYaw));
+            if (mount) {
+                charRenderer->setInstanceRotation(mount->instanceId, glm::vec3(0.0f, 0.0f, renderYaw));
+            }
         }
     }
     {
@@ -3715,7 +3734,7 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
                 posIt != _pCreatureRenderPosCache.end()
                     ? std::optional<glm::vec3>(posIt->second)
                     : std::nullopt;
-            const auto* remoteMount = entitySpawner_->getRemotePlayerMount(guid);
+            const auto* remoteMount = entitySpawner_->getUnitMount(guid);
             std::optional<glm::vec3> previousMountPos = previousRenderPos;
             if (remoteMount && previousMountPos) {
                 previousMountPos->z -= remoteMount->riderHeight;

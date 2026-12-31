@@ -2966,8 +2966,8 @@ public:
     void setMountCallback(MountCallback cb) { mountCallback_ = std::move(cb); }
 
     // Mount display changes for visible players other than the local character.
-    using OtherPlayerMountCallback = std::function<void(uint64_t guid, uint32_t mountDisplayId)>;
-    void setOtherPlayerMountCallback(OtherPlayerMountCallback cb) { otherPlayerMountCallback_ = std::move(cb); }
+    using OtherUnitMountCallback = std::function<void(uint64_t guid, uint32_t mountDisplayId)>;
+    void setOtherUnitMountCallback(OtherUnitMountCallback cb) { otherUnitMountCallback_ = std::move(cb); }
 
     // Taxi terrain precaching callback
     using TaxiPrecacheCallback = std::function<void(const std::vector<glm::vec3>&)>;
@@ -3798,7 +3798,7 @@ public:
     auto& npcVendorCallbackRef() { return npcVendorCallback_; }
     auto& openLfgCallbackRef() { return openLfgCallback_; }
     auto& otherPlayerLevelUpCallbackRef() { return otherPlayerLevelUpCallback_; }
-    auto& otherPlayerMountCallbackRef() { return otherPlayerMountCallback_; }
+    auto& otherUnitMountCallbackRef() { return otherUnitMountCallback_; }
     auto& playerDespawnCallbackRef() { return playerDespawnCallback_; }
     auto& playerEquipmentCallbackRef() { return playerEquipmentCallback_; }
     auto& playerHealthCallbackRef() { return playerHealthCallback_; }
@@ -5014,7 +5014,7 @@ private:
     mutable std::unordered_map<uint32_t, std::string> languageNames_;
     mutable bool languageNamesLoaded_ = false;
     OtherPlayerLevelUpCallback otherPlayerLevelUpCallback_;
-    OtherPlayerMountCallback otherPlayerMountCallback_;
+    OtherUnitMountCallback otherUnitMountCallback_;
     AchievementEarnedCallback achievementEarnedCallback_;
     MountCallback mountCallback_;
     TaxiPrecacheCallback taxiPrecacheCallback_;

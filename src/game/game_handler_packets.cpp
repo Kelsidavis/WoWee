@@ -744,8 +744,8 @@ void GameHandler::registerCoreOpcodes() {
         if (dismountGuid != playerGuid) {
             LOG_DEBUG("Remote SMSG_DISMOUNT: guid=0x", std::hex,
                       dismountGuid, std::dec);
-            if (otherPlayerMountCallback_) {
-                otherPlayerMountCallback_(dismountGuid, 0);
+            if (otherUnitMountCallback_) {
+                otherUnitMountCallback_(dismountGuid, 0);
             }
             return;
         }

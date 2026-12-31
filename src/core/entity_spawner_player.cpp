@@ -311,7 +311,7 @@ void EntitySpawner::spawnOnlinePlayer(uint64_t guid,
         auto entity = gameHandler_->getEntityManager().getEntity(guid);
         auto unit = std::dynamic_pointer_cast<game::Unit>(entity);
         if (unit && unit->getMountDisplayId() != 0) {
-            setRemotePlayerMountDisplayId(guid, unit->getMountDisplayId());
+            setUnitMountDisplayId(guid, unit->getMountDisplayId());
         }
     }
 
@@ -873,8 +873,8 @@ void EntitySpawner::setOnlinePlayerEquipment(uint64_t guid,
 
 void EntitySpawner::despawnPlayer(uint64_t guid) {
     if (!renderer_ || !renderer_->getCharacterRenderer()) return;
-    pendingRemotePlayerMounts_.erase(guid);
-    removeRemotePlayerMount(guid);
+    pendingUnitMounts_.erase(guid);
+    removeUnitMount(guid);
     auto it = playerInstances_.find(guid);
     if (it == playerInstances_.end()) return;
     auto* charRenderer = renderer_->getCharacterRenderer();

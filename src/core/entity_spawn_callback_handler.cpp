@@ -73,9 +73,9 @@ void EntitySpawnCallbackHandler::setupCallbacks() {
         entitySpawner_.queuePlayerEquipment(guid, displayInfoIds, inventoryTypes);
     });
 
-    gameHandler_.setOtherPlayerMountCallback([this](uint64_t guid, uint32_t mountDisplayId) {
+    gameHandler_.setOtherUnitMountCallback([this](uint64_t guid, uint32_t mountDisplayId) {
         if (isLocalPlayerGuid_(guid)) return;
-        entitySpawner_.setRemotePlayerMountDisplayId(guid, mountDisplayId);
+        entitySpawner_.setUnitMountDisplayId(guid, mountDisplayId);
     });
 
     // Creature despawn callback (online mode) - remove creature models
@@ -144,7 +144,7 @@ void EntitySpawnCallbackHandler::setupCallbacks() {
             // Online players retain their existing interpolation path, unless
             // mounted: Application::update seats the rider on the mount, and
             // the position here is the ground under both.
-            if (isPlayer && !entitySpawner_.getRemotePlayerMount(guid)) {
+            if (isPlayer && !entitySpawner_.getUnitMount(guid)) {
                 glm::vec3 renderPos = core::coords::canonicalToRender(glm::vec3(x, y, z));
                 float durationSec = static_cast<float>(durationMs) / 1000.0f;
                 renderer_.getCharacterRenderer()->moveInstanceTo(instanceId, renderPos, durationSec);
@@ -162,8 +162,10 @@ void EntitySpawnCallbackHandler::setupCallbacks() {
                     uint32_t curAnimId = 0; float curT = 0.0f, curDur = 0.0f;
                     auto* cr = renderer_.getCharacterRenderer();
                     bool gotState = cr->getAnimationState(instanceId, curAnimId, curT, curDur);
-                    const uint32_t targetAnim =
-                        entitySpawner_.unitLocomotionAnimation(guid, instanceId, true);
+                    // A rider stays seated; the sync loop moves the mount.
+                    const uint32_t targetAnim = entitySpawner_.getUnitMount(guid)
+                        ? rendering::anim::MOUNT
+                        : entitySpawner_.unitLocomotionAnimation(guid, instanceId, true);
                     // Only restart when the selected locomotion animation changed.
                     if (!gotState || (curAnimId != rendering::anim::DEATH && curAnimId != targetAnim)) {
                         cr->playAnimation(instanceId, targetAnim, /*loop=*/true);

@@ -980,9 +980,8 @@ bool EntityController::applyUnitFieldsOnCreate(const UpdateBlock& block,
         else if (key == ufi.mountDisplayId) {
             if (block.guid == owner_.getPlayerGuid()) {
                 detectPlayerMountChange(val, block.fields);
-            } else if (block.objectType == ObjectType::PLAYER &&
-                       owner_.otherPlayerMountCallbackRef()) {
-                owner_.otherPlayerMountCallbackRef()(block.guid, val);
+            } else if (owner_.otherUnitMountCallbackRef()) {
+                owner_.otherUnitMountCallbackRef()(block.guid, val);
             }
             unit->setMountDisplayId(val);
         }
@@ -1243,10 +1242,9 @@ EntityController::UnitFieldUpdateResult EntityController::applyUnitFieldsOnUpdat
         } else if (key == ufi.mountDisplayId) {
             if (block.guid == owner_.getPlayerGuid()) {
                 detectPlayerMountChange(val, block.fields);
-            } else if (entity->getType() == ObjectType::PLAYER &&
-                       val != unit->getMountDisplayId() &&
-                       owner_.otherPlayerMountCallbackRef()) {
-                owner_.otherPlayerMountCallbackRef()(block.guid, val);
+            } else if (val != unit->getMountDisplayId() &&
+                       owner_.otherUnitMountCallbackRef()) {
+                owner_.otherUnitMountCallbackRef()(block.guid, val);
             }
             unit->setMountDisplayId(val);
         } else if (ufi.attackPower != 0xFFFF && key == ufi.attackPower &&

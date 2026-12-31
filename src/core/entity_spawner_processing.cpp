@@ -1733,8 +1733,8 @@ void EntitySpawner::processPendingMount() {
     LOG_INFO("processPendingMount: DONE displayId=", mountDisplayId, " model=", m2Path, " heightOffset=", heightOffset);
 }
 
-bool EntitySpawner::loadRemoteMountModel(uint32_t displayId, uint32_t& modelId,
-                                         std::string& modelPath, float& riderHeight) {
+bool EntitySpawner::loadUnitMountModel(uint32_t displayId, uint32_t& modelId,
+                                       std::string& modelPath, float& riderHeight) {
     modelId = 0;
     riderHeight = 1.8f;
     if (!renderer_ || !renderer_->getCharacterRenderer() || !assetManager_) return false;
@@ -1742,7 +1742,7 @@ bool EntitySpawner::loadRemoteMountModel(uint32_t displayId, uint32_t& modelId,
 
     modelPath = getModelPathForDisplayId(displayId);
     if (modelPath.empty()) {
-        LOG_WARNING("Remote player mount has no model path: displayId=", displayId);
+        LOG_WARNING("Unit mount has no model path: displayId=", displayId);
         return false;
     }
 
@@ -1809,46 +1809,49 @@ bool EntitySpawner::loadRemoteMountModel(uint32_t displayId, uint32_t& modelId,
     return modelId != 0;
 }
 
-void EntitySpawner::processPendingRemotePlayerMounts() {
-    if (pendingRemotePlayerMounts_.empty() || !renderer_) return;
+void EntitySpawner::processPendingUnitMounts() {
+    if (pendingUnitMounts_.empty() || !renderer_) return;
     auto* cr = renderer_->getCharacterRenderer();
     if (!cr) return;
 
     // Mount model loading can touch disk and upload GPU resources. Process at
     // most one transition per frame, consistent with the other spawn queues.
-    for (auto it = pendingRemotePlayerMounts_.begin();
-         it != pendingRemotePlayerMounts_.end(); ++it) {
+    for (auto it = pendingUnitMounts_.begin();
+         it != pendingUnitMounts_.end(); ++it) {
         const uint64_t guid = it->first;
         const uint32_t displayId = it->second;
 
         if (displayId == 0) {
-            removeRemotePlayerMount(guid);
-            pendingRemotePlayerMounts_.erase(it);
+            removeUnitMount(guid);
+            pendingUnitMounts_.erase(it);
             return;
         }
-        auto playerIt = playerInstances_.find(guid);
-        if (playerIt == playerInstances_.end()) continue; // initial fields can precede rendering
+        const uint32_t rider = unitInstanceId(guid);
+        if (rider == 0) continue; // initial fields can precede rendering
 
-        auto current = remotePlayerMounts_.find(guid);
-        if (current != remotePlayerMounts_.end() && current->second.displayId == displayId) {
-            pendingRemotePlayerMounts_.erase(it);
+        auto current = unitMounts_.find(guid);
+        if (current != unitMounts_.end() && current->second.displayId == displayId) {
+            pendingUnitMounts_.erase(it);
             return;
         }
-        removeRemotePlayerMount(guid);
+        removeUnitMount(guid);
 
         uint32_t modelId = 0;
         float riderHeight = 0.0f;
         std::string modelPath;
-        if (!loadRemoteMountModel(displayId, modelId, modelPath, riderHeight)) {
-            LOG_WARNING("Failed to load remote player mount: guid=0x", std::hex, guid,
+        if (!loadUnitMountModel(displayId, modelId, modelPath, riderHeight)) {
+            LOG_WARNING("Failed to load unit mount: guid=0x", std::hex, guid,
                         std::dec, " displayId=", displayId);
-            pendingRemotePlayerMounts_.erase(it);
+            pendingUnitMounts_.erase(it);
             return;
         }
 
         glm::vec3 pos(0.0f);
-        cr->getInstancePosition(playerIt->second, pos);
-        uint32_t mountInstance = cr->createInstance(modelId, pos, glm::vec3(0.0f), 1.0f);
+        cr->getInstancePosition(rider, pos);
+        // Rider and mount are one unit, and scaled as one.
+        const float scale = cr->getInstanceScale(rider);
+        riderHeight *= scale;
+        uint32_t mountInstance = cr->createInstance(modelId, pos, glm::vec3(0.0f), scale);
         if (mountInstance != 0) {
             cr->setInstanceCreatureMaterialRules(mountInstance, true);
             const bool moving = gameHandler_ && [&] {
@@ -1856,14 +1859,17 @@ void EntitySpawner::processPendingRemotePlayerMounts() {
                 return entity && entity->isActivelyMoving();
             }();
             cr->playAnimation(mountInstance, unitLocomotionAnimation(guid, mountInstance, moving), true);
-            cr->playAnimation(playerIt->second, rendering::anim::MOUNT, true);
-            remotePlayerMounts_[guid] = {.displayId = displayId, .modelId = modelId,
-                                         .instanceId = mountInstance, .riderHeight = riderHeight};
-            LOG_INFO("Remote player mounted: guid=0x", std::hex, guid, std::dec,
+            if (deadCreatureGuids_.count(guid) == 0) {
+                cr->playAnimation(rider, rendering::anim::MOUNT, true);
+            }
+            liftRider(guid, rider, riderHeight);
+            unitMounts_[guid] = {.displayId = displayId, .modelId = modelId,
+                                 .instanceId = mountInstance, .riderHeight = riderHeight};
+            LOG_INFO("Unit mounted: guid=0x", std::hex, guid, std::dec,
                      " displayId=", displayId, " riderHeight=", riderHeight,
                      " model=", modelPath);
         }
-        pendingRemotePlayerMounts_.erase(it);
+        pendingUnitMounts_.erase(it);
         return;
     }
 }
@@ -1883,6 +1889,8 @@ void EntitySpawner::despawnCreature(uint64_t guid) {
         return;
     }
 
+    pendingUnitMounts_.erase(guid);
+    removeUnitMount(guid);
     pendingCreatureSpawnGuids_.erase(guid);
     requestedCreatureDisplayIds_.erase(guid);
     creatureActiveEmotes_.erase(guid);

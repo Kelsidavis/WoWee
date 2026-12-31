@@ -161,6 +161,10 @@ public:
                                        float& outX, float& outY, float& outZ) const;
     bool getInstanceFootZ(uint32_t instanceId, float& outFootZ) const;
     bool getInstancePosition(uint32_t instanceId, glm::vec3& outPos) const;
+    [[nodiscard]] float getInstanceScale(uint32_t instanceId) const {
+        const auto it = instances.find(instanceId);
+        return it != instances.end() ? it->second.scale : 1.0f;
+    }
 
     /** Debug: Log all available animations for an instance */
     void dumpAnimations(uint32_t instanceId) const;

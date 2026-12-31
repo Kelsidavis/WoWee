@@ -1,11 +1,13 @@
-// What the renderer is told about how a creature moves (#230, #231).
-// See game_replay.hpp.
+// What the renderer is told about how a creature moves and what it rides
+// (#230, #231, #235). See game_replay.hpp.
 #include <catch_amalgamated.hpp>
 
 #include "game_replay.hpp"
 #include "game/entity.hpp"
 
 #include <memory>
+#include <utility>
+#include <vector>
 
 using replay::Session;
 using replay::UpdateObject;
@@ -120,4 +122,15 @@ TEST_CASE("the fly animation tier puts a creature in the air", "[replay]") {
     CHECK_FALSE(mob->hasAirborneAnimTier());
     s.receive(UpdateObject().values(kMob, {{UF::UNIT_FIELD_BYTES_1, 1u << 24}}));
     CHECK_FALSE(mob->hasAirborneAnimTier());
+}
+
+TEST_CASE("a creature's mount is shown, changed and taken away", "[replay]") {
+    Session s;
+    std::vector<std::pair<uint64_t, uint32_t>> mounts;
+    s.handler().setOtherUnitMountCallback(
+        [&](uint64_t guid, uint32_t displayId) { mounts.emplace_back(guid, displayId); });
+    spawnMob(s, {{UF::UNIT_FIELD_MOUNTDISPLAYID, 17719}});
+    s.receive(UpdateObject().values(kMob, {{UF::UNIT_FIELD_MOUNTDISPLAYID, 17719}}));
+    s.receive(UpdateObject().values(kMob, {{UF::UNIT_FIELD_MOUNTDISPLAYID, 0}}));
+    CHECK(mounts == std::vector<std::pair<uint64_t, uint32_t>>{{kMob, 17719}, {kMob, 0}});
 }

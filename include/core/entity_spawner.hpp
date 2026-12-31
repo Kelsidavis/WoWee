@@ -189,16 +189,16 @@ public:
     uint32_t getMountInstanceId() const { return mountInstanceId_; }
     uint32_t getMountModelId() const { return mountModelId_; }
 
-    struct RemotePlayerMount {
+    struct UnitMount {
         uint32_t displayId = 0;
         uint32_t modelId = 0;
         uint32_t instanceId = 0;
         float riderHeight = 0.0f;
     };
-    void setRemotePlayerMountDisplayId(uint64_t guid, uint32_t displayId);
-    const RemotePlayerMount* getRemotePlayerMount(uint64_t guid) const {
-        auto it = remotePlayerMounts_.find(guid);
-        return it != remotePlayerMounts_.end() ? &it->second : nullptr;
+    void setUnitMountDisplayId(uint64_t guid, uint32_t displayId);
+    const UnitMount* getUnitMount(uint64_t guid) const {
+        auto it = unitMounts_.find(guid);
+        return it != unitMounts_.end() ? &it->second : nullptr;
     }
 
     // Local player GUID exclusion (EntitySpawner skips spawning the local player)
@@ -692,12 +692,15 @@ private:
     uint32_t mountModelId_ = 0;
     uint32_t pendingMountDisplayId_ = 0;
     void processPendingMount();
-    std::unordered_map<uint64_t, RemotePlayerMount> remotePlayerMounts_;
-    std::unordered_map<uint64_t, uint32_t> pendingRemotePlayerMounts_;
-    void processPendingRemotePlayerMounts();
-    bool loadRemoteMountModel(uint32_t displayId, uint32_t& modelId,
+    std::unordered_map<uint64_t, UnitMount> unitMounts_;
+    std::unordered_map<uint64_t, uint32_t> pendingUnitMounts_;
+    void processPendingUnitMounts();
+    bool loadUnitMountModel(uint32_t displayId, uint32_t& modelId,
                               std::string& modelPath, float& riderHeight);
-    void removeRemotePlayerMount(uint64_t guid);
+    void removeUnitMount(uint64_t guid);
+    /// A player's or a creature's render instance, or 0.
+    [[nodiscard]] uint32_t unitInstanceId(uint64_t guid) const;
+    void liftRider(uint64_t guid, uint32_t riderInstance, float height);
 
     // --- Local player GUID exclusion ---
     uint64_t spawnedPlayerGuid_ = 0;
