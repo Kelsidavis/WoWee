@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <cmath>
 #include <glm/glm.hpp>
 
@@ -176,6 +177,14 @@ inline float floorArbitrationAnchor(bool grounded, float feetZ, float lastGround
 /// ramp a tunnel. Where the player is standing answers it and the gap does not.
 inline bool wmoFloorIsWayIn(float terrainZ, float feetZ, float stepUpBudget) {
     return terrainOutOfReach(terrainZ, feetZ, stepUpBudget);
+}
+
+/// Whether a player who may fly comes into the world already in the air: the
+/// floor under where the server put them is out of reach, or there is none.
+/// Wrong only briefly if the floor has yet to load, since touching it lands.
+[[nodiscard]] inline bool entersWorldFlying(float serverZ, std::optional<float> floorZ) {
+    constexpr float kStandingSlack = 2.0f;
+    return !floorZ || serverZ - *floorZ > kStandingSlack;
 }
 
 } // namespace wowee::rendering::movement

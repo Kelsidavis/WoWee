@@ -92,6 +92,15 @@ void MovementHandler::applyServerMovementSpeeds(float walk, float run, float run
              " swim=", serverSwimSpeed_, " flight=", serverFlightSpeed_);
 }
 
+void MovementHandler::applyServerMovementStates(uint32_t serverFlags) {
+    uint32_t states = static_cast<uint32_t>(MovementFlags::WATER_WALK) |
+                      static_cast<uint32_t>(MovementFlags::FEATHER_FALL) |
+                      static_cast<uint32_t>(MovementFlags::HOVER);
+    // Vanilla has no flight and gives the bit another meaning.
+    if (!isClassicLikeExpansion()) states |= static_cast<uint32_t>(MovementFlags::CAN_FLY);
+    movementInfo.flags = (movementInfo.flags & ~states) | (serverFlags & states);
+}
+
 void MovementHandler::registerOpcodes(DispatchTable& table) {
     // Creature movement
     table[Opcode::SMSG_MONSTER_MOVE] = [this](network::Packet& packet) { handleMonsterMove(packet); };

@@ -339,7 +339,21 @@ void CameraController::setFlyingActive(bool active) {
                                        : "flying is no longer allowed");
     }
     flyingActive_ = active;
-    if (!active) flightAirborne_ = false;
+    if (!active) {
+        flightAirborne_ = false;
+        return;
+    }
+    if (!entryFlightPending_ || !followTarget) return;
+    entryFlightPending_ = false;
+    // Logged out in the air: back at the height the server kept, still flying.
+    // Not once they have moved off from where they arrived.
+    const glm::vec2 moved = glm::vec2(*followTarget) - glm::vec2(defaultPosition);
+    if (glm::dot(moved, moved) < 1.0f &&
+        movement::entersWorldFlying(defaultPosition.z, entryFloorZ_)) {
+        followTarget->z = defaultPosition.z;
+        flightAirborne_ = true;
+        LOG_WARNING("Flight: entered the world in the air");
+    }
 }
 
 glm::vec3 CameraController::moveFollowedCharacter(float /*deltaTime*/, FrameInput& f,
@@ -3485,6 +3499,10 @@ void CameraController::reset() {
     // This prevents spawning under WMO cities like Stormwind.
     if (onlineMode) {
         auto h = evalFloorAt(spawnPos.x, spawnPos.y, spawnPos.z);
+        flyingActive_ = false;
+        flightAirborne_ = false;
+        entryFlightPending_ = true;
+        entryFloorZ_ = h;
         if (h && std::abs(*h - spawnPos.z) < 16.0f) {
             spawnPos.z = *h + 0.05f;
         }

@@ -258,3 +258,12 @@ TEST_CASE("a flight step that ends in the ground slides along it", "[movement][f
         CHECK(flightStepAgainstGround(holed, from, to, 2.0f) == to);
     }
 }
+
+TEST_CASE("Logging in above the floor is logging in flying", "[movement][flight]") {
+    using wowee::rendering::movement::entersWorldFlying;
+    CHECK(entersWorldFlying(120.0f, 52.0f));
+    CHECK(entersWorldFlying(60.0f, 52.0f));       // within the entry snap, still in the air
+    CHECK(entersWorldFlying(120.0f, std::nullopt));
+    CHECK_FALSE(entersWorldFlying(52.3f, 52.0f)); // mounted and standing
+    CHECK_FALSE(entersWorldFlying(51.0f, 52.0f));
+}

@@ -792,6 +792,11 @@ private:
     // Player-controlled flight (CAN_FLY + FLYING): 3D movement, no gravity.
     bool flyingActive_ = false;
     bool flightAirborne_ = false;
+    // Set on entering a world and spent by the first word that the player may
+    // fly: whether they were in the air is only known from the height the
+    // server gave and the floor that was found under it.
+    bool entryFlightPending_ = false;
+    std::optional<float> entryFloorZ_;
     float flightPitchDeg_ = 0.0f;
     // Server-driven hover (HOVER flag): float at fixed height above ground.
     bool hoverActive_ = false;

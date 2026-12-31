@@ -77,6 +77,10 @@ public:
     // CREATE_OBJECT/LIVING carries the authoritative speed table on login.
     // Apply it to the same cache used by camera movement and later force-speed
     // packets so reconnecting while mounted retains the server-provided speed.
+    /// The states a server puts on a player and leaves on: may fly, walks on
+    /// water, falls slowly, hovers. Taken from the player's own create block,
+    /// because at login they are already set and no opcode follows to say so.
+    void applyServerMovementStates(uint32_t serverFlags);
     void applyServerMovementSpeeds(float walk, float run, float runBack,
                                    float swim, float swimBack, float flight,
                                    float flightBack, float turn, float pitch);

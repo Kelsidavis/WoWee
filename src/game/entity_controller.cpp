@@ -2573,6 +2573,8 @@ void EntityController::handleCreateObject(const UpdateBlock& block, bool& newIte
         }
         // 3b: Track player-on-transport state
         if (block.guid == owner_.getPlayerGuid()) {
+            if (auto* movement = owner_.getMovementHandler())
+                movement->applyServerMovementStates(block.moveFlags);
             applyPlayerTransportState(block, entity, pos, oCanonical, false);
         }
         // 3i: Track transport-relative children so they follow parent transport motion.
