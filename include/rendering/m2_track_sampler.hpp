@@ -28,6 +28,13 @@ inline SampleTime resolveTime(const pipeline::M2AnimationTrack& track,
         if (time < 0.0f) time += duration;
         return {.sequenceIndex = 0, .timeMs = time};
     }
+    // A track with fewer lists than the model has animations holds one value
+    // for all of them, in the first. Treated as missing, a steed authored 45%
+    // opaque is drawn solid.
+    if (animationSequenceIndex >= 0 &&
+        static_cast<size_t>(animationSequenceIndex) >= track.sequences.size()) {
+        return {.sequenceIndex = 0, .timeMs = animationTimeMs};
+    }
     return {.sequenceIndex = animationSequenceIndex, .timeMs = animationTimeMs};
 }
 

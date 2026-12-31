@@ -1158,6 +1158,9 @@ wowee_add_test(test_m2_structs
 wowee_add_test(test_character_material_policy
     SOURCES test_character_material_policy.cpp)
 
+wowee_add_test(test_m2_track_sampler
+    SOURCES test_m2_track_sampler.cpp)
+
 # Optional regression using locally extracted Bloodsurge assets.
 wowee_add_test(test_weapon_material_assets
     SOURCES test_weapon_material_assets.cpp
