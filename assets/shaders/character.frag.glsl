@@ -45,9 +45,22 @@ layout(set = 1, binding = 1) uniform CharMaterial {
     float heightMapVariance;
     float normalMapStrength;
     int hairMaterial;
+    int combineOp;          // M2TextureCombine::Op, -1 for one texture
+    int firstOpaque;
+    int firstEnvironment;
+    int secondEnvironment;
+    float uvOffsetX;
+    float uvOffsetY;
+    float secondUvOffsetX;
+    float secondUvOffsetY;
+    float tintR;
+    float tintG;
+    float tintB;
+    float secondOpacity;
 };
 
 layout(set = 1, binding = 2) uniform sampler2D uNormalHeightMap;
+layout(set = 1, binding = 3) uniform sampler2D uSecondTexture;
 
 layout(set = 0, binding = 1) uniform sampler2DShadow uShadowMap;
 layout(set = 0, binding = 2) uniform sampler3D uFogVolume;
@@ -120,6 +133,15 @@ vec3 safeNormalize(vec3 v, vec3 fallback) {
 vec3 fallbackTangent(vec3 n) {
     vec3 axis = abs(n.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
     return safeNormalize(cross(axis, n), vec3(1.0, 0.0, 0.0));
+}
+
+// Coordinates of a reflection mapped texture: the view ray bounced off the
+// surface, in camera space, as a point on a sphere.
+vec2 environmentUV() {
+    vec3 toSurface = safeNormalize((view * vec4(FragPos, 1.0)).xyz, vec3(0.0, 0.0, -1.0));
+    vec3 n = safeNormalize(mat3(view) * Normal, vec3(0.0, 0.0, 1.0));
+    vec3 r = reflect(toSurface, n) + vec3(0.0, 0.0, 1.0);
+    return safeNormalize(r, vec3(0.0, 0.0, 1.0)).xy * 0.5 + 0.5;
 }
 
 bool finiteVec3(vec3 v) {
@@ -258,13 +280,22 @@ void main() {
     // Gradients of the authored UV, taken here where every pixel of the quad
     // still agrees on them. Parallax moves the UV by a different amount per
     // pixel, and a mip level chosen from the moved UV flickers.
-    vec2 uvDx = dFdx(TexCoord);
-    vec2 uvDy = dFdy(TexCoord);
+    vec2 authoredUV = firstEnvironment != 0 ? environmentUV()
+                                            : TexCoord + vec2(uvOffsetX, uvOffsetY);
+    vec2 uvDx = dFdx(authoredUV);
+    vec2 uvDy = dFdy(authoredUV);
+    vec4 secondColor = vec4(1.0);
+    if (combineOp >= 0) {
+        secondColor = texture(uSecondTexture,
+                              secondEnvironment != 0
+                                  ? environmentUV()
+                                  : TexCoord + vec2(secondUvOffsetX, secondUvOffsetY));
+    }
 
     vec3 vertexNormal = safeNormalize(Normal, vec3(0.0, 0.0, 1.0));
     if (!gl_FrontFacing) vertexNormal = -vertexNormal;
 
-    vec2 finalUV = TexCoord;
+    vec2 finalUV = authoredUV;
 
     bool usePOM = enablePOM != 0 &&
                   alphaTest == 0 &&
@@ -287,7 +318,7 @@ void main() {
         mat3 TBN_inv = transpose(TBN);
         vec3 viewDirWorld = normalize(viewPos.xyz - FragPos);
         vec3 viewDirTS = TBN_inv * viewDirWorld;
-        finalUV = parallaxOcclusionMap(TexCoord, viewDirTS, lodFactor);
+        finalUV = parallaxOcclusionMap(authoredUV, viewDirTS, lodFactor);
     }
 
     vec4 texColor = textureGrad(uTexture, finalUV, uvDx, uvDy);
@@ -327,6 +358,26 @@ void main() {
         float ck = smoothstep(0.12, 0.30, lum);
         texColor.a *= ck;
         if (texColor.a < 0.01) discard;
+    }
+
+    // The batch's tint, then its second texture. A multiplied one is part of
+    // the surface and lit with it; an added one is light of its own.
+    texColor.rgb *= vec3(tintR, tintG, tintB);
+    vec3 addedColor = vec3(0.0);
+    float addedAlpha = 0.0;
+    if (combineOp == 3 || combineOp == 7) {         // Add, AddNA
+        addedColor = secondColor.rgb;
+        if (combineOp == 3) {
+            if (firstOpaque != 0) addedColor *= secondColor.a;
+            else addedAlpha = secondColor.a;
+        }
+    } else if (combineOp >= 0) {
+        bool doubled = combineOp == 4 || combineOp == 6;    // Mod2x, Mod2xNA
+        texColor.rgb *= secondColor.rgb * (doubled ? 2.0 : 1.0);
+        if (firstOpaque == 0) {
+            if (combineOp == 1) texColor.a *= secondColor.a;
+            else if (combineOp == 4) texColor.a = min(texColor.a * secondColor.a * 2.0, 1.0);
+        }
     }
 
     // Compute normal (with normal mapping if enabled)
@@ -383,6 +434,7 @@ void main() {
     }
 
     if (unlit == 0) result += localLightContribution(FragPos, norm, texColor.rgb);
+    result += addedColor;
 
     float dist = length(viewPos.xyz - FragPos);
     result = applyFog(result, FragPos, dist);
@@ -390,5 +442,5 @@ void main() {
         result = texColor.rgb;
     }
 
-    outColor = vec4(result, texColor.a * opacity);
+    outColor = vec4(result, min(texColor.a * opacity + addedAlpha * secondOpacity, 1.0));
 }

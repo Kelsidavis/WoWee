@@ -1232,6 +1232,7 @@ M2Model M2Loader::load(const std::vector<uint8_t>& m2Data) {
         model.colorAlphas.reserve(header.nColors);
         model.colorRGB.reserve(header.nColors);
         model.colorAlphaTracks.resize(header.nColors);
+        model.colorRGBTracks.resize(header.nColors);
         for (uint32_t ci = 0; ci < header.nColors; ci++) {
             uint32_t alphaTrackOfs = header.ofsColors + ci * colorSize + alphaOfs;
             M2AnimationTrack& track = model.colorAlphaTracks[ci];
@@ -1270,6 +1271,14 @@ M2Model M2Loader::load(const std::vector<uint8_t>& m2Data) {
             // values. See m2ColorTrackFirstKeyOffset.
             glm::vec3 rgb(1.0f);
             const uint32_t colorTrackOfs = header.ofsColors + ci * colorSize;
+            M2AnimationTrack& rgbTrack = model.colorRGBTracks[ci];
+            if (wotlk && colorTrackOfs + sizeof(M2TrackDisk) <= m2Data.size()) {
+                parseAnimTrack(m2Data, readValue<M2TrackDisk>(m2Data, colorTrackOfs), rgbTrack,
+                               TrackType::VEC3, seqFlags);
+            } else if (!wotlk && colorTrackOfs + sizeof(M2TrackDiskVanilla) <= m2Data.size()) {
+                parseAnimTrackVanilla(m2Data, readValue<M2TrackDiskVanilla>(m2Data, colorTrackOfs),
+                                      rgbTrack, TrackType::VEC3);
+            }
             uint32_t rgbOfs = 0;
             if (m2ColorTrackFirstKeyOffset(m2Data.size(), colorTrackOfs, wotlk,
                                            [&](uint32_t at) {
@@ -1348,6 +1357,21 @@ M2Model M2Loader::load(const std::vector<uint8_t>& m2Data) {
     // Read transparency lookup (indexed by batch.transparencyIndex).
     if (header.nTransLookup > 0 && header.ofsTransLookup > 0) {
         model.textureWeightLookup = readArray<uint16_t>(m2Data, header.ofsTransLookup, header.nTransLookup);
+    }
+
+    // Read where each batch texture takes its coordinates.
+    if (header.nTexUnits > 0 && header.ofsTexUnits > 0) {
+        model.textureCoordLookup = readArray<uint16_t>(m2Data, header.ofsTexUnits, header.nTexUnits);
+    }
+
+    // Read how a batch's textures combine: an array after the header proper,
+    // there only when the flag says so.
+    constexpr uint32_t kHasCombinerTable = 0x08;
+    if (header.version >= 264 && (header.globalFlags & kHasCombinerTable) &&
+        m2Data.size() >= sizeof(M2Header) + 8) {
+        const uint32_t count = readValue<uint32_t>(m2Data, sizeof(M2Header));
+        const uint32_t at = readValue<uint32_t>(m2Data, sizeof(M2Header) + 4);
+        if (count > 0 && at > 0) model.textureCombiners = readArray<uint16_t>(m2Data, at, count);
     }
 
     // Read texture-animation lookup (indexed by batch.textureAnimIndex).

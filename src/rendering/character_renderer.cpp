@@ -29,6 +29,7 @@
 #include "rendering/vk_shader.hpp"
 #include "rendering/character_material_policy.hpp"
 #include "rendering/m2_billboard.hpp"
+#include "rendering/m2_texture_combine.hpp"
 #include "rendering/vk_buffer.hpp"
 #include "rendering/vk_utils.hpp"
 #include "rendering/vk_frame_data.hpp"
@@ -214,6 +215,22 @@ static float evalBatchColorAlpha(const pipeline::M2Model& model,
                                  model.globalSequenceDurations, 1.0f);
 }
 
+// Where a scrolling texture has got to. `which` is the batch's first or second
+// texture, whose transforms sit side by side in the lookup.
+static glm::vec2 evalBatchUvOffset(const pipeline::M2Model& model, const pipeline::M2Batch& batch,
+                                   uint16_t which, int sequenceIndex, float animationTimeMs,
+                                   float globalTimeMs) {
+    if (batch.textureAnimIndex == 0xFFFF) return glm::vec2(0.0f);
+    const auto slot = static_cast<uint16_t>(batch.textureAnimIndex + which);
+    if (!pipeline::m2HasTextureTransform(slot, model.textureTransformLookup,
+                                         model.textureTransforms.size())) {
+        return glm::vec2(0.0f);
+    }
+    return glm::vec2(m2_track::sampleVec3(
+        model.textureTransforms[model.textureTransformLookup[slot]].translation, sequenceIndex,
+        animationTimeMs, globalTimeMs, model.globalSequenceDurations, glm::vec3(0.0f)));
+}
+
 // Evaluate the material transparency track selected through the skin batch's
 // lookup table. Enchant cards depend on this track for their authored duty
 // cycle and strength; treating the first key as a constant makes every pulse
@@ -251,8 +268,17 @@ struct CharMaterialUBO {
     float heightMapVariance;
     float normalMapStrength;
     int32_t hairMaterial;
-    float _pad[1];
+    // How the batch's textures go together - see M2TextureCombine.
+    int32_t combineOp = -1;
+    int32_t firstOpaque;
+    int32_t firstEnvironment;
+    int32_t secondEnvironment;
+    float uvOffsetX, uvOffsetY;
+    float secondUvOffsetX, secondUvOffsetY;
+    float tintR = 1.0f, tintG = 1.0f, tintB = 1.0f;
+    float secondOpacity = 1.0f;
 };
+static_assert(sizeof(CharMaterialUBO) == 112, "matches CharMaterial in character.frag.glsl");
 
 // GPU vertex struct with tangent (expanded from M2Vertex for normal mapping)
 struct CharVertexGPU {
@@ -352,9 +378,10 @@ bool CharacterRenderer::initialize(VkContext* ctx, VkDescriptorSetLayout perFram
 
     // --- Descriptor set layouts ---
 
-    // Material set layout (set 1): binding 0 = sampler2D, binding 1 = CharMaterial UBO, binding 2 = normal/height map
+    // Material set layout (set 1): binding 0 = sampler2D, binding 1 = CharMaterial UBO, binding 2 = normal/height map,
+    // binding 3 = the batch's second texture
     {
-        VkDescriptorSetLayoutBinding bindings[3] = {};
+        VkDescriptorSetLayoutBinding bindings[4] = {};
         bindings[0].binding = 0;
         bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         bindings[0].descriptorCount = 1;
@@ -367,9 +394,11 @@ bool CharacterRenderer::initialize(VkContext* ctx, VkDescriptorSetLayout perFram
         bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         bindings[2].descriptorCount = 1;
         bindings[2].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings[3] = bindings[2];
+        bindings[3].binding = 3;
 
         VkDescriptorSetLayoutCreateInfo ci{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        ci.bindingCount = 3;
+        ci.bindingCount = 4;
         ci.pBindings = bindings;
         vkCreateDescriptorSetLayout(device, &ci, nullptr, &materialSetLayout_);
     }
@@ -393,7 +422,7 @@ bool CharacterRenderer::initialize(VkContext* ctx, VkDescriptorSetLayout perFram
     // pools so we can reset safely each frame slot without exhausting descriptors.
     for (auto& materialDescPool : materialDescPools_) {
         VkDescriptorPoolSize sizes[] = {
-            {.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = MAX_MATERIAL_SETS * 2},  // diffuse + normal/height
+            {.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = MAX_MATERIAL_SETS * 3},  // diffuse + normal/height + second
             {.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .descriptorCount = MAX_MATERIAL_SETS},
         };
         VkDescriptorPoolCreateInfo ci{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -2643,7 +2672,8 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
     // Pre-compute aligned UBO stride for ring buffer sub-allocation
     const uint32_t uboStride = (sizeof(CharMaterialUBO) + materialUboAlignment_ - 1) & ~(materialUboAlignment_ - 1);
     const uint32_t ringCapacityBytes = uboStride * MATERIAL_RING_CAPACITY;
-    auto getMaterialDescriptorSet = [&](VkTexture* diffuse, VkTexture* normal) -> VkDescriptorSet {
+    auto getMaterialDescriptorSet = [&](VkTexture* diffuse, VkTexture* normal,
+                                        VkTexture* second = nullptr) -> VkDescriptorSet {
         // Valid, not merely non-null. descriptorInfo() hands back whatever the
         // texture holds - VK_NULL_HANDLE for a view and a sampler that were
         // never created - and declares SHADER_READ_ONLY_OPTIMAL either way. A
@@ -2657,15 +2687,20 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
         // memory pressure that makes the texture cache start rejecting.
         if (!diffuse || !diffuse->isValid()) diffuse = whiteTexture_.get();
         if (!normal || !normal->isValid()) normal = flatNormalTexture_.get();
-        if (!diffuse || !diffuse->isValid() || !normal || !normal->isValid()) {
+        if (!second || !second->isValid()) second = whiteTexture_.get();
+        if (!diffuse || !diffuse->isValid() || !normal || !normal->isValid() ||
+            !second || !second->isValid()) {
             // Even the fallbacks are gone. Skipping the draw loses a model;
             // binding a null view loses the device.
             return VK_NULL_HANDLE;
         }
         const VkDescriptorImageInfo diffuseInfo = diffuse->descriptorInfo();
         const VkDescriptorImageInfo normalInfo = normal->descriptorInfo();
+        const VkDescriptorImageInfo secondInfo = second->descriptorInfo();
         const MaterialDescriptorKey key{.diffuse = diffuseInfo.imageView, .normal = normalInfo.imageView,
-                                        .diffuseSampler = diffuseInfo.sampler, .normalSampler = normalInfo.sampler};
+                                        .second = secondInfo.imageView,
+                                        .diffuseSampler = diffuseInfo.sampler, .normalSampler = normalInfo.sampler,
+                                        .secondSampler = secondInfo.sampler};
         auto& cache = materialDescriptorCache_[frameSlot];
         if (auto it = cache.find(key); it != cache.end()) return it->second;
 
@@ -2681,14 +2716,17 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
         bufferInfo.buffer = materialRingBuffer_[frameSlot];
         bufferInfo.offset = 0;
         bufferInfo.range = sizeof(CharMaterialUBO);
-        VkWriteDescriptorSet writes[3] = {};
+        VkWriteDescriptorSet writes[4] = {};
         writes[0] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = nullptr, .dstSet = set, .dstBinding = 0, .dstArrayElement = 0, .descriptorCount = 1,
                      .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &diffuseInfo, .pBufferInfo = nullptr, .pTexelBufferView = nullptr};
         writes[1] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = nullptr, .dstSet = set, .dstBinding = 1, .dstArrayElement = 0, .descriptorCount = 1,
                      .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .pImageInfo = nullptr, .pBufferInfo = &bufferInfo, .pTexelBufferView = nullptr};
         writes[2] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = nullptr, .dstSet = set, .dstBinding = 2, .dstArrayElement = 0, .descriptorCount = 1,
                      .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &normalInfo, .pBufferInfo = nullptr, .pTexelBufferView = nullptr};
-        vkUpdateDescriptorSets(vkCtx_->getDevice(), 3, writes, 0, nullptr);
+        writes[3] = writes[2];
+        writes[3].dstBinding = 3;
+        writes[3].pImageInfo = &secondInfo;
+        vkUpdateDescriptorSets(vkCtx_->getDevice(), 4, writes, 0, nullptr);
         cache.emplace(key, set);
         return set;
     };
@@ -3145,6 +3183,43 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
                     matData.heightMapVariance = 0.0f;
                 }
 
+                // The rest of a creature's material: its second texture,
+                // reflections, scrolling and tint.
+                VkTexture* secondTex = nullptr;
+                if (materialDomain == CharacterMaterialDomain::Creature) {
+                    M2TextureCombine combine = m2TextureCombine(gpuModel.data, batch, blendMode);
+                    if (combine.op != M2TextureCombine::None) {
+                        secondTex = secondBatchTexture(instance, gpuModel, batch);
+                        if (!secondTex) combine.op = M2TextureCombine::None;
+                    }
+                    matData.combineOp = combine.op;
+                    matData.firstOpaque = combine.firstOpaque ? 1 : 0;
+                    matData.firstEnvironment = combine.firstEnvironment ? 1 : 0;
+                    matData.secondEnvironment = combine.secondEnvironment ? 1 : 0;
+                    matData.secondOpacity = instance.opacity;
+                    // The generated relief is laid out on the vertex UVs.
+                    if (combine.firstEnvironment) matData.enableNormalMap = 0;
+
+                    const glm::vec2 uv = evalBatchUvOffset(gpuModel.data, batch, 0, instance.currentSequenceIndex,
+                                                           instance.animationTime, instance.globalSequenceTime);
+                    const glm::vec2 uv2 = evalBatchUvOffset(gpuModel.data, batch, 1, instance.currentSequenceIndex,
+                                                            instance.animationTime, instance.globalSequenceTime);
+                    matData.uvOffsetX = uv.x;
+                    matData.uvOffsetY = uv.y;
+                    matData.secondUvOffsetX = uv2.x;
+                    matData.secondUvOffsetY = uv2.y;
+
+                    if (batch.colorIndex < gpuModel.data.colorRGBTracks.size()) {
+                        const glm::vec3 tint = glm::clamp(m2_track::sampleVec3(
+                            gpuModel.data.colorRGBTracks[batch.colorIndex], instance.currentSequenceIndex,
+                            instance.animationTime, instance.globalSequenceTime,
+                            gpuModel.data.globalSequenceDurations, glm::vec3(1.0f)), 0.0f, 1.0f);
+                        matData.tintR = tint.r;
+                        matData.tintG = tint.g;
+                        matData.tintB = tint.b;
+                    }
+                }
+
                 // WOWEE_SCENE_DIAG=1 dumps what each backdrop batch is actually told to
                 // draw - texture, blend mode, shader path - once per scene model.
                 static int sceneDiagLines = 0;
@@ -3174,7 +3249,7 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
                 materialRingOffset_[frameSlot] = matOffset + uboStride;
 
                 VkTexture* bindTex = (texPtr && texPtr->isValid()) ? texPtr : whiteTexture_.get();
-                VkDescriptorSet materialSet = getMaterialDescriptorSet(bindTex, normalMap);
+                VkDescriptorSet materialSet = getMaterialDescriptorSet(bindTex, normalMap, secondTex);
                 if (!materialSet) continue;
 
                 // Bind material descriptor set (set 1)
@@ -3663,6 +3738,18 @@ VkTexture* CharacterRenderer::resolveBatchTexture(const CharacterInstance& inst,
             if (hasFirstNonWhite) return firstNonWhite.tex;
             if (hasFirst && first.tex != nullptr) return first.tex;
             return whiteTexture_.get();
+}
+
+VkTexture* CharacterRenderer::secondBatchTexture(const CharacterInstance& inst, const M2ModelGPU& gm,
+                                                 const pipeline::M2Batch& b) const {
+    const size_t at = static_cast<size_t>(b.textureIndex) + 1;
+    if (at >= gm.data.textureLookup.size()) return nullptr;
+    const uint16_t slot = gm.data.textureLookup[at];
+    if (slot >= gm.textureIds.size()) return nullptr;
+    const auto over = inst.textureSlotOverrides.find(slot);
+    VkTexture* tex = over != inst.textureSlotOverrides.end() && over->second ? over->second
+                                                                             : gm.textureIds[slot];
+    return tex && tex != whiteTexture_.get() && tex->isValid() ? tex : nullptr;
 }
 
 glm::mat4 CharacterRenderer::getModelMatrix(const CharacterInstance& instance) const {

@@ -244,6 +244,12 @@ struct M2Model {
     std::vector<M2Batch> batches;
     std::vector<M2Texture> textures;
     std::vector<uint16_t> textureLookup;  // Batch texture index lookup
+    /// Where each texture of a batch takes its coordinates, from
+    /// batch.textureUnit on: 0 and 1 a UV set, 0xFFFF a reflection.
+    std::vector<uint16_t> textureCoordLookup;
+    /// How each texture of a batch joins the ones before it, from batch.shader
+    /// on. Only models with global flag 0x08 have it, which are 3.x ones.
+    std::vector<uint16_t> textureCombiners;
     std::vector<M2Material> materials;    // Render flags / blend modes
 
     // Texture transforms (UV animation)
@@ -268,6 +274,8 @@ struct M2Model {
     /// bonfire glow is authored white and carries (1.0, 0.329, 0.0) here, so
     /// without it the fire renders as a white blob.
     std::vector<glm::vec3> colorRGB;
+    /// The whole colour track, for the few that change over time.
+    std::vector<M2AnimationTrack> colorRGBTracks;
 
     // Full per-sequence alpha keyframes for the same color slots. Evaluated at
     // render time to hide batches whose alpha animates to 0 in the current
