@@ -3756,13 +3756,16 @@ void Application::syncRenderInstancesToEntities(float deltaTime) {
                     if (remoteMount) {
                         charRenderer->setInstancePosition(remoteMount->instanceId, mountRenderPos);
                     }
+                } else if (remoteMount) {
+                    // Placed, as creatures are: the entity position is already
+                    // evaluated for this frame, and moveInstanceTo would start
+                    // the rider running.
+                    charRenderer->setInstancePosition(instanceId, renderPos);
+                    charRenderer->setInstancePosition(remoteMount->instanceId, mountRenderPos);
                 } else if (planarDistSq > kMoveThreshSq2 || dz > 0.08f) {
                     float planarDist = std::sqrt(planarDistSq);
                     float duration = std::clamp(planarDist / 5.5f, 0.05f, 0.22f);
                     charRenderer->moveInstanceTo(instanceId, renderPos, duration);
-                    if (remoteMount) {
-                        charRenderer->moveInstanceTo(remoteMount->instanceId, mountRenderPos, duration);
-                    }
                 }
                 posIt->second = renderPos;
 

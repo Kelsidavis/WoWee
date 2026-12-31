@@ -141,8 +141,10 @@ void EntitySpawnCallbackHandler::setupCallbacks() {
             // Nearby NPC position is evaluated from Entity's server spline in
             // Application::update. Starting a second renderer interpolation here
             // makes the two owners chase each other and produces jerky movement.
-            // Online players retain their existing interpolation path.
-            if (isPlayer) {
+            // Online players retain their existing interpolation path, unless
+            // mounted: Application::update seats the rider on the mount, and
+            // the position here is the ground under both.
+            if (isPlayer && !entitySpawner_.getRemotePlayerMount(guid)) {
                 glm::vec3 renderPos = core::coords::canonicalToRender(glm::vec3(x, y, z));
                 float durationSec = static_cast<float>(durationMs) / 1000.0f;
                 renderer_.getCharacterRenderer()->moveInstanceTo(instanceId, renderPos, durationSec);

@@ -1084,6 +1084,11 @@ wowee_add_packet_test(test_guild_roster_layout)
 # the rest of them as cooldowns.
 wowee_add_packet_test(test_initial_spells)
 
+# ── test_mount_seat ────────────────────────────────────────────────────
+# The rider's height on a mount. Header-only over the model structs.
+wowee_add_test(test_mount_seat
+    SOURCES test_mount_seat.cpp)
+
 # ── test_char_enum_layout ──────────────────────────────────────────────
 # SMSG_CHAR_ENUM, parsed by three separate functions with no coverage at all.
 # Links the same set test_taxi_packets does: the classic and TBC parsers pull

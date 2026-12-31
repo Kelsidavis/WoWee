@@ -1,4 +1,5 @@
 #include "core/entity_spawner.hpp"
+#include "core/mount_seat.hpp"
 
 #include <set>
 #include "rendering/m2_model_classifier.hpp"
@@ -1705,54 +1706,10 @@ void EntitySpawner::processPendingMount() {
 
     mountInstanceId_ = instanceId;
 
-    // Compute height offset - place player above mount's back.
-    //
-    // The seat is not something to derive: the artist placed it, as attachment
-    // 0 ("MountMain"), and every rideable model carries one. Take it when it is
-    // there. This is also what the camera is offset by, so a mount whose seat
-    // is nowhere near its silhouette gets a sane camera too.
+    // Also what the camera is offset by, so a mount whose seat is nowhere near
+    // its silhouette gets a sane camera too.
     const auto* modelData = charRenderer->getModelData(modelId);
-    float heightOffset = 1.8f;
-    bool haveSeatPoint = false;
-    if (modelData) {
-        for (const auto& att : modelData->attachments) {
-            if (att.id == 0) {
-                heightOffset = att.position.z;
-                haveSeatPoint = (heightOffset > 0.1f);
-                if (haveSeatPoint) {
-                    LOG_INFO("Mount seat attachment: z=", heightOffset);
-                } else {
-                    heightOffset = 1.8f;
-                }
-                break;
-            }
-        }
-    }
-
-    // No attachment: fall back to a guess from tight bounds of the actual
-    // vertices (M2 header bounds can be inaccurate).
-    //
-    // The guess is a fraction of the tallest vertex, which assumes the tallest
-    // part of the model is roughly over the seat - true of a horse, false of
-    // anything with a mast, a stack or handlebars. The motorcycle's tallest
-    // vertex is 5.11 against a seat at 0.76, so the rider sat four yards over
-    // the bike. It is only ever reached now when the model names no seat.
-    if (!haveSeatPoint && modelData && !modelData->vertices.empty()) {
-        float minZ =  std::numeric_limits<float>::max();
-        float maxZ = -std::numeric_limits<float>::max();
-        for (const auto& v : modelData->vertices) {
-            if (v.position.z < minZ) minZ = v.position.z;
-            if (v.position.z > maxZ) maxZ = v.position.z;
-        }
-        float extentZ = maxZ - minZ;
-        LOG_INFO("Mount tight bounds: minZ=", minZ, " maxZ=", maxZ, " extentZ=", extentZ);
-        if (extentZ > 0.5f) {
-            // Saddle point is roughly 75% up the model, measured from model origin
-            heightOffset = maxZ * 0.8f;
-            if (heightOffset < 1.0f) heightOffset = extentZ * 0.75f;
-            if (heightOffset < 1.0f) heightOffset = 1.8f;
-        }
-    }
+    const float heightOffset = modelData ? mountSeatHeight(*modelData) : 1.8f;
 
     if (auto* ac = renderer_->getAnimationController()) ac->setMounted(instanceId, mountDisplayId, heightOffset, m2Path);
 
@@ -1847,20 +1804,7 @@ bool EntitySpawner::loadRemoteMountModel(uint32_t displayId, uint32_t& modelId,
         }
     }
 
-    if (const auto* md = cr->getModelData(modelId); md && !md->vertices.empty()) {
-        float minZ = std::numeric_limits<float>::max();
-        float maxZ = -std::numeric_limits<float>::max();
-        for (const auto& vertex : md->vertices) {
-            minZ = std::min(minZ, vertex.position.z);
-            maxZ = std::max(maxZ, vertex.position.z);
-        }
-        const float extent = maxZ - minZ;
-        if (extent > 0.5f) {
-            riderHeight = maxZ * 0.8f;
-            if (riderHeight < 1.0f) riderHeight = extent * 0.75f;
-            if (riderHeight < 1.0f) riderHeight = 1.8f;
-        }
-    }
+    if (const auto* md = cr->getModelData(modelId)) riderHeight = mountSeatHeight(*md);
     return modelId != 0;
 }
 
