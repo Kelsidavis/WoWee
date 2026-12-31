@@ -834,6 +834,17 @@ inline bool itemUseCooldown(game::GameHandler* gh, uint32_t itemId,
     return false;
 }
 
+/// A group member by GUID, from the roster alone: the name and whether they are
+/// online. findPartyMember below also wants the stats, which come in a later
+/// packet, and only for members out of range.
+inline const game::GroupMember* findGroupMember(game::GameHandler* gh, uint64_t guid) {
+    if (!gh || guid == 0) return nullptr;
+    for (const auto& m : gh->getPartyData().members) {
+        if (m.guid == guid) return &m;
+    }
+    return nullptr;
+}
+
 // Find GroupMember data for a GUID (for party members out of entity range)
 inline const game::GroupMember* findPartyMember(game::GameHandler* gh, uint64_t guid) {
     if (!gh || guid == 0) return nullptr;
