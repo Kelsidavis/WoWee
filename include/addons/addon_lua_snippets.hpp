@@ -1070,6 +1070,64 @@ if WatchFrame_SetWidth then
 end
 )LUA";
 
+/// The extra action bars and the bars' size, from this client's settings.
+///
+/// FrameXML shows a bar when its SHOW_MULTI_ACTIONBAR global is set and
+/// MultiActionBar_Update runs. Its own checkboxes did both, and those gave way
+/// to rows in the settings schema, which only stored the answer.
+///
+/// The size is held to what fits across the screen, since the main bar is 1024
+/// units wide and centred: past that its end buttons leave the window. So it is
+/// worked out again when the width changes, which a resize and the UI scale
+/// both do. The bars parented to MainMenuBar - pet, stance, totem, bonus - take
+/// theirs from it.
+inline constexpr const char* kActionBarsLua = R"LUA(
+if MultiActionBar_Update and MainMenuBar then
+    local kBarWidth = 1024
+    local bars = { "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight",
+                   "MultiBarRight", "MultiBarLeft", "VehicleMenuBar" }
+    local keys = { showbar2 = true, showbar3 = true, showrightbar = true,
+                   showleftbar = true, actionbarscale = true }
+    local width
+
+    local function apply()
+        local bottomLeft, bottomRight, right, right2 = GetActionBarToggles()
+        SHOW_MULTI_ACTIONBAR_1 = bottomLeft and "1" or nil
+        SHOW_MULTI_ACTIONBAR_2 = bottomRight and "1" or nil
+        SHOW_MULTI_ACTIONBAR_3 = right and "1" or nil
+        SHOW_MULTI_ACTIONBAR_4 = right2 and "1" or nil
+
+        local scale = tonumber(WoweeGetSetting("actionbarscale")) or 1
+        local fits = width / kBarWidth
+        if scale > fits then scale = fits end
+        for _, name in ipairs(bars) do
+            local bar = rawget(_G, name)
+            if bar then bar:SetScale(scale) end
+        end
+
+        MultiActionBar_Update()
+        if UIParent_ManageFramePositions then UIParent_ManageFramePositions() end
+    end
+
+    local watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+    watcher:RegisterEvent("WOWEE_SETTING_CHANGED")
+    watcher:SetScript("OnEvent", function(self, event, key)
+        if event == "PLAYER_ENTERING_WORLD" or keys[key] then
+            width = GetScreenWidth()
+            apply()
+        end
+    end)
+    watcher:SetScript("OnUpdate", function()
+        local now = GetScreenWidth()
+        if now ~= width then
+            width = now
+            apply()
+        end
+    end)
+end
+)LUA";
+
 /// Controls for things this client does not do, taken out of the panels.
 ///
 /// These used to be greyed with a reason in the tooltip. A disabled row is
@@ -1305,8 +1363,8 @@ local kRemoved = {
     -- sync, windowed mode and gamma on the Display page, gamma as brightness;
     -- invert mouse, camera style, follow speed and max camera distance on
     -- Camera; auto loot and the secure ability toggle on Gameplay; the four
-    -- extra bars on Action Bars, where Bottom Right drove nothing at all; and
-    -- chat style and both speech-bubble boxes on Chat.
+    -- extra bars and their empty slots on Action Bars; and chat style and
+    -- both speech-bubble boxes on Chat.
     "VideoOptionsResolutionPanelVSync",
     "VideoOptionsResolutionPanelWindowed",
     "VideoOptionsResolutionPanelGammaSlider",
@@ -1323,11 +1381,9 @@ local kRemoved = {
     "InterfaceOptionsSocialPanelChatBubbles",
     "InterfaceOptionsSocialPanelPartyChat",
     "InterfaceOptionsSocialPanelChatStyle",
-    -- Two the client never reads. It draws its own bars, whole, and its own
-    -- buttons take the dragging; the lock and the always-show are for
-    -- FrameXML's bars, which are not the ones on screen.
-    "InterfaceOptionsActionBarsPanelLockActionBars",
     "InterfaceOptionsActionBarsPanelAlwaysShowActionBars",
+    -- Its key binding still turns this one over.
+    "InterfaceOptionsActionBarsPanelLockActionBars",
 
     -- The same anti-aliasing the schema offers, in the same four steps.
     -- The Resolution page keeps what is genuinely the window's: the size of
@@ -1402,9 +1458,8 @@ local kRemovedCategories = {
     "AudioOptionsSoundPanel",
     -- Three Interface pages with nothing left on them once the controls
     -- above are gone: Mouse kept only invert mouse, Camera only the three
-    -- the schema's Camera page has, and ActionBars only bars the schema's
-    -- Action Bars page toggles and two switches for bars this client does
-    -- not draw. Each would have sat beside the schema's page of the same
+    -- the schema's Camera page has, and ActionBars only what the
+    -- schema's Action Bars page has. Each would have sat beside the schema's page of the same
     -- name, twice in one list.
     "InterfaceOptionsMousePanel",
     "InterfaceOptionsCameraPanel",

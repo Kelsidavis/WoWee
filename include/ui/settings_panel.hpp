@@ -179,14 +179,11 @@ public:
     float pendingBuffBarScale = 1.0f;
 
     // ---- Pending action bar layout ----
-    bool pendingShowActionBar2 = false;  // Show bottom-left extra action bar above main bar
-    float pendingActionBarScale = 1.0f;  // Multiplier for action bar slot size (0.5–1.5)
-    float pendingActionBar2OffsetX = 0.0f;  // Horizontal offset from default center position
-    float pendingActionBar2OffsetY = 0.0f;  // Vertical offset from default (above bar 1)
-    bool pendingShowRightBar = false;   // Right-edge vertical action bar (FrameXML page 3)
-    bool pendingShowLeftBar  = false;   // Left-edge vertical action bar (FrameXML page 4)
-    float pendingRightBarOffsetY = 0.0f;  // Vertical offset from screen center
-    float pendingLeftBarOffsetY  = 0.0f;  // Vertical offset from screen center
+    float pendingActionBarScale = 1.0f;
+    bool pendingShowActionBar2 = false;  // MultiBarBottomLeft
+    bool pendingShowActionBar3 = false;  // MultiBarBottomRight
+    bool pendingShowRightBar = false;    // MultiBarRight
+    bool pendingShowLeftBar  = false;    // MultiBarLeft, beside the one above
 
     // ---- Pending graphics quality ----
     int pendingGroundClutterDensity = kDefaultGroundClutter;

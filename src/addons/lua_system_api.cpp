@@ -2729,18 +2729,10 @@ static int lua_ReturnNothing(lua_State*) { return 0; }
 /// counterpart in the game, kept here so the getter and setter agree.
 static int& selectedDisplayChannel() { static int selected = 0; return selected; }
 
-/// Which of the four extra action bars are switched on: bottom-left,
-/// bottom-right, right and the second right, in that order.
-///
-/// The real client mirrors these from the server's account data. Here they are
-/// a preference with nowhere else to live, so they are kept beside the pair of
-/// calls that read and write them - the setter used to accept them and forget,
-/// which left the getter with nothing to answer.
-static std::array<bool, 4>& actionBarToggles() {
-    static std::array<bool, 4> shown{};
-    return shown;
-}
-
+/// The settings behind the four extra action bars, in the order FrameXML names
+/// them: bottom left, bottom right, right, and the second right.
+static constexpr std::array<const char*, 4> kActionBarSettings = {
+    "showbar2", "showbar3", "showrightbar", "showleftbar"};
 
 /// A cooldown that is not running: start and duration both zero. Two values,
 /// because the caller adds them together on the next line -
@@ -3114,9 +3106,6 @@ static void saveInterfaceState() {
         LOG_WARNING("Could not save interface state to ", path);
         return;
     }
-    const auto& bars = actionBarToggles();
-    for (size_t i = 0; i < bars.size(); ++i)
-        out << "bar." << (i + 1) << "=" << (bars[i] ? 1 : 0) << "\n";
     const auto& windows = chatWindows();
     for (size_t i = 0; i < windows.size(); ++i) {
         const auto& w = windows[i];
@@ -3162,7 +3151,6 @@ static void saveInterfaceState() {
 static void loadInterfaceState() {
     std::ifstream in(interfaceStatePath());
     if (!in.is_open()) return;
-    auto& bars = actionBarToggles();
     auto& windows = chatWindows();
     std::string line;
     size_t loaded = 0;
@@ -3175,13 +3163,6 @@ static void loadInterfaceState() {
         auto num = [&value] {
             try { return std::stof(value); } catch (const std::exception&) { return 0.0f; }
         };
-        if (key.rfind("bar.", 0) == 0) {
-            const int idx = std::atoi(key.c_str() + 4);
-            if (idx >= 1 && idx <= static_cast<int>(bars.size()))
-                bars[static_cast<size_t>(idx - 1)] = (value == "1");
-            ++loaded;
-            continue;
-        }
         if (key.rfind("chat.", 0) != 0) continue;
         const size_t dot = key.find('.', 5);
         if (dot == std::string::npos) continue;
@@ -5627,67 +5608,28 @@ void registerSystemLuaAPI(lua_State* L) {
                 // Set/GetActionBarToggles - which of the four extra action
                 // bars are shown.
                 //
-                // The setter was a no-op and the getter was not bound at all.
-                // Each of the four checkboxes in Interface Options reads its
-                // own state with
-                //     self.value or ((select(n, GetActionBarToggles()) ...
-                // and self.value is nil until something sets it, so opening
-                // that panel called nil four times.
-                // The Interface Options checkboxes for the extra bars.
-                //
-                // These were stored here and nowhere else. This client draws
-                // its own action bars and suppresses FrameXML's MultiBar
-                // frames, so the toggle changed a number that only this file
-                // read: ticking "Bottom Left Bar" did nothing at all, which is
-                // the whole of "no way to add action bars".
-                //
-                // Only the two the client has a bar for are passed on. Bottom
-                // Right and Right Bar 2 have nothing to drive, so they are
-                // still remembered but move nothing - saying so here rather
-                // than mapping them onto a bar that is not theirs.
                 {"SetActionBarToggles", [](lua_State* L) -> int {
-            auto& shown = actionBarToggles();
-            shown[0] = lua_toboolean(L, 1) != 0;   // Bottom Left
-            shown[1] = lua_toboolean(L, 2) != 0;   // Bottom Right
-            shown[2] = lua_toboolean(L, 3) != 0;   // Right
-            shown[3] = lua_toboolean(L, 4) != 0;   // Right 2
-            // The fifth is ALWAYS_SHOW_MULTIBARS, which asks for the empty
-            // slots of a shown bar to stay visible. This client draws its bars
-            // whole, so there is nothing for it to change - read here so it is
-            // plainly ignored rather than silently dropped.
-            const bool alwaysShow = lua_toboolean(L, 5) != 0;
-            (void)alwaysShow;
-            saveInterfaceState();
-            // The fourth is this client's left bar, despite being labelled
-            // "Right Bar 2" where the player ticks it: the interface's fourth
-            // multi-bar is MultiBarLeft, which is action page 4, which is the
-            // upright bar this client draws at the left edge. Without it the
-            // tick did nothing and the bar could only be turned on from this
-            // client's own panel, where its checkbox then disagreed.
+            // Read whole before any is written: a write tells the interface,
+            // which reads all four back.
+            const std::array<bool, kActionBarSettings.size()> shown = {
+                lua_toboolean(L, 1) != 0, lua_toboolean(L, 2) != 0,
+                lua_toboolean(L, 3) != 0, lua_toboolean(L, 4) != 0};
+            // ALWAYS_SHOW_MULTIBARS, which FrameXML keeps in a CVar of its own.
+            (void)lua_toboolean(L, 5);
             if (auto* svc = getLuaServices(L); svc && svc->setClientSetting) {
-                svc->setClientSetting("showbar2",     shown[0] ? "1" : "0");
-                svc->setClientSetting("showrightbar", shown[2] ? "1" : "0");
-                svc->setClientSetting("showleftbar",  shown[3] ? "1" : "0");
+                for (size_t i = 0; i < shown.size(); ++i)
+                    svc->setClientSetting(kActionBarSettings[i], shown[i] ? "1" : "0");
             }
             return 0;
         }},
-                // Read back from the client's own settings for the two that
-                // drive a bar, so the checkbox shows what is on screen rather
-                // than what this file last stored. The two disagreed whenever
-                // the bar was turned on from the client's own settings window.
                 {"GetActionBarToggles", [](lua_State* L) -> int {
-            auto shown = actionBarToggles();
-            if (auto* svc = getLuaServices(L); svc && svc->getClientSetting) {
-                const auto readBool = [&svc](const char* key, bool fallback) {
-                    const std::string v = svc->getClientSetting(key);
-                    return v.empty() ? fallback : (v != "0");
-                };
-                shown[0] = readBool("showbar2", shown[0]);
-                shown[2] = readBool("showrightbar", shown[2]);
-                shown[3] = readBool("showleftbar", shown[3]);
+            auto* svc = getLuaServices(L);
+            for (const char* key : kActionBarSettings) {
+                const bool on = svc && svc->getClientSetting &&
+                                ui::settingIsOn(svc->getClientSetting(key));
+                lua_pushboolean(L, on ? 1 : 0);
             }
-            for (bool on : shown) lua_pushboolean(L, on ? 1 : 0);
-            return 4;
+            return static_cast<int>(kActionBarSettings.size());
         }},
                 // Voice chat, which this client has none of. The enumerations
                 // hand back lists, so they answer with nothing rather than with

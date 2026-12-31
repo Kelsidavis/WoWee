@@ -366,12 +366,9 @@ constexpr FieldBinding kFieldBindings[] = {
     {.key = "actionbarscale",  .asFloat = &SettingsPanel::pendingActionBarScale},
     {.key = "buffbarscale",    .asFloat = &SettingsPanel::pendingBuffBarScale},
     {.key = "showbar2",        .asBool  = &SettingsPanel::pendingShowActionBar2},
-    {.key = "bar2offsetx",     .asFloat = &SettingsPanel::pendingActionBar2OffsetX},
-    {.key = "bar2offsety",     .asFloat = &SettingsPanel::pendingActionBar2OffsetY},
+    {.key = "showbar3",        .asBool  = &SettingsPanel::pendingShowActionBar3},
     {.key = "showrightbar",    .asBool  = &SettingsPanel::pendingShowRightBar},
-    {.key = "rightbaroffsety", .asFloat = &SettingsPanel::pendingRightBarOffsetY},
     {.key = "showleftbar",     .asBool  = &SettingsPanel::pendingShowLeftBar},
-    {.key = "leftbaroffsety",  .asFloat = &SettingsPanel::pendingLeftBarOffsetY},
 
     // --- Combat and HUD ---
     {.key = "nameplatescale",     .asFloat = &SettingsPanel::nameplateScale_},

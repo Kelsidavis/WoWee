@@ -156,6 +156,50 @@ TEST_CASE("a retired control commits nothing and keeps its place", "[addonlua]")
           "bar.uvar=SHOW_MULTI_ACTIONBAR_1 hidden=true");
 }
 
+TEST_CASE("the action bar settings reach the bars", "[addonlua]") {
+    // The rows stored their answer and set nothing the interface reads, so an
+    // extra bar turned on never appeared.
+    const std::string result = runChunks({
+        {R"LUA(
+            screen, toggles, setting = 1365, { false, false, false, false }, "1"
+            function GetScreenWidth() return screen end
+            function GetActionBarToggles() return unpack(toggles) end
+            function WoweeGetSetting() return setting end
+            function MultiActionBar_Update() updates = (updates or 0) + 1 end
+            MainMenuBar = { SetScale = function(self, s) self.scale = s end }
+            function CreateFrame()
+                watcher = { on = {}, RegisterEvent = function() end,
+                            SetScript = function(self, n, f) self.on[n] = f end }
+                return watcher
+            end
+        )LUA",
+         "FakeBars"},
+        {wowee::addons::kActionBarsLua, "ActionBars"},
+        {R"LUA(
+            local out = ""
+            local function note()
+                out = out .. tostring(SHOW_MULTI_ACTIONBAR_1) .. ","
+                    .. tostring(SHOW_MULTI_ACTIONBAR_2) .. "," .. MainMenuBar.scale
+                    .. "," .. updates .. " "
+            end
+            watcher.on.OnUpdate(watcher)
+            note()
+            watcher.on.OnUpdate(watcher)            -- nothing changed
+            toggles = { true, true, false, false }
+            watcher.on.OnEvent(watcher, "WOWEE_SETTING_CHANGED", "vsync")
+            note()
+            watcher.on.OnEvent(watcher, "WOWEE_SETTING_CHANGED", "showbar2")
+            note()
+            setting, screen = "1.5", 1280           -- wider than the window
+            watcher.on.OnUpdate(watcher)
+            note()
+            return out
+        )LUA",
+         "Check"},
+    });
+    CHECK(result == "nil,nil,1,1 nil,nil,1,1 1,1,1,2 1,1,1.25,3 ");
+}
+
 TEST_CASE("the options panel script parses", "[addonlua]") {
     // Twelve categories of check button, slider and dropdown, built from the
     // settings schema. Added over several passes, none of which could have
