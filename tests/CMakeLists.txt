@@ -1617,6 +1617,9 @@ wowee_add_test(test_npc_flags SOURCES test_npc_flags.cpp)
 # vendor cursor was asking the wrong one.
 wowee_add_test(test_scene_pick SOURCES test_scene_pick.cpp)
 
+# ── test_close_request ───────────────────────────────────────
+wowee_add_test(test_close_request SOURCES test_close_request.cpp)
+
 # ── test_plural_escape ───────────────────────────────────────
 # WoW's |4singular:plural; escape, which nothing resolved - so the logout
 # prompt read "5 |4Second:Seconds; until logout" and seventy-four other

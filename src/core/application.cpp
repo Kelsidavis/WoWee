@@ -1737,14 +1737,14 @@ void Application::run() {
 
             // Handle window events
             if (event.type == SDL_EVENT_QUIT) {
-                window->setShouldClose(true);
+                requestClose();
             }
             else if ((event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST)) {
                 // Closing the game's window quits. SDL sends QUIT only when the
                 // last window closes, so with the map window open, closing this
                 // one said nothing but this.
                 if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-                    window->setShouldClose(true);
+                    requestClose();
                 }
                 if (event.type == SDL_EVENT_WINDOW_RESIZED) {
                     int newWidth = event.window.data1;
@@ -2063,6 +2063,11 @@ void Application::run() {
                       ", dt=", deltaTime, "): ", e.what());
             throw;
         }
+        if (closeRequest_.finished(std::chrono::steady_clock::now(),
+                                   gameHandler && gameHandler->isLoggingOut(),
+                                   gameHandler ? gameHandler->getLogoutCountdown() : 0.0f)) {
+            window->setShouldClose(true);
+        }
         if (window->shouldClose()) {
             break;
         }
@@ -2186,6 +2191,20 @@ void Application::updateMapWindow() {
                                renderer->getCharacterYaw(),
                                gameHandler ? gameHandler->getWorldStateZoneId() : 0);
     }
+}
+
+void Application::requestClose() {
+    // Closing the last window is two events, the window's and QUIT.
+    if (closeRequest_.pending()) return;
+#if !defined(__ANDROID__) && !defined(WOWEE_IOS)
+    if (gameHandler && gameHandler->getState() == game::WorldState::IN_WORLD) {
+        // One already under way is left alone: asked twice, it closes at once.
+        if (!gameHandler->isLoggingOut()) gameHandler->requestLogout(/*exitAfterLogout=*/true);
+        closeRequest_.begin(std::chrono::steady_clock::now());
+        return;
+    }
+#endif
+    window->setShouldClose(true);
 }
 
 void Application::shutdown() {
