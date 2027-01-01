@@ -1271,6 +1271,71 @@ end
 end
 )LUA";
 
+/// The frame around a square minimap. The game has only the ring, which cut the
+/// corners off the square and hid the ground they gained.
+inline constexpr const char* kSquareMinimapLua = R"LUA(
+if Minimap and MinimapBackdrop and MinimapBorder then
+    local edge
+    local zoom = {
+        { "MinimapZoomIn",  "RIGHT",  0, -44 },
+        { "MinimapZoomOut", "BOTTOM", 42, 0 },
+    }
+    local ringPoints
+
+    local function apply(square)
+        -- Nothing is touched until the square is first asked for, so a minimap
+        -- an addon has rearranged stays as the addon left it.
+        if not square and not edge then return end
+        if not edge then
+            edge = CreateFrame("Frame", nil, MinimapBackdrop)
+            -- Level with the ring it stands in for, so the buttons stay above.
+            edge:SetFrameLevel(MinimapBackdrop:GetFrameLevel())
+            edge:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -4, 4)
+            edge:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", 4, -4)
+            edge:SetBackdrop({
+                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                edgeSize = 16,
+            })
+            edge:SetBackdropBorderColor(0.85, 0.7, 0.3)
+        end
+        if square then
+            MinimapBorder:Hide()
+            edge:Show()
+            if not ringPoints then
+                ringPoints = {}
+                for _, row in ipairs(zoom) do
+                    local button = _G[row[1]]
+                    if button then
+                        ringPoints[row[1]] = { button:GetPoint(1) }
+                        button:ClearAllPoints()
+                        button:SetPoint("CENTER", Minimap, row[2], row[3], row[4])
+                    end
+                end
+            end
+        else
+            edge:Hide()
+            MinimapBorder:Show()
+            if ringPoints then
+                for name, p in pairs(ringPoints) do
+                    _G[name]:ClearAllPoints()
+                    _G[name]:SetPoint(p[1], p[2], p[3], p[4], p[5])
+                end
+                ringPoints = nil
+            end
+        end
+    end
+
+    local watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+    watcher:RegisterEvent("WOWEE_SETTING_CHANGED")
+    watcher:SetScript("OnEvent", function(self, event, key)
+        if event == "PLAYER_ENTERING_WORLD" or key == "minimapsquare" then
+            apply(WoweeGetSetting("minimapsquare") == "1")
+        end
+    end)
+end
+)LUA";
+
 inline constexpr const char* kRemovedControlsLua = R"LUA(
 local kRemoved = {
     -- Sound is mixed in software at the device's own rate, with no effect

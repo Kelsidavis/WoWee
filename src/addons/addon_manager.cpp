@@ -599,6 +599,11 @@ void AddonManager::giveCoinAmountsClearance() {
         LOG_WARNING("Minimap north tag did not apply: ", luaEngine_.lastError());
     }
 
+    // The ring around the map, changed for a square one when the map is square.
+    if (!luaEngine_.executeString(kSquareMinimapLua)) {
+        LOG_WARNING("Square minimap did not apply: ", luaEngine_.lastError());
+    }
+
     // Every control for something this client does not do, taken off the panel.
     if (!luaEngine_.executeString(kRemovedControlsLua)) {
         LOG_WARNING("Removed controls did not apply: ", luaEngine_.lastError());

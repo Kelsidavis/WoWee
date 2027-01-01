@@ -412,7 +412,10 @@ constexpr SettingDesc kSchema[] = {
 
     {"equipmentmanager", "Equipment manager", SettingKind::Bool, 0, 0, 0, "Interface", "Character sheet",
      "Save sets of gear on the character sheet and swap between them\n"
-     "in one click.", "", 0, "", "cvar:equipmentManager"},
+     "in one click.", "", 0, "", "cvar:equipmentManager", "",
+     "if GearManagerToggleButton then "
+     "if v == '1' then GearManagerToggleButton:Show() "
+     "else GearManagerToggleButton:Hide() end end"},
     {"previewtalents", "Preview talent changes", SettingKind::Bool, 0, 0, 0, "Interface", "",
      "Lay talent points out on the talent sheet before spending them,\n"
      "and confirm them all at once.", "", 1, "", "cvar:previewTalents"},

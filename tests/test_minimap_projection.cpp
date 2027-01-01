@@ -18,6 +18,9 @@
 #include "ui/minimap_projection.hpp"
 
 using wowee::ui::MinimapView;
+using wowee::ui::minimapBearing;
+using wowee::ui::minimapContains;
+using wowee::ui::minimapEdgePoint;
 using wowee::ui::minimapOffsetToRenderDelta;
 using wowee::ui::renderDeltaToMinimapOffset;
 
@@ -58,10 +61,10 @@ TEST_CASE("a marker lands on the ground the shader draws there") {
 
     struct Case { float dx, dy; const char* what; };
     const Case cases[] = {
-        {100.0f, 0.0f, "due west"},
-        {0.0f, 100.0f, "due north"},
-        {-60.0f, 0.0f, "due east"},
-        {0.0f, -60.0f, "due south"},
+        {100.0f, 0.0f, "up the map"},
+        {0.0f, 100.0f, "left"},
+        {-60.0f, 0.0f, "down"},
+        {0.0f, -60.0f, "right"},
         {45.0f, -80.0f, "off both axes"},
     };
 
@@ -70,8 +73,8 @@ TEST_CASE("a marker lands on the ground the shader draws there") {
         const glm::vec2 off = renderDeltaToMinimapOffset(c.dx, c.dy, v);
         const glm::vec2 uv = shaderSampleUV(off.x, off.y, v.mapRadius, zoomK, 0.0f);
 
-        // Render +X is west and +Y is north, so the sample the shader takes
-        // has to be that far east and that far south of the player.
+        // The composite grows down the map in u and to the right in v, both
+        // against the render axes.
         CHECK(uv.x == Catch::Approx(-c.dx * uvPerYard).margin(1e-6f));
         CHECK(uv.y == Catch::Approx(-c.dy * uvPerYard).margin(1e-6f));
     }
@@ -134,4 +137,54 @@ TEST_CASE("a map with no rect yet answers zero rather than dividing by it") {
 
     CHECK(renderDeltaToMinimapOffset(10.0f, 10.0f, zero).x == Catch::Approx(0.0f));
     CHECK(minimapOffsetToRenderDelta(10.0f, 10.0f, zero).x == Catch::Approx(0.0f));
+}
+
+TEST_CASE("turning with the camera puts what is ahead at the top of the map") {
+    // #266: the map was a quarter turn off and the marks on it mirrored.
+    MinimapView v;
+    v.viewRadius = 200.0f;
+    v.mapRadius = 70.0f;
+    constexpr float kTileSize = 533.33333f;
+    const float zoomK = v.viewRadius / (kTileSize * 3.0f);
+    const float uvPerYard = 1.0f / (kTileSize * 3.0f);
+
+    for (int deg = -170; deg < 190; deg += 35) {
+        INFO("camera yaw " << deg);
+        const float yaw = static_cast<float>(deg) * 3.14159265f / 180.0f;
+        // Pitched, as a camera behind a character is.
+        const glm::vec3 fwd(std::cos(yaw) * 0.8f, std::sin(yaw) * 0.8f, -0.6f);
+        const float bearing = minimapBearing(fwd);
+        v.cosBearing = std::cos(bearing);
+        v.sinBearing = std::sin(bearing);
+
+        const float dx = std::cos(yaw) * 100.0f, dy = std::sin(yaw) * 100.0f;
+        const glm::vec2 ahead = renderDeltaToMinimapOffset(dx, dy, v);
+        CHECK(ahead.x == Catch::Approx(0.0f).margin(1e-3f));
+        CHECK(ahead.y == Catch::Approx(-35.0f).margin(1e-3f));
+
+        // Render Y grows to the left of render X, so this is to the right.
+        const glm::vec2 right = renderDeltaToMinimapOffset(dy, -dx, v);
+        CHECK(right.x == Catch::Approx(35.0f).margin(1e-3f));
+        CHECK(right.y == Catch::Approx(0.0f).margin(1e-3f));
+
+        // And the ground drawn under the mark is the ground it names.
+        const glm::vec2 uv = shaderSampleUV(ahead.x, ahead.y, v.mapRadius, zoomK, bearing);
+        CHECK(uv.x == Catch::Approx(-dx * uvPerYard).margin(1e-6f));
+        CHECK(uv.y == Catch::Approx(-dy * uvPerYard).margin(1e-6f));
+    }
+}
+
+TEST_CASE("a square map reaches into its corners") {
+    CHECK_FALSE(minimapContains(60.0f, 60.0f, 70.0f, false));
+    CHECK(minimapContains(60.0f, 60.0f, 70.0f, true));
+    CHECK(minimapContains(69.0f, 0.0f, 70.0f, false));
+    CHECK_FALSE(minimapContains(69.0f, 0.0f, 70.0f, true, 3.0f));
+    CHECK_FALSE(minimapContains(0.0f, 0.0f, 0.0f, false, 3.0f));
+
+    const float d = std::sqrt(0.5f);
+    const glm::vec2 onRing = minimapEdgePoint(d, d, 70.0f, false, 7.0f);
+    CHECK(std::hypot(onRing.x, onRing.y) == Catch::Approx(63.0f));
+    const glm::vec2 inCorner = minimapEdgePoint(d, d, 70.0f, true, 7.0f);
+    CHECK(inCorner.x == Catch::Approx(63.0f));
+    CHECK(inCorner.y == Catch::Approx(63.0f));
 }

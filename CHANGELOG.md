@@ -29,6 +29,14 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Turning the minimap with the camera puts what lies ahead at the top. The map was turned a quarter too far and its markers the other way, so neither matched the ground nor the player's arrow (#266)
+
+- A square minimap has a square border, and markers and the mouse reach its corners. The round one was still drawn over it (#265)
+
+- Ticking "Equipment manager" shows its button on the character sheet at once, where it took until the next login (#268)
+
+- Rooms in Dalaran, Stormwind and other buildings that keep their ambient light apart from their lamps are as bright as in the original client, and the sun's shadow no longer darkens the inside of any building (#241)
+
 - **A shut door stays shut and stops the player.** A door that shut itself was drawn open again, and holding the key led through every shut door that is an M2 model. Doors now stop the player at their surface, and let them through when open or blown open. Doors also take their open and shut pose where the model has no animation leading to it, and TBC reads the state of game objects from its own field
 
 - Items in the guild bank show their icons as soon as the client knows them, where they stayed question marks until the tab was opened again (#251)

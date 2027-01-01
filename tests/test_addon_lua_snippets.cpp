@@ -210,6 +210,12 @@ TEST_CASE("the options panel script parses", "[addonlua]") {
     CHECK(err.empty());
 }
 
+TEST_CASE("the square minimap script parses", "[addonlua]") {
+    const std::string err = compileError(wowee::addons::kSquareMinimapLua, "SquareMinimap");
+    INFO(err);
+    CHECK(err.empty());
+}
+
 TEST_CASE("the coin clearance script parses", "[addonlua]") {
     // Reaches into MoneyFrame_Update, which is Blizzard's, and hooks rather
     // than edits it - so a mistake here shows up as money that draws wrong
