@@ -29,11 +29,22 @@ Packet newWorld(uint32_t mapId, float x, float y, float z) {
     return p;
 }
 
+Packet controlUpdate(uint64_t guid, bool allow) {
+    Packet p(wowee::game::wireOpcode(Opcode::SMSG_CLIENT_CONTROL_UPDATE));
+    p.writePackedGuid(guid);
+    p.writeUInt8(allow ? 1 : 0);
+    return p;
+}
+
 // WotLK only, whose layout the harness writes create blocks in.
 void boardShip(Session& s) {
     s.receive(replay::UpdateObject().createTransport(kShip));
     s.handler().setPlayerOnTransport(kShip, {1.0f, 2.0f, 3.0f});
     REQUIRE(s.handler().isOnTransport());
+}
+
+std::size_t moverClaims(const Session& s) {
+    return s.sent().of(Opcode::CMSG_SET_ACTIVE_MOVER).size();
 }
 
 }  // namespace
@@ -59,4 +70,20 @@ TEST_CASE("a player crossing aboard a ship waits for it", "[replay][transfer]") 
     s.receive(transferPending(530, false));
     s.receive(newWorld(530, -1800.0f, 5300.0f, -12.0f));
     CHECK_FALSE(s.handler().hasPendingPlayerTransportWorldTransfer());
+}
+
+TEST_CASE("the client names its mover when it is given control", "[replay][transfer]") {
+    for (const char* expansion : {"classic", "turtle", "tbc", "wotlk"}) {
+        CAPTURE(expansion);
+        Session s(expansion);
+        s.receive(controlUpdate(Session::kPlayerGuid, false));
+        CHECK(moverClaims(s) == 0);
+        s.receive(controlUpdate(Session::kPlayerGuid, true));
+        CHECK(moverClaims(s) == 1);
+        // Somebody else's.
+        s.receive(controlUpdate(0x77, true));
+        CHECK(moverClaims(s) == 1);
+        s.receive(newWorld(1, 1600.0f, -4400.0f, 10.0f));
+        CHECK(moverClaims(s) == 2);
+    }
 }

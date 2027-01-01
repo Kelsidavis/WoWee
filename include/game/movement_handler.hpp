@@ -258,6 +258,7 @@ private:
     void handleNewWorld(network::Packet& packet);
     void handleShowTaxiNodes(network::Packet& packet);
     void handleClientControlUpdate(network::Packet& packet);
+    void claimActiveMover();
     void handleActivateTaxiReply(network::Packet& packet);
     void loadTaxiDbc();
 

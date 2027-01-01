@@ -407,6 +407,7 @@ void MovementHandler::handleClientControlUpdate(network::Packet& packet) {
     if (controlGuid == 0 || controlGuid == owner_.getPlayerGuid()) {
         bool changed = (serverMovementAllowed_ != allowMovement);
         serverMovementAllowed_ = allowMovement;
+        if (allowMovement) claimActiveMover();
         if (changed && !allowMovement) {
             // Force-stop local movement immediately when server revokes control.
             movementInfo.flags &= ~(static_cast<uint32_t>(MovementFlags::FORWARD) |
@@ -426,6 +427,13 @@ void MovementHandler::handleClientControlUpdate(network::Packet& packet) {
             owner_.fireAddonEvent("PLAYER_CONTROL_GAINED", {});
         }
     }
+}
+
+// TrinityCore forgets which unit the client moves when it takes control away,
+// and drops every movement packet until the client names it again.
+void MovementHandler::claimActiveMover() {
+    if (owner_.getPlayerGuid() == 0 || !owner_.getSocket()) return;
+    owner_.getSocket()->send(SetActiveMoverPacket::build(owner_.getPlayerGuid()));
 }
 
 // ============================================================
@@ -2277,6 +2285,7 @@ void MovementHandler::handleNewWorld(network::Packet& packet) {
         network::Packet ack(wireOpcode(Opcode::MSG_MOVE_WORLDPORT_ACK));
         owner_.getSocket()->send(ack);
         LOG_INFO("Sent MSG_MOVE_WORLDPORT_ACK");
+        claimActiveMover();
 
         // Sync position immediately so the server doesn't keep stale coordinates.
         sendMovement(Opcode::MSG_MOVE_STOP);
