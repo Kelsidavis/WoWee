@@ -3254,6 +3254,16 @@ int lua_MessageFrame_ScrollToBottom(lua_State* L) {
     return 0;
 }
 
+/// SetScrollOffset(lines) - how far back from the newest line the view is, which
+/// is how a page with a scroll bar of its own, the guild bank's log, moves it.
+int lua_MessageFrame_SetScrollOffset(lua_State* L) {
+    if (auto* w = widgetOf(L, 1)) {
+        const int last = std::max(static_cast<int>(w->messages.size()) - 1, 0);
+        w->messageScroll = std::clamp(static_cast<int>(luaL_optnumber(L, 2, 0)), 0, last);
+    }
+    return 0;
+}
+
 int lua_Region_GetNumPoints(lua_State* L) {
     const auto* w = widgetOf(L, 1);
     lua_pushnumber(L, w ? static_cast<lua_Number>(w->anchors.size()) : 0.0);
@@ -6193,6 +6203,7 @@ void LuaEngine::registerCoreAPI() {
         {"ScrollUp",        lua_MessageFrame_ScrollUp},
         {"ScrollDown",      lua_MessageFrame_ScrollDown},
         {"ScrollToBottom",  lua_MessageFrame_ScrollToBottom},
+        {"SetScrollOffset", lua_MessageFrame_SetScrollOffset},
         {"Enable",          lua_Button_Enable},
         {"SetChecked",      lua_CheckButton_SetChecked},
         {"SetButtonState",  lua_Button_SetButtonState},
@@ -7062,7 +7073,7 @@ void LuaEngine::registerCoreAPI() {
         // "cannot describe it yet", and a name in it that works reads as a gap
         // that is not there, in the one place someone would check.
         "SetSocketGem=1,SetSocketedItem=1,SetExistingSocketGem=1,\n"
-        "SetScrollOffset=1,RegisterAllEvents=1,\n"
+        "RegisterAllEvents=1,\n"
         "SetStatusBarTexture=1,SetTexCoord=1,SetText=1,\n"
         "SetTexture=1,SetToplevel=1,\n"
         "SetUIPanel=1,SetUnit=1,\n"

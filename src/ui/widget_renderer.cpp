@@ -2510,7 +2510,8 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
             // Chat and its kind: the newest line sits at the bottom and the
             // older ones stack upward, as many as the frame is tall enough to
             // hold. Scrolling moves the window back through the history
-            // rather than moving the lines.
+            // rather than moving the lines. Under insertMode="TOP" it is the
+            // other way up: the newest at the top, the older ones below it.
             if (w->isMessageFrame && !w->messages.empty()) {
                 ImFont* font = interfaceFaceOrDefault(w->fontFace);
                 const float size = interfaceFontSize(w->fontHeight) * ws;
@@ -2531,12 +2532,14 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
                         });
                     return lines.empty() ? size_t{1} : lines.size();
                 };
-                float y = y1 - lineH;
+                const bool down = w->messagesInsertTop;
+                float y = down ? y0 : y1 - lineH;
                 int painted = 0;
-                const int scroll = w->messageScroll;
-                for (int i = static_cast<int>(w->messages.size()) - 1 - scroll;
-                     i >= 0 && y >= y0; --i) {
-                    const auto& m = w->messages[static_cast<size_t>(i)];
+                const int held = static_cast<int>(w->messages.size());
+                for (int back = w->messageScroll;
+                     back < held && (down ? y + lineH <= y1 : y >= y0); ++back) {
+                    // The newest is at the end it was added to.
+                    const auto& m = w->messages[static_cast<size_t>(down ? back : held - 1 - back)];
                     // A line whose time is up is still in the history - it
                     // comes back when the frame is scrolled - but it takes no
                     // room on screen, so the ones still lit pack together.
@@ -2556,7 +2559,8 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
                     // starts as many lines above the cursor as it needs, and
                     // the cursor then moves past all of them.
                     const size_t rows = lineCount(m.text);
-                    const float top = y - static_cast<float>(rows - 1) * lineH;
+                    const float top = down ? y : y - static_cast<float>(rows - 1) * lineH;
+                    const float height = lineH * static_cast<float>(rows);
                     // A message that does not fit whole is not drawn at all.
                     //
                     // The loop's own bound only knows where the *last* row of
@@ -2570,7 +2574,7 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
                     // Stopping rather than skipping: these are drawn newest
                     // first and upward, so the next one back starts higher
                     // still and nothing after this can fit either.
-                    if (top < y0) break;
+                    if (down ? top + height > y1 : top < y0) break;
                     // Under the line, the same single offset copy a font
                     // string draws. ChatFontNormal declares one; this surface
                     // ignored it, which is what left chat pale over bright
@@ -2587,7 +2591,7 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
                     drawMarkupText(dl, font, size, ImVec2(x0, top),
                                    packColor(rgba, w->alpha), w->alpha, m.text,
                                    wrapW, false, nullptr, false, &tree, w->id);
-                    y -= lineH * static_cast<float>(rows);
+                    y += down ? height : -height;
                     ++painted;
                 }
                 // A window holding lines and painting none of them.
