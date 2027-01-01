@@ -352,8 +352,7 @@ void InventoryHandler::registerOpcodes(DispatchTable& table) {
         roll.rollCountdownMs = countdown;
         roll.voteMask = voteMask;
         roll.rollStartedAt = std::chrono::steady_clock::now();
-        std::string link = buildItemLink(itemId, quality, itemName);
-        owner_.addSystemChatMessage("Loot roll started for " + link + ".");
+        addItemChatMessage(itemId, "Loot roll started for ", ".");
         // The roll id the interface will ask every later question by. Its own
         // number: the slot plus one was unique only while one roll was open,
         // and two corpses both rolling their first item shared it.
@@ -376,12 +375,7 @@ void InventoryHandler::registerOpcodes(DispatchTable& table) {
         uint32_t itemId     = packet.readUInt32();
         /*uint32_t randSuffix =*/ packet.readUInt32();
         (void)packet.readUInt32(); // random property
-        owner_.ensureItemInfo(itemId);
-        auto* allPassInfo = owner_.getItemInfo(itemId);
-        std::string allPassName = (allPassInfo && !allPassInfo->name.empty())
-            ? allPassInfo->name : ("Item #" + std::to_string(itemId));
-        uint32_t allPassQuality = allPassInfo ? allPassInfo->quality : 1u;
-        owner_.addSystemChatMessage("Everyone passed on " + buildItemLink(itemId, allPassQuality, allPassName) + ".");
+        addItemChatMessage(itemId, "Everyone passed on ", ".");
         endLootRoll(passedGuid, passedSlot);
     };
 
@@ -1360,6 +1354,47 @@ LootRollEntry* InventoryHandler::findLootRoll(uint64_t objectGuid, uint32_t slot
     return nullptr;
 }
 
+/// Print a line that names an item, now if its name is known and otherwise when
+/// the server's answer about it arrives. The first of a kind to drop is never
+/// known yet, and a line already in chat cannot be corrected.
+void InventoryHandler::addItemChatMessage(uint32_t itemId, const std::string& before,
+                                          const std::string& after, int32_t randomProperty) {
+    owner_.ensureItemInfo(itemId);
+    const auto* info = owner_.getItemInfo(itemId);
+    const bool named = info && !info->name.empty();
+    // Only while an answer is on its way: with nothing asked, nothing would
+    // ever print the line.
+    if (!named && owner_.pendingItemQueriesRef().count(itemId) != 0) {
+        pendingItemChatMessages_.push_back({itemId, before, after, randomProperty});
+        return;
+    }
+    printItemChatMessage({itemId, before, after, randomProperty});
+}
+
+void InventoryHandler::printItemChatMessage(const PendingItemChatMessage& line) {
+    const auto* info = owner_.getItemInfo(line.itemId);
+    const bool named = info && !info->name.empty();
+    std::string name = named ? info->name : "Item #" + std::to_string(line.itemId);
+    if (line.randomProperty != 0) {
+        const std::string suffix = owner_.getRandomPropertyName(line.randomProperty);
+        if (!suffix.empty()) name += " " + suffix;
+    }
+    owner_.addSystemChatMessage(
+        line.before + buildItemLink(line.itemId, named ? info->quality : 1u, name) + line.after);
+}
+
+/// The lines that were waiting on this item, in the order they were said. Printed
+/// with the number if the server does not know the item, rather than asked again.
+void InventoryHandler::flushItemChatMessages(uint32_t itemId) {
+    std::vector<PendingItemChatMessage> ready;
+    std::erase_if(pendingItemChatMessages_, [&](PendingItemChatMessage& line) {
+        if (line.itemId != itemId) return false;
+        ready.push_back(line);
+        return true;
+    });
+    for (const auto& line : ready) printItemChatMessage(line);
+}
+
 /// Close one roll and take its window down with it.
 void InventoryHandler::endLootRoll(uint64_t objectGuid, uint32_t slot) {
     for (auto it = lootRolls_.begin(); it != lootRolls_.end(); ++it) {
@@ -1446,22 +1481,14 @@ void InventoryHandler::handleLootRollWon(network::Packet& packet) {
     if (nit != owner_.getPlayerNameCache().end()) winnerName = nit->second;
     if (winnerName.empty()) winnerName = "Player";
 
-    owner_.ensureItemInfo(itemId);
-    auto* info = owner_.getItemInfo(itemId);
-    std::string itemName = (info && !info->name.empty()) ? info->name : ("Item #" + std::to_string(itemId));
-    if (wonRandProp != 0) {
-        std::string suffix = owner_.getRandomPropertyName(wonRandProp);
-        if (!suffix.empty()) itemName += " " + suffix;
-    }
-    uint32_t wonQuality = info ? info->quality : 1u;
-    std::string link = buildItemLink(itemId, wonQuality, itemName);
-
     // RollVote enum: 1=Need, 2=Greed, 3=Disenchant (0=Pass cannot win).
     const char* typeStr = "Need";
     if (rollType == 2) typeStr = "Greed";
     else if (rollType == 3) typeStr = "Disenchant";
 
-    owner_.addSystemChatMessage(winnerName + " won " + link + " (" + typeStr + " - " + std::to_string(rollNumber) + ")");
+    addItemChatMessage(itemId, winnerName + " won ",
+                       std::string(" (") + typeStr + " - " + std::to_string(rollNumber) + ")",
+                       wonRandProp);
     endLootRoll(wonGuid, wonSlot);
 }
 
@@ -4509,6 +4536,7 @@ void InventoryHandler::handleItemQueryResponse(network::Packet& packet) {
             // mask it off so we can still clear the pending query by entry ID.
             uint32_t rawEntry = packet.readUInt32() & ~0x80000000u;
             owner_.pendingItemQueriesRef().erase(rawEntry);
+            flushItemChatMessages(rawEntry);
         }
         LOG_WARNING("handleItemQueryResponse: parse failed, size=", packet.getSize());
         return;
@@ -4520,10 +4548,21 @@ void InventoryHandler::handleItemQueryResponse(network::Packet& packet) {
               " class=", data.itemClass, " subClass=", data.subClass,
               " invType=", data.inventoryType, " valid=", data.valid);
 
+    if (!data.valid) flushItemChatMessages(data.entry);
+
     if (data.valid) {
         owner_.itemInfoCacheRef()[data.entry] = data;
+        flushItemChatMessages(data.entry);
         rebuildOnlineInventory();
         maybeDetectVisibleItemLayout();
+
+        // An open roll keeps its own copy of the name and quality. Bring it up
+        // to date before the event below, which has the roll window read them.
+        for (auto& roll : lootRolls_) {
+            if (roll.itemId != data.entry || data.name.empty()) continue;
+            roll.itemName = data.name;
+            roll.itemQuality = static_cast<uint8_t>(data.quality);
+        }
 
         // The answer to a question a tooltip asked and could not wait for.
         //
