@@ -2068,8 +2068,17 @@ void MovementHandler::handleNewWorld(network::Packet& packet) {
     float serverY = packet.readFloat();
     float serverZ = packet.readFloat();
     float orientation = packet.readFloat();
-    const bool crossMapTransportTransfer = owner_.isOnTransport() &&
+    // The server's word for it, not only ours: a player teleported off a ship
+    // is taken off it there, and waiting for the ship to appear on the new map
+    // would hold them still for good.
+    const bool aboardTransport = owner_.takeTransferAboardTransport();
+    const bool crossMapTransportTransfer = aboardTransport && owner_.isOnTransport() &&
         mapId != owner_.getCurrentMapId();
+    owner_.cancelPlayerTransportWorldTransfer();
+    if (!crossMapTransportTransfer && owner_.isOnTransport()) {
+        LOG_WARNING("SMSG_NEW_WORLD: teleported off a transport to map ", mapId);
+        owner_.clearPlayerTransport();
+    }
     if (crossMapTransportTransfer) {
         // While riding a cross-continent transport, SMSG_NEW_WORLD carries the
         // player's transport-local coordinates. They are not a world position

@@ -93,6 +93,20 @@ public:
         return *this;
     }
 
+    // A ship or a lift: a game object marked UPDATEFLAG_TRANSPORT, which adds
+    // the time along its path.
+    UpdateObject& createTransport(uint64_t guid) {
+        ++blocks_;
+        body_.writeUInt8(static_cast<uint8_t>(wowee::game::UpdateType::CREATE_OBJECT2));
+        body_.writePackedGuid(guid);
+        body_.writeUInt8(static_cast<uint8_t>(wowee::game::ObjectType::GAMEOBJECT));
+        body_.writeUInt16(kStationaryPosition | kTransport);
+        for (int i = 0; i < 4; ++i) body_.writeFloat(0.0f);
+        body_.writeUInt32(0);
+        writeFields({});
+        return *this;
+    }
+
     // Fields changing on something already there.
     UpdateObject& values(uint64_t guid, const Fields& fields) {
         ++blocks_;
@@ -112,6 +126,7 @@ public:
 
 private:
     static constexpr uint16_t kSelf = 0x0001;
+    static constexpr uint16_t kTransport = 0x0002;
     static constexpr uint16_t kStationaryPosition = 0x0040;
 
     void writeFields(const Fields& fields) {

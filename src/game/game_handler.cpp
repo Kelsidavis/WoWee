@@ -204,6 +204,8 @@ void GameHandler::returnToCharacterList() {
 void GameHandler::clearWorldSession() {
     taxiRecoverPending_ = onTaxiFlight_;
     activeCharacterGuid_ = 0;
+    transferAboardTransport_ = false;
+    cancelPlayerTransportWorldTransfer();
     guildNameCache_.clear();
     pendingGuildNameQueries_.clear();
     friendGuids_.clear();
@@ -1643,11 +1645,15 @@ bool GameHandler::completePlayerTransportWorldTransfer(
                 pendingPlayerTransportOffset_.z, ") world=(",
                 worldPosition.x, ",", worldPosition.y, ",", worldPosition.z, ")");
 
+    cancelPlayerTransportWorldTransfer();
+    return true;
+}
+
+void GameHandler::cancelPlayerTransportWorldTransfer() {
     pendingPlayerTransportTransfer_ = false;
     pendingPlayerTransportGuid_ = 0;
     pendingPlayerTransportEntry_ = 0;
     pendingPlayerTransportMapId_ = 0xFFFFFFFFu;
-    return true;
 }
 
 // Client-side transport boarding/disembark detection for locally animated transports.

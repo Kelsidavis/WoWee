@@ -1737,6 +1737,10 @@ public:
     // down the origin map's transport and constructs its destination instance.
     void beginPlayerTransportWorldTransfer(uint32_t destinationMapId,
                                            const glm::vec3& localOffset);
+    void cancelPlayerTransportWorldTransfer();
+    /// Whether the server said the map change under way is made aboard a
+    /// transport. Answers once.
+    bool takeTransferAboardTransport() { return std::exchange(transferAboardTransport_, false); }
     bool hasPendingPlayerTransportWorldTransfer() const {
         return pendingPlayerTransportTransfer_;
     }
@@ -4432,6 +4436,7 @@ private:
     // so losing the deck is what actually distinguishes "ashore" from "aboard".
     // Counted rather than tested instantly so a jump is not a disembark.
     int shipNoDeckSupportFrames_ = 0;
+    bool transferAboardTransport_ = false;
     bool pendingPlayerTransportTransfer_ = false;
     uint64_t pendingPlayerTransportGuid_ = 0;
     uint32_t pendingPlayerTransportEntry_ = 0;
