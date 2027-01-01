@@ -6,6 +6,7 @@
 #include "game/packed_time.hpp"
 #include "game/inventory_slots.hpp"
 #include "game/game_utils.hpp"
+#include "game/npc_request.hpp"
 #include "game/chat_handler.hpp"
 #include "game/movement_handler.hpp"
 #include "game/combat_handler.hpp"
@@ -2958,6 +2959,63 @@ void GameHandler::lootMasterGive(uint8_t lootSlot, uint64_t targetGuid) {
     if (inventoryHandler_) inventoryHandler_->lootMasterGive(lootSlot, targetGuid);
 }
 
+bool GameHandler::sendNpcRequest(uint64_t guid) {
+    uint32_t npcFlags = 0;
+    if (auto entity = getEntityManager().getEntity(guid)) {
+        if (auto* unit = dynamic_cast<Unit*>(entity.get())) npcFlags = unit->getNpcFlags();
+    }
+    const auto sendGuid = [&](Opcode opcode) {
+        network::Packet packet(wireOpcode(opcode));
+        packet.writeUInt64(guid);
+        socket->send(packet);
+    };
+    switch (npcRequestFor(npcFlags, isClassicLikeExpansion())) {
+        case NpcRequest::GossipHello:
+            socket->send(GossipHelloPacket::build(guid));
+            break;
+        case NpcRequest::QuestgiverHello:
+            socket->send(QuestgiverHelloPacket::build(guid));
+            break;
+        case NpcRequest::BindHome:
+            // The activate binds at once. The question is the server's only when
+            // it comes through a gossip menu, so here the client asks it.
+            binderGuid_ = guid;
+            if (ui::frameXmlOwns(ui::UiElement::Gossip)) {
+                fireAddonEvent("CONFIRM_BINDER", {lookupName(guid)});
+            } else {
+                confirmBinder();
+            }
+            return false;
+        case NpcRequest::ListInventory:
+            openVendor(guid);
+            break;
+        case NpcRequest::TaxiNodes:
+            sendGuid(Opcode::CMSG_TAXIQUERYAVAILABLENODES);
+            break;
+        case NpcRequest::TrainerList:
+            sendGuid(Opcode::CMSG_TRAINER_LIST);
+            break;
+        case NpcRequest::ShowBank:
+            socket->send(BankerActivatePacket::build(guid));
+            break;
+        case NpcRequest::PetitionList:
+            requestPetitionShowlist(guid);
+            break;
+        case NpcRequest::AuctionHello:
+            socket->send(AuctionHelloPacket::build(guid));
+            break;
+        case NpcRequest::StabledPets:
+            stableMasterGuidRef() = guid;
+            stableWindowOpenRef() = false;
+            requestStabledPetList();
+            break;
+        case NpcRequest::BattlemasterHello:
+            sendGuid(Opcode::CMSG_BATTLEMASTER_HELLO);
+            break;
+    }
+    return true;
+}
+
 void GameHandler::interactWithNpc(uint64_t guid) {
     if (!isInWorld()) return;
     // A dead player at an area spirit healer is a different conversation. The
@@ -3007,8 +3065,7 @@ void GameHandler::interactWithNpc(uint64_t guid) {
         }
     }
 
-    auto packet = GossipHelloPacket::build(guid);
-    socket->send(packet);
+    if (!sendNpcRequest(guid)) return;
 
     pendingNpcHello_ = PendingNpcHello{};
     pendingNpcHello_.guid = guid;

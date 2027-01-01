@@ -2793,6 +2793,7 @@ if(NOT ANDROID)
     target_sources(test_game_replay PRIVATE test_game_replay_spell_logs.cpp)
     target_sources(test_game_replay PRIVATE test_game_replay_heartbeat.cpp)
     target_sources(test_game_replay PRIVATE test_game_replay_transfer.cpp)
+    target_sources(test_game_replay PRIVATE test_game_replay_npc_requests.cpp)
 
     # Same complete client objects as game_replay: never replace client classes
     # with test implementations or copy an input-routing branch into a seam.

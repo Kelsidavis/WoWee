@@ -5144,6 +5144,9 @@ private:
         uint32_t npcFlags = 0;
     };
     PendingNpcHello pendingNpcHello_;
+    /// Ask an NPC for what it offers - see npcRequestFor. False when nothing was
+    /// sent that the server answers.
+    bool sendNpcRequest(uint64_t guid);
     /// The server answered a conversation: whatever it said, the hello got
     /// through. Called from the dispatch for every packet that opens an NPC's
     /// window.

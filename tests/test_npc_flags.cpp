@@ -35,7 +35,10 @@ TEST_CASE("the npc flag run has no gaps or swaps", "[npc][flags]") {
     CHECK(NPC_FLAG_SPIRIT_GUIDE   == 0x00008000u);
     CHECK(NPC_FLAG_INNKEEPER      == 0x00010000u);
     CHECK(NPC_FLAG_BANKER         == 0x00020000u);
+    CHECK(NPC_FLAG_PETITIONER     == 0x00040000u);
+    CHECK(NPC_FLAG_BATTLEMASTER   == 0x00100000u);
     CHECK(NPC_FLAG_AUCTIONEER     == 0x00200000u);
+    CHECK(NPC_FLAG_STABLEMASTER   == 0x00400000u);
 }
 
 TEST_CASE("every vendor kind counts as a vendor", "[npc][flags]") {

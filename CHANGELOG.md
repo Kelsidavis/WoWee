@@ -29,6 +29,8 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Bankers, innkeepers and other NPCs answer a right-click on TrinityCore when they have no conversation of their own. The client greeted every NPC the same way, and that server answers a greeting only from those that have one (#255)
+
 - A character teleported to another continent off a ship can move there. The client kept them still until the ship appeared, which it never did (#248)
 
 - On TrinityCore a character moves again after the server takes control away and gives it back, as fear and mind control do. The client now names the character it moves each time, where the server dropped its movement until the next login (#248)

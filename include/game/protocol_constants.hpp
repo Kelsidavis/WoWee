@@ -39,7 +39,8 @@ constexpr uint8_t UNIT_VIS_FLAG_CREEP = 0x02;
 
 // ---------------------------------------------------------------------------
 // NPC flags (UNIT_NPC_FLAGS - index 82 in UnitFields for 3.3.5a;
-// 147 in Classic/Turtle. Bitmask values below are stable across expansions.)
+// 147 in Classic/Turtle. The values below are TBC's and WotLK's; Classic numbers
+// everything after the questgiver differently.)
 // ---------------------------------------------------------------------------
 // The bits are a run: gossip, questgiver, two unused, three trainers, then the
 // five vendors, repair, the flight master and the two spirits. 0x04 is one of
@@ -67,7 +68,10 @@ constexpr uint32_t NPC_FLAG_SPIRIT_HEALER  = 0x00004000;
 constexpr uint32_t NPC_FLAG_SPIRIT_GUIDE   = 0x00008000;
 constexpr uint32_t NPC_FLAG_INNKEEPER      = 0x00010000;
 constexpr uint32_t NPC_FLAG_BANKER         = 0x00020000;
+constexpr uint32_t NPC_FLAG_PETITIONER     = 0x00040000;
+constexpr uint32_t NPC_FLAG_BATTLEMASTER   = 0x00100000;
 constexpr uint32_t NPC_FLAG_AUCTIONEER     = 0x00200000;
+constexpr uint32_t NPC_FLAG_STABLEMASTER   = 0x00400000;
 
 // ---------------------------------------------------------------------------
 // Default action-bar spell IDs

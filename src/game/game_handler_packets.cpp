@@ -3550,6 +3550,7 @@ void GameHandler::handlePacket(network::Packet& packet) {
         case Opcode::SMSG_BINDER_CONFIRM:
         case Opcode::SMSG_SHOW_BANK:
         case Opcode::SMSG_PETITION_SHOWLIST:
+        case Opcode::SMSG_BATTLEFIELD_LIST:
         case Opcode::SMSG_SPIRIT_HEALER_CONFIRM:
         case Opcode::SMSG_AREA_SPIRIT_HEALER_TIME:
         case Opcode::MSG_AUCTION_HELLO:
