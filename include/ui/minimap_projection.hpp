@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+
 #include <glm/glm.hpp>
 
 namespace wowee::ui {
@@ -16,18 +19,46 @@ struct MinimapView {
     float viewRadius = 100.0f;
     /// Half the minimap's on-screen width.
     float mapRadius = 70.0f;
-    /// Clockwise camera bearing from north, pre-resolved. Both are 1/0 when the
-    /// map does not rotate with the camera, which is this client's default.
+    /// How far the map is turned, pre-resolved - see minimapBearing. Both are
+    /// 1/0 when the map does not rotate with the camera, the default.
     float cosBearing = 1.0f;
     float sinBearing = 0.0f;
 };
+
+/// The angle that turns the map until a render-space direction points up it.
+///
+/// The one definition, for the shader that draws the map and for everything
+/// placed on it. Each used to work its own out: the map came out a quarter turn
+/// from the way the camera looked, and the marks on it mirrored besides.
+inline float minimapBearing(const glm::vec3& forward) {
+    return std::atan2(forward.y, forward.x);
+}
+
+/// Whether an offset from the centre is on the map, `inset` pixels in from its
+/// edge. A square map has its corners as well.
+inline bool minimapContains(float px, float py, float mapRadius, bool square,
+                            float inset = 0.0f) {
+    const float reach = mapRadius - inset;
+    if (reach < 0.0f) return false;
+    if (square) return std::abs(px) <= reach && std::abs(py) <= reach;
+    return px * px + py * py <= reach * reach;
+}
+
+/// Where a unit direction from the centre meets the map's edge, `inset` pixels
+/// in.
+inline glm::vec2 minimapEdgePoint(float nx, float ny, float mapRadius, bool square,
+                                  float inset = 0.0f) {
+    float reach = mapRadius - inset;
+    if (square) reach /= std::max({std::abs(nx), std::abs(ny), 1e-4f});
+    return {nx * reach, ny * reach};
+}
 
 /// Render-space delta from the player to an offset in minimap pixels.
 ///
 /// Exact inverse of the minimap display shader:
 ///   mapUV = playerUV + vec2(rotated.y, -rotated.x) * zoom * 2
-/// where rotated = R(bearing) * vec2(-center.x, center.y). Render +X is west
-/// and +Y is north, while composite UV grows east/south - hence the negations.
+/// where rotated = R(bearing) * vec2(-center.x, center.y). At bearing 0 render
+/// +X is up the map and render +Y is to its left.
 inline glm::vec2 renderDeltaToMinimapOffset(float dx, float dy, const MinimapView& v) {
     const float rx = -(dy * v.cosBearing - dx * v.sinBearing);
     const float ry = -(dy * v.sinBearing + dx * v.cosBearing);

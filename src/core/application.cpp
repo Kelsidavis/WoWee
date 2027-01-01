@@ -4473,7 +4473,7 @@ void Application::render() {
                             if (map->isRotateWithCamera()) {
                                 if (auto* cam = renderer->getCamera()) {
                                     const glm::vec3 fwd = cam->getForward();
-                                    const float bearing = std::atan2(fwd.y, -fwd.x);
+                                    const float bearing = ui::minimapBearing(fwd);
                                     view.cosBearing = std::cos(bearing);
                                     view.sinBearing = std::sin(bearing);
                                 }

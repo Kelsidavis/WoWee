@@ -212,10 +212,12 @@ private:
         float centerY = 0.0f;
         float mapRadius = 0.0f;
         float bearing = 0.0f;
+        /// Drawn to its corners rather than as a disc.
+        bool square = false;
         glm::vec3 playerRender{0.0f};
         MinimapView view{};
 
-        /// A render position onto the disc, or false when it falls outside.
+        /// A render position onto the map, or false when it falls outside.
         /// The rim minus three units, which keeps a blip off the border.
         bool project(const glm::vec3& worldRenderPos, float& sx, float& sy) const;
 

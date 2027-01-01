@@ -3594,9 +3594,7 @@ void Renderer::renderMinimapOverlay(VkCommandBuffer cmd,
         float minimapPlayerOrientation = 0.0f;
         bool hasMinimapPlayerOrientation = false;
         if (cameraController) {
-            // Render-space character yaw faces north at 180 degrees; the
-            // minimap shader arrow faces north at 0. Match the mirrored
-            // minimap texture by flipping the visual arrow vertically.
+            // Both are 0 up the unrotated map and grow anticlockwise.
             minimapPlayerOrientation = glm::radians(characterYaw);
             hasMinimapPlayerOrientation = true;
         } else if (gameHandler) {

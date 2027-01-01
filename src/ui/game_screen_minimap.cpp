@@ -77,15 +77,13 @@ namespace {
     /// The off-map direction arrows are bigger than a blip, so their target is too.
     constexpr float kArrowHoverRadius = 10.0f;
 
-    /// Whether the cursor is inside the minimap disc itself.
+    /// Whether the cursor is on the minimap itself.
     ///
     /// Asked three times - for the wheel, for a ctrl+click ping, and for the
     /// hover readout - and each spelled the circle test out again.
-    inline bool cursorOverMinimap(float centerX, float centerY, float mapRadius) {
+    inline bool cursorOverMinimap(float centerX, float centerY, float mapRadius, bool square) {
         const ImVec2 cursor = ImGui::GetMousePos();
-        const float dx = cursor.x - centerX;
-        const float dy = cursor.y - centerY;
-        return dx * dx + dy * dy <= mapRadius * mapRadius;
+        return wowee::ui::minimapContains(cursor.x - centerX, cursor.y - centerY, mapRadius, square);
     }
 
     /// Whether the cursor is within `radius` pixels of a blip at (sx, sy).
@@ -167,7 +165,7 @@ bool GameScreen::MinimapFrame::project(const glm::vec3& worldRenderPos,
     const float dx = worldRenderPos.x - playerRender.x;
     const float dy = worldRenderPos.y - playerRender.y;
     const glm::vec2 off = renderDeltaToMinimapOffset(dx, dy, view);
-    if (std::sqrt(off.x * off.x + off.y * off.y) > mapRadius - 3.0f) return false;
+    if (!minimapContains(off.x, off.y, mapRadius, square, 3.0f)) return false;
     sx = centerX + off.x;
     sy = centerY + off.y;
     return true;
@@ -1219,9 +1217,10 @@ void GameScreen::renderMinimapCorpseMarker(const MinimapFrame& frame, game::Game
                     float nx = rx / len;
                     float ny = ry / len;
                     // Place arrow at the minimap edge
-                    float edgeR = frame.mapRadius - 7.0f;
-                    float ax = frame.centerX + nx * edgeR;
-                    float ay = frame.centerY + ny * edgeR;
+                    const glm::vec2 edge = minimapEdgePoint(nx, ny, frame.mapRadius,
+                                                            frame.square, 7.0f);
+                    float ax = frame.centerX + edge.x;
+                    float ay = frame.centerY + edge.y;
                     // Arrow pointing outward (toward corpse)
                     float arrowLen = 6.0f;
                     float arrowW = 3.5f;
@@ -1247,30 +1246,21 @@ void GameScreen::renderMinimapCorpseMarker(const MinimapFrame& frame, game::Game
 
 }
 
-// The player, at the centre, pointing where the camera looks.
+// The player, at the centre, pointing the way the character faces.
 //
-// On a rotating minimap the map itself turns so forward is screen-up; on a
-// fixed one the arrow turns instead.
+// On a rotating minimap the camera's forward is screen-up, so the arrow is
+// turned by what is left between the two.
 void GameScreen::renderMinimapPlayerArrow(const MinimapFrame& frame) {
     auto* renderer = services_.renderer;
     auto* minimap = renderer ? renderer->getMinimap() : nullptr;
     if (!minimap) return;
-    // Player position arrow at minimap center, pointing in camera facing direction.
-    // On a rotating minimap the map already turns so forward = screen-up; on a fixed
-    // minimap we rotate the arrow to match the player's compass heading.
     {
-        // Compute screen-space facing direction for the arrow.
-        // frame.bearing = clockwise angle from screen-north (0 = facing north/up).
-        float arrowAngle = 0.0f; // 0 = pointing up (north)
-        if (!minimap->isRotateWithCamera()) {
-            // Fixed minimap: arrow must show actual facing relative to north.
-            // Match the mirrored minimap texture by flipping the arrow's
-            // visual north/south component.
-            arrowAngle = -glm::radians(renderer->getCharacterYaw());
-        }
+        // Clockwise from screen-up. Render yaw and the map's bearing both run
+        // the other way, and the bearing is 0 on a map that does not turn.
+        const float arrowAngle = frame.bearing - glm::radians(renderer->getCharacterYaw());
         // Screen direction the arrow tip points toward
-        float nx =  std::sin(arrowAngle); // screen +X = east
-        float ny = -std::cos(arrowAngle); // screen -Y = north
+        float nx =  std::sin(arrowAngle);
+        float ny = -std::cos(arrowAngle);
 
         // Draw a chevron-style arrow: tip, two base corners, and a notch at the back
         const float tipLen  = 8.0f;  // tip forward distance
@@ -1315,7 +1305,7 @@ void GameScreen::handleMinimapInput(const MinimapFrame& frame, game::GameHandler
     if (!minimapInputBlocked) {
         float wheel = ImGui::GetIO().MouseWheel;
         if (wheel != 0.0f) {
-            if (cursorOverMinimap(frame.centerX, frame.centerY, frame.mapRadius)) {
+            if (cursorOverMinimap(frame.centerX, frame.centerY, frame.mapRadius, frame.square)) {
                 if (wheel > 0.0f)
                     minimap->zoomIn();
                 else
@@ -1329,7 +1319,7 @@ void GameScreen::handleMinimapInput(const MinimapFrame& frame, game::GameHandler
         ImVec2 mouse = ImGui::GetMousePos();
         float mdx = mouse.x - frame.centerX;
         float mdy = mouse.y - frame.centerY;
-        if (cursorOverMinimap(frame.centerX, frame.centerY, frame.mapRadius)) {
+        if (cursorOverMinimap(frame.centerX, frame.centerY, frame.mapRadius, frame.square)) {
             // frame.playerRender is in render coords; add the delta the click means
             // to get a render position, then convert to canonical.
             const glm::vec2 d = minimapOffsetToRenderDelta(mdx, mdy, frame.view);
@@ -1497,7 +1487,7 @@ void GameScreen::renderMinimapReadouts(const MinimapFrame& frame, game::GameHand
         ImVec2 mouse = ImGui::GetMousePos();
         float mdx = mouse.x - frame.centerX;
         float mdy = mouse.y - frame.centerY;
-        bool overMinimap = !minimapInputBlocked && cursorOverMinimap(frame.centerX, frame.centerY, frame.mapRadius);
+        bool overMinimap = !minimapInputBlocked && cursorOverMinimap(frame.centerX, frame.centerY, frame.mapRadius, frame.square);
 
         if (overMinimap) {
             ImGui::BeginTooltip();
@@ -1609,9 +1599,7 @@ void GameScreen::renderMinimapMarkers(game::GameHandler& gameHandler) {
     float sinB = 0.0f;
     if (minimap->isRotateWithCamera()) {
         glm::vec3 fwd = camera->getForward();
-        // Render space: +X=West, +Y=North. Camera fwd=(cos(yaw),sin(yaw)).
-        // Clockwise bearing from North: atan2(fwd.y, -fwd.x).
-        bearing = std::atan2(fwd.y, -fwd.x);
+        bearing = minimapBearing(fwd);
         cosB = std::cos(bearing);
         sinB = std::sin(bearing);
     }
@@ -1662,6 +1650,7 @@ void GameScreen::renderMinimapMarkers(game::GameHandler& gameHandler) {
     // Everything a marker needs to place itself, in one place - the categories
     // below take this rather than eight locals each.
     const MinimapFrame frame{.drawList = drawList, .centerX = centerX, .centerY = centerY, .mapRadius = mapRadius, .bearing = bearing,
+                             .square = minimap->isSquareShape(),
                              .playerRender = playerRender, .view = minimapView};
 
     // Build sets of entries that are incomplete objectives for tracked quests.
