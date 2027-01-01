@@ -2785,6 +2785,7 @@ if(NOT ANDROID)
     target_link_options(test_game_replay PRIVATE
         $<TARGET_PROPERTY:wowee,LINK_OPTIONS>)
     target_sources(test_game_replay PRIVATE test_game_replay_cast_guids.cpp)
+    target_sources(test_game_replay PRIVATE test_game_replay_doors.cpp)
     add_dependencies(test_game_replay wowee)
     target_sources(test_game_replay PRIVATE test_game_replay_spell_execute.cpp)
     add_test(NAME game_replay COMMAND test_game_replay)

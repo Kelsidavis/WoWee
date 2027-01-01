@@ -1300,16 +1300,16 @@ void M2ModelGPU::CollisionMesh::build() {
     triCount = static_cast<uint32_t>(indices.size() / 3);
 
     // Bounding box for grid
-    glm::vec3 bmin(std::numeric_limits<float>::max());
-    glm::vec3 bmax(-std::numeric_limits<float>::max());
+    boundMin = glm::vec3(std::numeric_limits<float>::max());
+    boundMax = glm::vec3(-std::numeric_limits<float>::max());
     for (const auto& v : vertices) {
-        bmin = glm::min(bmin, v);
-        bmax = glm::max(bmax, v);
+        boundMin = glm::min(boundMin, v);
+        boundMax = glm::max(boundMax, v);
     }
 
-    gridOrigin = glm::vec2(bmin.x, bmin.y);
-    gridCellsX = std::max(1, std::min(32, static_cast<int>(std::ceil((bmax.x - bmin.x) / CELL_SIZE))));
-    gridCellsY = std::max(1, std::min(32, static_cast<int>(std::ceil((bmax.y - bmin.y) / CELL_SIZE))));
+    gridOrigin = glm::vec2(boundMin.x, boundMin.y);
+    gridCellsX = std::max(1, std::min(32, static_cast<int>(std::ceil((boundMax.x - boundMin.x) / CELL_SIZE))));
+    gridCellsY = std::max(1, std::min(32, static_cast<int>(std::ceil((boundMax.y - boundMin.y) / CELL_SIZE))));
 
     cellFloorTris.resize(static_cast<size_t>(gridCellsX) * static_cast<size_t>(gridCellsY));
     cellWallTris.resize(static_cast<size_t>(gridCellsX) * static_cast<size_t>(gridCellsY));

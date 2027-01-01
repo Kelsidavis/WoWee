@@ -29,6 +29,7 @@
 #include "network/packet.hpp"
 #include "network/world_socket.hpp"
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -78,17 +79,17 @@ public:
 
     // An object appearing, laid out as Object::BuildCreateUpdateBlockForPlayer
     // writes it, but with the movement part cut down to a stationary position
-    // (UPDATEFLAG_STATIONARY_POSITION): where it stands does not matter to
-    // anything these tests read. `self` is UPDATEFLAG_SELF, the mark on the
-    // receiving player's own block, which adds nothing to the payload.
+    // (UPDATEFLAG_STATIONARY_POSITION). `at` is x, y, z and orientation, which
+    // matter to few tests. `self` is UPDATEFLAG_SELF, the mark on the receiving
+    // player's own block, which adds nothing to the payload.
     UpdateObject& create(uint64_t guid, wowee::game::ObjectType type, const Fields& fields,
-                         bool self = false) {
+                         bool self = false, const std::array<float, 4>& at = {}) {
         ++blocks_;
         body_.writeUInt8(static_cast<uint8_t>(wowee::game::UpdateType::CREATE_OBJECT2));
         body_.writePackedGuid(guid);
         body_.writeUInt8(static_cast<uint8_t>(type));
         body_.writeUInt16(static_cast<uint16_t>(kStationaryPosition | (self ? kSelf : 0)));
-        for (int i = 0; i < 4; ++i) body_.writeFloat(0.0f);
+        for (const float value : at) body_.writeFloat(value);
         writeFields(fields);
         return *this;
     }
@@ -151,6 +152,22 @@ private:
     uint32_t blocks_ = 0;
     wowee::network::Packet body_;
 };
+
+// What a game object is, as AzerothCore's QueryHandler writes it.
+inline wowee::network::Packet gameObjectInfo(uint32_t entry, uint32_t type,
+                                             const std::string& name) {
+    wowee::network::Packet p(
+        wowee::game::wireOpcode(Opcode::SMSG_GAMEOBJECT_QUERY_RESPONSE));
+    p.writeUInt32(entry);
+    p.writeUInt32(type);
+    p.writeUInt32(1);  // display id
+    p.writeString(name);
+    for (int i = 0; i < 6; ++i) p.writeString("");
+    for (int i = 0; i < 24; ++i) p.writeUInt32(0);
+    p.writeFloat(1.0f);
+    for (int i = 0; i < 6; ++i) p.writeUInt32(0);
+    return p;
+}
 
 // Keeps what the client sends instead of writing it anywhere.
 class SentPackets : public wowee::network::WorldSocket {

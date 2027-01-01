@@ -989,6 +989,7 @@ void EntitySpawner::spawnOnlineGameObject(uint64_t guid, uint32_t entry, uint32_
         if (!instanceAlive) {
             LOG_WARNING("GO render instance vanished - respawning: guid=0x", std::hex, guid, std::dec,
                         " displayId=", displayId, " instanceId=", goIt->second.instanceId);
+            if (goIt->second.state) gameObjectPendingState_[guid] = *goIt->second.state;
             gameObjectInstances_.erase(goIt);
             goIt = gameObjectInstances_.end();
         }

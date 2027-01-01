@@ -546,18 +546,25 @@ void GameHandler::registerCoreOpcodes() {
         Opcode::SMSG_DYNAMIC_DROP_ROLL_RESULT, Opcode::SMSG_DESTRUCTIBLE_BUILDING_DAMAGE,
     }) { registerSkipHandler(op); }
 
-    // Game object despawn animation - reset state to closed before actual despawn
+    // An object about to disappear, a trap that fires and an egg that hatches
+    // show their open pose. A door or button that shuts itself gets this too, but
+    // stays, with its state in GAMEOBJECT_BYTES_1: opening it here let the player
+    // through. An object of unknown type could be a door.
     dispatchTable_[Opcode::SMSG_GAMEOBJECT_DESPAWN_ANIM] = [this](network::Packet& packet) {
         if (!packet.hasRemaining(8)) return;
-        uint64_t guid = packet.readUInt64();
-        // Trigger a CLOSE animation / freeze before the object is removed
-        if (gameObjectStateCallback_) gameObjectStateCallback_(guid, 0);
+        const uint64_t guid = packet.readUInt64();
+        const auto entity = entityController_->getEntityManager().getEntity(guid);
+        if (!entity || entity->getType() != ObjectType::GAMEOBJECT) return;
+        const auto* info = getCachedGameObjectInfo(
+            std::static_pointer_cast<GameObject>(entity)->getEntry());
+        if (!info || info->type == go_type::DOOR || info->type == go_type::BUTTON ||
+            info->type == go_type::TRAPDOOR) return;
+        if (gameObjectStateCallback_) gameObjectStateCallback_(guid, go_state::ACTIVE);
     };
-    // Game object reset state - return to READY(closed) state
     dispatchTable_[Opcode::SMSG_GAMEOBJECT_RESET_STATE] = [this](network::Packet& packet) {
         if (!packet.hasRemaining(8)) return;
-        uint64_t guid = packet.readUInt64();
-        if (gameObjectStateCallback_) gameObjectStateCallback_(guid, 0);
+        const uint64_t guid = packet.readUInt64();
+        if (gameObjectStateCallback_) gameObjectStateCallback_(guid, go_state::READY);
     };
     dispatchTable_[Opcode::SMSG_FORCED_DEATH_UPDATE] = [this](network::Packet& packet) {
         playerDead_ = true;

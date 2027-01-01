@@ -1614,7 +1614,7 @@ public:
     void setGameObjectCustomAnimCallback(GameObjectCustomAnimCallback cb) { gameObjectCustomAnimCallback_ = std::move(cb); }
 
     // GameObject state change callback (triggered when GAMEOBJECT_BYTES_1 updates - state byte changes)
-    // goState: 0=READY(closed), 1=OPEN, 2=DESTROYED
+    // goState: see go_state in entity.hpp
     using GameObjectStateCallback = std::function<void(uint64_t guid, uint8_t goState)>;
     void setGameObjectStateCallback(GameObjectStateCallback cb) { gameObjectStateCallback_ = std::move(cb); }
 

@@ -33,6 +33,18 @@ thread_local std::unordered_set<uint32_t> tl_m2_candidateIdScratch;
 thread_local std::vector<uint32_t> tl_m2_collisionTriScratch;
 } // namespace m2_internal
 
+void M2Renderer::updateWorldBounds(M2Instance& inst) {
+    if (!inst.cachedModel) return;
+    // The box it is filed under and has to be taken out of.
+    const glm::vec3 oldBoundsMin = inst.worldBoundsMin;
+    const glm::vec3 oldBoundsMax = inst.worldBoundsMax;
+    glm::vec3 localMin, localMax;
+    getInstanceCollisionBounds(*inst.cachedModel, inst.solidCollision, localMin, localMax);
+    transformAABB(inst.modelMatrix, localMin, localMax, inst.worldBoundsMin, inst.worldBoundsMax);
+    refileBounds(spatialGrid, oldBoundsMin, oldBoundsMax,
+                 inst.worldBoundsMin, inst.worldBoundsMax, inst.id);
+}
+
 void M2Renderer::setInstancePosition(uint32_t instanceId, const glm::vec3& position) {
     if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
         !std::isfinite(position.z)) return;
@@ -40,26 +52,13 @@ void M2Renderer::setInstancePosition(uint32_t instanceId, const glm::vec3& posit
     if (idxIt == instanceIndexById.end()) return;
     auto& inst = instances[idxIt->second];
 
-    // The box the instance is filed under, which is what it has to be taken
-    // out of once it has moved.
-    const glm::vec3 oldBoundsMin = inst.worldBoundsMin;
-    const glm::vec3 oldBoundsMax = inst.worldBoundsMax;
-
     inst.position = position;
     inst.updateModelMatrix();
     // Use cachedModel instead of a fresh models.find() - the pointer was set
     // at addInstance and stays valid as long as the instance exists.
-    if (inst.cachedModel) {
-        glm::vec3 localMin, localMax;
-        getTightCollisionBounds(*inst.cachedModel, localMin, localMax);
-        transformAABB(inst.modelMatrix, localMin, localMax, inst.worldBoundsMin, inst.worldBoundsMax);
-        inst.recomputeCachedCullFactors();
-    }
+    if (inst.cachedModel) inst.recomputeCachedCullFactors();
     refreshCullRecord(idxIt->second);
-
-    // Incrementally update spatial grid
-    refileBounds(spatialGrid, oldBoundsMin, oldBoundsMax,
-                 inst.worldBoundsMin, inst.worldBoundsMax, instanceId);
+    updateWorldBounds(inst);
 }
 
 void M2Renderer::setInstanceFade(uint32_t instanceId, float alpha) {
@@ -119,6 +118,7 @@ void M2Renderer::setInstanceAnimationHeld(uint32_t instanceId, uint32_t animatio
     const auto& seqs = inst.cachedModel->sequences;
     for (int i = 0; i < static_cast<int>(seqs.size()); ++i) {
         if (seqs[i].id != animationId) continue;
+        if (inst.holdAtEnd && inst.currentSequenceIndex == i && !skipToEnd) return;
         inst.currentSequenceIndex = i;
         inst.animDuration = static_cast<float>(seqs[i].duration);
         inst.playingVariation = false;   // not a variation: it does not go back
@@ -198,9 +198,6 @@ void M2Renderer::setInstanceTransform(uint32_t instanceId, const glm::mat4& tran
             if (!std::isfinite(transform[c][r])) return;
     auto& inst = instances[idxIt->second];
 
-    // Remove old grid cells before updating bounds
-    const glm::vec3 oldBoundsMin = inst.worldBoundsMin;
-    const glm::vec3 oldBoundsMax = inst.worldBoundsMax;
     const glm::vec3 oldPosition = inst.position;
 
     // Update model matrix directly
@@ -237,19 +234,10 @@ void M2Renderer::setInstanceTransform(uint32_t instanceId, const glm::mat4& tran
         }
     }
 
-    // Update bounds via the cached model pointer
-    if (inst.cachedModel) {
-        glm::vec3 localMin, localMax;
-        getTightCollisionBounds(*inst.cachedModel, localMin, localMax);
-        transformAABB(inst.modelMatrix, localMin, localMax, inst.worldBoundsMin, inst.worldBoundsMax);
-        inst.recomputeCachedCullFactors();
-    }
+    if (inst.cachedModel) inst.recomputeCachedCullFactors();
     refreshCullRecord(idxIt->second);
-
-    // Incrementally update spatial grid (remove old cells, add new cells)
-    refileBounds(spatialGrid, oldBoundsMin, oldBoundsMax,
-                 inst.worldBoundsMin, inst.worldBoundsMax, instanceId);
-    // No spatialIndexDirty_ = true - handled incrementally
+    // Updates the spatial grid too, so no spatialIndexDirty_ = true.
+    updateWorldBounds(inst);
 }
 
 void M2Renderer::removeInstance(uint32_t instanceId) {
@@ -314,6 +302,15 @@ void M2Renderer::setSkipWallCollision(uint32_t instanceId, bool skip) {
             return;
         }
     }
+}
+
+void M2Renderer::setSolidCollision(uint32_t instanceId, bool solid) {
+    auto idxIt = instanceIndexById.find(instanceId);
+    if (idxIt == instanceIndexById.end()) return;
+    auto& inst = instances[idxIt->second];
+    if (inst.solidCollision == solid) return;
+    inst.solidCollision = solid;
+    updateWorldBounds(inst);
 }
 
 void M2Renderer::removeInstances(const std::vector<uint32_t>& instanceIds) {
@@ -1221,6 +1218,22 @@ bool M2Renderer::checkCollision(const glm::vec3& from, const glm::vec3& to,
             bool pushed = false;
             float totalPushX = 0.0f, totalPushY = 0.0f;
 
+            if (instance.solidCollision) {
+                constexpr float STEP_HEIGHT = 1.0f;
+                const float bandMin = localPos.z + STEP_HEIGHT / instance.scale;
+                const float bandMax = localPos.z + PLAYER_HEIGHT / instance.scale;
+                const auto faceAt = [&](std::size_t i) {
+                    const auto& verts = model.collision.vertices;
+                    const uint16_t* corner =
+                        &model.collision.indices[tl_m2_collisionTriScratch[i] * 3];
+                    return std::array{verts[corner[0]], verts[corner[1]], verts[corner[2]]};
+                };
+                pushed = blockStepAtSolidMesh(localFrom, localPos,
+                                              tl_m2_collisionTriScratch.size(), faceAt,
+                                              localRadius, bandMin, bandMax);
+                tl_m2_collisionTriScratch.clear();  // nothing left for the gentle push
+            }
+
             for (uint32_t ti : tl_m2_collisionTriScratch) {
                 if (ti >= model.collision.triCount) continue;
                 if (localPos.z + PLAYER_HEIGHT < model.collision.triBounds[ti].minZ ||
@@ -1291,7 +1304,8 @@ bool M2Renderer::checkCollision(const glm::vec3& from, const glm::vec3& to,
                 // something touches it every frame for as long as you lean on
                 // it.
                 static std::set<std::string> saidBlocked;
-                if (!model.name.empty() && saidBlocked.insert(model.name).second) {
+                if (!instance.solidCollision && !model.name.empty() &&
+                    saidBlocked.insert(model.name).second) {
                     LOG_WARNING("Collision: blocked by '", model.name,
                                 "' - if this should be walked through, that is "
                                 "the name the classifier needs");

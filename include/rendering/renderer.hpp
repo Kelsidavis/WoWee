@@ -80,6 +80,9 @@ class SunShafts;
 class ScreenCapture;
 
 class Renderer {
+    /// tests/test_game_replay_doors.cpp: puts an M2Renderer in, without initialize().
+    friend struct WorldTestAccess;
+
 public:
     Renderer();
     ~Renderer();

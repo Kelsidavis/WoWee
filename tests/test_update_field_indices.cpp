@@ -97,6 +97,17 @@ TEST_CASE("the target field moved between vanilla and WotLK",
     CHECK(wotlk.at("UNIT_FIELD_TARGET_HI") == 19);
 }
 
+TEST_CASE("a game object's state is read from its own field", "[update-fields]") {
+    // GAMEOBJECT_STATE before WotLK, OBJECT_END + 0x08 in cmangos's
+    // UpdateFields.h; WotLK packs it into GAMEOBJECT_BYTES_1 at + 0x0B, which is
+    // GAMEOBJECT_POS_Z before. TBC had that one, so no door there ever moved.
+    for (const char* expansion : {"classic", "tbc", "turtle"}) {
+        INFO(expansion);
+        CHECK(declaredFields(expansion).at("GAMEOBJECT_BYTES_1") == 14);
+    }
+    CHECK(declaredFields("wotlk").at("GAMEOBJECT_BYTES_1") == 17);
+}
+
 TEST_CASE("the two halves of a guid field are adjacent", "[update-fields]") {
     // A guid occupies two slots. Any pair that is not consecutive is reading
     // half of one field and half of another.

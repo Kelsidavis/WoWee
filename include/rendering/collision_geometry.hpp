@@ -15,6 +15,9 @@
 /// method in the building one.
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <limits>
 
 #include <glm/glm.hpp>
 
@@ -59,6 +62,86 @@ inline float rayTriangleIntersect(const glm::vec3& origin, const glm::vec3& dir,
 
     const float t = f * glm::dot(e2, q);
     return t > EPSILON ? t : -1.0f;  // behind the origin counts as a miss
+}
+
+/// How much of its radius a body too near a solid face is eased out per step.
+inline constexpr float EASE_OUT = 0.02f;
+
+/// Keeps a body, an upright cylinder of `radius`, outside a solid thing's face,
+/// which looks outward: moves `to` out along its normal, so the body slides along
+/// it. True when it had to.
+///
+/// Only the face between heights `bandMin` and `bandMax` counts, where the body
+/// can neither step over it nor pass under.
+///
+/// One-way, unlike the ray test above: a body behind the face had a door shut on
+/// it and must be able to walk out. One in front but nearer than `radius` comes
+/// no nearer and is eased out. That also outweighs the rounding of the caller's
+/// matrices, by which a body leaning on a door sank through it within seconds.
+inline bool blockStepAtSolidFace(const glm::vec3& from, glm::vec3& to,
+                                 const glm::vec3& v0, const glm::vec3& v1,
+                                 const glm::vec3& v2, float radius,
+                                 float bandMin, float bandMax) {
+    const glm::vec3 cross = glm::cross(v1 - v0, v2 - v0);
+    const glm::vec2 flat(cross.x, cross.y);
+    const float flatLen = glm::length(flat);
+    if (flatLen < 1e-6f) return false;  // a floor or a ceiling
+    const glm::vec2 normal = flat / flatLen;
+    const glm::vec2 along(-normal.y, normal.x);
+
+    // How far out and sideways the face reaches within the band.
+    constexpr float INF = std::numeric_limits<float>::infinity();
+    float face = -INF, sideMin = INF, sideMax = -INF;
+    const auto addPoint = [&](const glm::vec3& p) {
+        const glm::vec2 xy(p.x, p.y);
+        const float side = glm::dot(xy, along);
+        face = std::max(face, glm::dot(xy, normal));
+        sideMin = std::min(sideMin, side);
+        sideMax = std::max(sideMax, side);
+    };
+    const auto addEdge = [&](const glm::vec3& a, const glm::vec3& b) {
+        if (a.z >= bandMin && a.z <= bandMax) addPoint(a);
+        for (const float z : {bandMin, bandMax}) {
+            if ((a.z < z) != (b.z < z)) addPoint(glm::mix(a, b, (z - a.z) / (b.z - a.z)));
+        }
+    };
+    addEdge(v0, v1);
+    addEdge(v1, v2);
+    addEdge(v2, v0);
+    if (sideMin > sideMax) return false;  // wholly above or below the band
+
+    const glm::vec2 fromXY(from.x, from.y);
+    const glm::vec2 toXY(to.x, to.y);
+    const float before = glm::dot(fromXY, normal) - face;
+    const float after = glm::dot(toXY, normal) - face;
+    const float keep = std::min(before + EASE_OUT * radius, radius);
+    if (before < 0.0f || after >= keep) return false;
+
+    // Where the step meets the face: one going past its end is let by.
+    const float t = before > keep ? (before - keep) / (before - after) : 0.0f;
+    const float side = glm::dot(glm::mix(fromXY, toXY, t), along);
+    if (side <= sideMin - radius || side >= sideMax + radius) return false;
+
+    to.x += normal.x * (keep - after);
+    to.y += normal.y * (keep - after);
+    return true;
+}
+
+/// blockStepAtSolidFace for `count` faces; `faceAt(i)` answers face i's corners.
+template <typename FaceAt>
+bool blockStepAtSolidMesh(const glm::vec3& from, glm::vec3& to, std::size_t count,
+                          const FaceAt& faceAt, float radius,
+                          float bandMin, float bandMax) {
+    bool blocked = false;
+    // Twice: sliding off one face can lead into another already checked.
+    for (int pass = 0; pass < 2; ++pass) {
+        for (std::size_t i = 0; i < count; ++i) {
+            const std::array<glm::vec3, 3> face = faceAt(i);
+            blocked |= blockStepAtSolidFace(from, to, face[0], face[1], face[2],
+                                            radius, bandMin, bandMax);
+        }
+    }
+    return blocked;
 }
 
 /// The sphere a collision query is restricted to, so that a query near the

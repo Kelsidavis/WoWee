@@ -142,6 +142,17 @@ inline void getTightCollisionBounds(const M2ModelGPU& model, glm::vec3& outMin, 
     outMax = center + half;
 }
 
+/// The box an instance is found by. A solid one's holds its whole mesh: the
+/// player walked through where the tight box leaves out a third of a gate's
+/// width and a quarter of its height.
+inline void getInstanceCollisionBounds(const M2ModelGPU& model, bool solid,
+                                       glm::vec3& outMin, glm::vec3& outMax) {
+    getTightCollisionBounds(model, outMin, outMax);
+    if (!solid || !model.collision.valid()) return;
+    outMin = glm::min(outMin, model.collision.boundMin);
+    outMax = glm::max(outMax, model.collision.boundMax);
+}
+
 inline float getEffectiveCollisionTopLocal(const M2ModelGPU& model,
                                            const glm::vec3& localPos,
                                            const glm::vec3& localMin,
