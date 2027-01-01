@@ -3043,9 +3043,13 @@ void GameHandler::loadAreaNameCache() const {
     // Field 0 = ID, field 11 = AreaName (enUS locale).
     auto areaDbc = am->loadDBC("AreaTable.dbc");
     if (areaDbc && areaDbc->isLoaded() && areaDbc->getFieldCount() > 11) {
+        const auto* areaLayout = pipeline::getActiveDBCLayout()
+            ? pipeline::getActiveDBCLayout()->getLayout("AreaTable") : nullptr;
+        const uint32_t mapField = areaLayout ? (*areaLayout)["MapID"] : 1;
         for (uint32_t i = 0; i < areaDbc->getRecordCount(); ++i) {
             uint32_t areaId = areaDbc->getUInt32(i, 0);
             if (areaId == 0) continue;
+            areaMapCache_[areaId] = areaDbc->getUInt32(i, mapField);
             std::string name = areaDbc->getString(i, 11);
             if (!name.empty()) {
                 areaNameCache_[areaId] = std::move(name);
@@ -3089,6 +3093,14 @@ std::string GameHandler::getAreaName(uint32_t areaId) const {
     loadAreaNameCache();
     auto it = areaNameCache_.find(areaId);
     return (it != areaNameCache_.end()) ? it->second : std::string{};
+}
+
+std::optional<uint32_t> GameHandler::getAreaMapId(uint32_t areaId) const {
+    if (areaId == 0) return std::nullopt;
+    loadAreaNameCache();
+    const auto it = areaMapCache_.find(areaId);
+    if (it == areaMapCache_.end()) return std::nullopt;
+    return it->second;
 }
 
 void GameHandler::loadMapNameCache() const {

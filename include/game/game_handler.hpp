@@ -3967,6 +3967,8 @@ public:
     };
     static constexpr size_t PLAYER_EXPLORED_ZONES_COUNT = 128;
     std::string getAreaName(uint32_t areaId) const;
+    /// The map an AreaTable row is on, or nothing for an area it does not list.
+    std::optional<uint32_t> getAreaMapId(uint32_t areaId) const;
 
     /// What GetZonePVPInfo answers for a zone: one of "sanctuary", "arena",
     /// "friendly", "hostile", "contested", or empty for a zone with no PvP
@@ -4867,6 +4869,8 @@ private:
 
     // Area name cache (lazy-loaded from WorldMapArea.dbc; maps AreaTable ID → display name)
     mutable std::unordered_map<uint32_t, std::string> areaNameCache_;
+    /// The map each AreaTable row is on, from the same read.
+    mutable std::unordered_map<uint32_t, uint32_t> areaMapCache_;
     /// AreaTable.dbc field 4 (flags) and field 28 (team), filled alongside the
     /// names. Field numbers and the constants below are read off AzerothCore's
     /// DBCStructure.h and DBCEnums.h rather than guessed.

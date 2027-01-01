@@ -47,9 +47,9 @@ public:
     void setPartyDots(std::vector<PartyDot> dots);
     void setTaxiNodes(std::vector<TaxiNode> nodes);
     void setQuestPois(std::vector<QuestPOI> pois);
-    void setCorpsePos(bool hasCorpse, glm::vec3 renderPos);
+    void setCorpsePos(bool hasCorpse, uint32_t mapId, glm::vec3 renderPos);
     /// The spirit healer a release would send the player to.
-    void setGraveyardPos(bool hasGraveyard, glm::vec3 renderPos);
+    void setGraveyardPos(bool hasGraveyard, uint32_t mapId, glm::vec3 renderPos);
 
     /// Draw the map into this rect instead of a window of its own.
     ///
@@ -131,15 +131,15 @@ public:
     /// Drill into the zone under that point, as clicking it would.
     bool clickMapPoint(float u, float v);
 
-    /// Where a world position falls on the map now showing, as 0..1 across the
-    /// image. False when it is off this map, which is how the interface's own
+    /// Where a position on map `mapId` falls on the map now showing, as 0..1
+    /// across the image. False when it is off this map, which is how the interface's own
     /// markers ask to be hidden.
     ///
     /// The inverse of zoneAtMapPoint, and the thing GetPlayerMapPosition needs:
     /// FrameXML multiplies what that answers by the map frame's width, so a
     /// world coordinate handed over unconverted puts the player arrow thousands
     /// of pixels off the parchment.
-    bool mapUVForCanonical(float wowX, float wowY, float wowZ,
+    bool mapUVForCanonical(uint32_t mapId, float wowX, float wowY, float wowZ,
                            float& u, float& v) const;
 
     /// Step out one level: zone to continent, continent to world.

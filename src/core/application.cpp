@@ -758,10 +758,10 @@ bool Application::initialize() {
             auto* wmap = r ? r->getWorldMap() : nullptr;
             return wmap ? wmap->clickMapPoint(u, v) : false;
         };
-        luaSvc.mapUVForWorldPos = [r = renderer.get()](float x, float y, float z,
+        luaSvc.mapUVForWorldPos = [r = renderer.get()](uint32_t mapId, float x, float y, float z,
                                                       float& u, float& v) -> bool {
             auto* wmap = r ? r->getWorldMap() : nullptr;
-            return wmap ? wmap->mapUVForCanonical(x, y, z, u, v) : false;
+            return wmap ? wmap->mapUVForCanonical(mapId, x, y, z, u, v) : false;
         };
         luaSvc.zoomMapOut = [r = renderer.get()]() {
             if (auto* wmap = r ? r->getWorldMap() : nullptr) wmap->zoomOutOneLevel();

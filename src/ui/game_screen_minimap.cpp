@@ -1067,6 +1067,8 @@ void GameScreen::renderMinimapPartyDots(const MinimapFrame& frame, game::GameHan
         for (const auto& member : partyData.members) {
             if (!member.isOnline || !member.hasPartyStats) continue;
             if (member.posX == 0 && member.posY == 0) continue;
+            const auto memberMap = gameHandler.getAreaMapId(member.zoneId);
+            if (memberMap && *memberMap != gameHandler.getCurrentMapId()) continue;
 
             // posX/posY follow same server axis convention as minimap pings:
             // server posX = east/west axis → canonical Y (west)

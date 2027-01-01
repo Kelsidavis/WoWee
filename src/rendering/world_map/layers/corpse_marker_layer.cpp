@@ -50,8 +50,10 @@ void CorpseMarkerLayer::render(const LayerContext& ctx) {
 
     // Where a release would put the player. Drawn first so the corpse sits on
     // top where the two coincide - the body is the thing being navigated to.
-    if (hasGraveyard_) {
-        glm::vec2 gv = renderPosToMapUV(graveyardRenderPos_, projection->bounds, projection->isContinent);
+    const auto graveyard = hasGraveyard_
+        ? placeOnShownMap(ctx, graveyardMapId_, graveyardRenderPos_) : std::nullopt;
+    if (graveyard) {
+        glm::vec2 gv = renderPosToMapUV(*graveyard, projection->bounds, projection->isContinent);
         if (gv.x >= 0.0f && gv.x <= 1.0f && gv.y >= 0.0f && gv.y <= 1.0f) {
             const float gx = ctx.imgMin.x + gv.x * ctx.displayW;
             const float gy = ctx.imgMin.y + gv.y * ctx.displayH;
@@ -78,8 +80,10 @@ void CorpseMarkerLayer::render(const LayerContext& ctx) {
     }
 
     if (!hasCorpse_) return;
+    const auto corpse = placeOnShownMap(ctx, corpseMapId_, corpseRenderPos_);
+    if (!corpse) return;
 
-    glm::vec2 uv = renderPosToMapUV(corpseRenderPos_, projection->bounds, projection->isContinent);
+    glm::vec2 uv = renderPosToMapUV(*corpse, projection->bounds, projection->isContinent);
     if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f) return;
 
     float cx = ctx.imgMin.x + uv.x * ctx.displayW;

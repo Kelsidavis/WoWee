@@ -16,6 +16,12 @@ void OverlayRenderer::render(const LayerContext& ctx) {
     }
 }
 
+std::optional<glm::vec3> placeOnShownMap(const LayerContext& ctx, uint32_t mapId,
+                                         const glm::vec3& renderPos) {
+    if (!ctx.zones) return std::nullopt;
+    return placeOnShownMap(*ctx.zones, ctx.currentMapId, mapId, renderPos);
+}
+
 std::optional<MapProjection> currentProjection(const LayerContext& ctx) {
     if (ctx.currentZoneIdx < 0) return std::nullopt;
     if (ctx.viewLevel != ViewLevel::ZONE && ctx.viewLevel != ViewLevel::CONTINENT) {

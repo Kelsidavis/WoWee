@@ -508,6 +508,9 @@ void GameScreen::feedWorldMap(game::GameHandler& gameHandler,
                 // posY → canonical X (north), posX → canonical Y (west)
                 float wowX = static_cast<float>(member.posY);
                 float wowY = static_cast<float>(member.posX);
+                // A member whose zone is not known is taken to be on this map.
+                const uint32_t mapId = gameHandler.getAreaMapId(member.zoneId)
+                                           .value_or(gameHandler.getCurrentMapId());
                 glm::vec3 rpos = core::coords::canonicalToRender(glm::vec3(wowX, wowY, 0.0f));
                 auto ent = gameHandler.getEntityManager().getEntity(member.guid);
                 uint8_t cid = entityClassId(ent.get());
@@ -516,7 +519,7 @@ void GameScreen::feedWorldMap(game::GameHandler& gameHandler,
                     : (member.guid == partyData.leaderGuid
                        ? IM_COL32(255, 210, 0, 230)
                        : IM_COL32(100, 180, 255, 230));
-                dots.push_back({ .renderPos = rpos, .color = col, .name = member.name });
+                dots.push_back({ .mapId = mapId, .renderPos = rpos, .color = col, .name = member.name });
             }
         }
         // Battleground team positions, which this client had only ever drawn
@@ -536,7 +539,8 @@ void GameScreen::feedWorldMap(game::GameHandler& gameHandler,
                 // Packet coords are canonical: wowX north, wowY west.
                 const glm::vec3 rpos =
                     core::coords::canonicalToRender(glm::vec3(bp.wowX, bp.wowY, 0.0f));
-                dots.push_back({ .renderPos = rpos, .color = ui::bgGroupColor(bp.group),
+                dots.push_back({ .mapId = gameHandler.getCurrentMapId(), .renderPos = rpos,
+                                 .color = ui::bgGroupColor(bp.group),
                                  .name = gameHandler.lookupName(bp.guid) });
             }
         }
@@ -598,6 +602,7 @@ void GameScreen::feedWorldMap(game::GameHandler& gameHandler,
             if (!entity || entity->getType() != game::ObjectType::UNIT) continue;
 
             rendering::WorldMap::QuestPoi qp;
+            qp.mapId = gameHandler.getCurrentMapId();
             qp.wowX = entity->getX();
             qp.wowY = entity->getY();
             qp.name = std::static_pointer_cast<game::Unit>(entity)->getName();
@@ -651,6 +656,7 @@ void GameScreen::feedWorldMap(game::GameHandler& gameHandler,
             if (duplicatesQuestGiver) continue;
 
             rendering::WorldMap::QuestPoi qp;
+            qp.mapId = gameHandler.getCurrentMapId();
             qp.wowX = poi.x;
             qp.wowY = poi.y;
             qp.name = poi.name;
@@ -699,7 +705,7 @@ void GameScreen::feedWorldMap(game::GameHandler& gameHandler,
         glm::vec3 corpseRender = ghostWithCorpse
             ? core::coords::canonicalToRender(glm::vec3(corpseCanX, corpseCanY, 0.0f))
             : glm::vec3{};
-        wm->setCorpsePos(ghostWithCorpse, corpseRender);
+        wm->setCorpsePos(ghostWithCorpse, gameHandler.getCurrentMapId(), corpseRender);
 
         // And where releasing would put them. Shown while dead either way:
         // before releasing it is the choice being offered, and after it is the
@@ -709,7 +715,7 @@ void GameScreen::feedWorldMap(game::GameHandler& gameHandler,
         const bool haveHealer = gameHandler.isPlayerDead() &&
                                 gameHandler.getDeathReleaseLocation(healerMap, healerCanonical) &&
                                 healerMap == gameHandler.getCurrentMapId();
-        wm->setGraveyardPos(haveHealer,
+        wm->setGraveyardPos(haveHealer, healerMap,
                             haveHealer ? core::coords::canonicalToRender(healerCanonical)
                                        : glm::vec3{});
     }
@@ -727,6 +733,7 @@ void GameScreen::feedWorldMap(game::GameHandler& gameHandler,
             if (rank != 2 && rank != 4) continue;      // 2 = Rare Elite, 4 = Rare
             if (unit->getHealth() == 0) continue;       // skip dead/looted rares
             rendering::WorldMapRareMark m;
+            m.mapId = gameHandler.getCurrentMapId();
             m.renderPos = core::coords::canonicalToRender(
                 glm::vec3(unit->getX(), unit->getY(), unit->getZ()));
             m.name = unit->getName();

@@ -454,6 +454,7 @@ static int lua_GetPlayerMapPosition(lua_State* L) {
         return 2;
     }
     float wx = 0.0f, wy = 0.0f, wz = 0.0f;
+    uint32_t mapId = gh->getCurrentMapId();
     std::string unit(uid);
     toLowerInPlace(unit);
     if (unit == "player") {
@@ -470,12 +471,14 @@ static int lua_GetPlayerMapPosition(lua_State* L) {
             // truncates it to a pair of int16 yards - which is ample for a dot
             // on a zone map and is the only position there is for someone out
             // of range.
-            wx = static_cast<float>(m->posX);
-            wy = static_cast<float>(m->posY);
+            // In server order, like every position on the wire.
+            wx = static_cast<float>(m->posY);
+            wy = static_cast<float>(m->posX);
+            mapId = gh->getAreaMapId(m->zoneId).value_or(mapId);
         }
     }
     float u = 0.0f, v = 0.0f;
-    if ((wx == 0.0f && wy == 0.0f) || !svc->mapUVForWorldPos(wx, wy, wz, u, v)) {
+    if ((wx == 0.0f && wy == 0.0f) || !svc->mapUVForWorldPos(mapId, wx, wy, wz, u, v)) {
         lua_pushnumber(L, 0);
         lua_pushnumber(L, 0);
         return 2;
@@ -2897,7 +2900,7 @@ static int lua_GetBattlefieldPosition(lua_State* L) {
     float u = 0.0f, v = 0.0f;
     if (const auto* p = bgEntryAt(gh, 0, index)) {
         if (svc && svc->mapUVForWorldPos &&
-            svc->mapUVForWorldPos(p->wowX, p->wowY, 0.0f, u, v)) {
+            svc->mapUVForWorldPos(gh->getCurrentMapId(), p->wowX, p->wowY, 0.0f, u, v)) {
             lua_pushnumber(L, u);
             lua_pushnumber(L, v);
             lua_pushstring(L, gh->lookupName(p->guid).c_str());
@@ -2925,7 +2928,7 @@ static int lua_GetBattlefieldFlagPosition(lua_State* L) {
     float u = 0.0f, v = 0.0f;
     const auto* p = bgEntryAt(gh, 1, index);
     if (p && bgCount(gh, 1) == 2 && svc && svc->mapUVForWorldPos &&
-        svc->mapUVForWorldPos(p->wowX, p->wowY, 0.0f, u, v)) {
+        svc->mapUVForWorldPos(gh->getCurrentMapId(), p->wowX, p->wowY, 0.0f, u, v)) {
         lua_pushnumber(L, u);
         lua_pushnumber(L, v);
         lua_pushstring(L, index == 1 ? "AllianceFlag" : "HordeFlag");

@@ -55,6 +55,30 @@ int continentZoneIndex(const std::vector<Zone>& zones, uint32_t mapId) {
     return firstWithNoArea;
 }
 
+// ── Positions from another map ───────────────────────────────
+
+std::optional<glm::vec3> placeOnShownMap(const std::vector<Zone>& zones, int shownMapId,
+                                         uint32_t mapId, const glm::vec3& renderPos) {
+    if (shownMapId < 0) return std::nullopt;
+    if (mapId == static_cast<uint32_t>(shownMapId)) return renderPos;
+    for (const Zone& zone : zones) {
+        if (zone.areaID == 0 || zone.mapID != mapId ||
+            zone.displayMapID != static_cast<uint32_t>(shownMapId)) {
+            continue;
+        }
+        // The zone's bounds have been moved already.
+        const float wowX = renderPos.y + zone.virtualOffsetWowX;
+        const float wowY = renderPos.x + zone.virtualOffsetWowY;
+        if (wowX >= std::min(zone.bounds.locLeft, zone.bounds.locRight) &&
+            wowX <= std::max(zone.bounds.locLeft, zone.bounds.locRight) &&
+            wowY >= std::min(zone.bounds.locTop, zone.bounds.locBottom) &&
+            wowY <= std::max(zone.bounds.locTop, zone.bounds.locBottom)) {
+            return glm::vec3(wowY, wowX, renderPos.z);
+        }
+    }
+    return std::nullopt;
+}
+
 // ── UV projection ────────────────────────────────────────────
 
 glm::vec2 renderPosToMapUV(const glm::vec3& renderPos,

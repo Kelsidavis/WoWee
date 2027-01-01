@@ -72,6 +72,10 @@ struct MapProjection {
 /// past the end of a vector that is not there.
 std::optional<MapProjection> currentProjection(const LayerContext& ctx);
 
+/// placeOnShownMap for the map this context is showing.
+std::optional<glm::vec3> placeOnShownMap(const LayerContext& ctx, uint32_t mapId,
+                                         const glm::vec3& renderPos);
+
 /// Interface for an overlay layer rendered on top of the composite map.
 class IOverlayLayer {
 public:

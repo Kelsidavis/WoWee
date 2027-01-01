@@ -321,3 +321,34 @@ TEST_CASE("each continent finds its own row, not another map's",
     REQUIRE(continentZoneIndex(zones, 530) == 2);
     REQUIRE(continentZoneIndex(zones, 571) == 3);
 }
+
+// ── placeOnShownMap ──────────────────────────────────────────
+
+TEST_CASE("placeOnShownMap: a position on another continent is not shown", "[world_map][coordinate_projection]") {
+    // Dalaran's position read against Kalimdor lands in Darkshore.
+    std::vector<Zone> zones{makeZone(1, 0, 17066.6f, -19733.2f, 12799.9f, -11733.3f, kNoDisplayMap)};
+    zones[0].mapID = 1;
+    const glm::vec3 dalaran(5804.0f, 624.0f, 647.0f);
+    CHECK_FALSE(placeOnShownMap(zones, 1, 571, dalaran));
+    CHECK_FALSE(placeOnShownMap(zones, -1, 571, dalaran));
+    const auto same = placeOnShownMap(zones, 1, 1, dalaran);
+    REQUIRE(same);
+    CHECK(*same == dalaran);
+}
+
+TEST_CASE("placeOnShownMap: the draenei isles are moved to Kalimdor", "[world_map][coordinate_projection]") {
+    // WorldMapArea 464 and WorldMapTransforms 3, as 3.3.5 ships them.
+    Zone isle = makeZone(464, 3524, -10500.0f + 17600.0f, -14570.83f + 17600.0f,
+                         -2793.75f + 10133.33f, -5508.33f + 10133.33f, 1);
+    isle.mapID = 530;
+    isle.virtualOffsetWowX = 17600.0f;
+    isle.virtualOffsetWowY = 10133.33f;
+    const std::vector<Zone> zones{isle};
+    // The Exodar's doorstep, render space: north first.
+    const auto placed = placeOnShownMap(zones, 1, 530, glm::vec3(-4000.0f, -12000.0f, 5.0f));
+    REQUIRE(placed);
+    CHECK(placed->x == Catch::Approx(6133.33f));
+    CHECK(placed->y == Catch::Approx(5600.0f));
+    // Nagrand is on the same map and not on these isles.
+    CHECK_FALSE(placeOnShownMap(zones, 1, 530, glm::vec3(-1500.0f, 7500.0f, 5.0f)));
+}

@@ -108,6 +108,7 @@ struct Zone {
 // ── Party member dot (UI layer → world map overlay) ──────────
 
 struct PartyDot {
+    uint32_t  mapId = 0;   ///< The map the position is on
     glm::vec3 renderPos;   ///< Position in render-space coordinates
     uint32_t  color;       ///< RGBA packed color (IM_COL32 format)
     std::string name;      ///< Member name (shown as tooltip on hover)
@@ -116,6 +117,7 @@ struct PartyDot {
 // ── Nearby rare/rare-elite creature marker (UI layer → world map overlay) ─
 
 struct RareMark {
+    uint32_t mapId = 0;    ///< The map the position is on
     glm::vec3 renderPos;   ///< Position in render-space coordinates
     std::string name;      ///< Creature name (shown as tooltip on hover)
     int rank = 4;          ///< Creature rank: 2 = Rare Elite, 4 = Rare
@@ -160,6 +162,7 @@ struct QuestPOI {
         INCOMPLETE,
     };
 
+    uint32_t mapId = 0;        ///< The map the coordinates are on
     float wowX = 0, wowY = 0;  ///< Canonical WoW coordinates (centroid)
     std::string name;           ///< Quest title
     Kind kind = Kind::OBJECTIVE;

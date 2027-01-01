@@ -5,6 +5,7 @@
 
 #include "rendering/world_map/world_map_types.hpp"
 #include <glm/glm.hpp>
+#include <optional>
 #include <vector>
 
 namespace wowee {
@@ -15,6 +16,14 @@ namespace world_map {
 glm::vec2 renderPosToMapUV(const glm::vec3& renderPos,
                             const ZoneBounds& bounds,
                             bool isContinent);
+
+/// Where a position on map `mapId` goes when `shownMapId` is on screen, both in
+/// render space, or nothing when that place is not on the map shown.
+///
+/// Azuremyst and Eversong lie on Outland's map and are shown on Kalimdor and
+/// the Eastern Kingdoms, so a position inside such a zone is moved with it.
+std::optional<glm::vec3> placeOnShownMap(const std::vector<Zone>& zones, int shownMapId,
+                                         uint32_t mapId, const glm::vec3& renderPos);
 
 /// Derive effective projection bounds for a continent from its child zones.
 /// Uses zoneBelongsToContinent() internally. Returns false if insufficient data.

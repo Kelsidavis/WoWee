@@ -46,39 +46,10 @@ void formatCost(uint32_t copperTotal, char* buf, size_t bufSize) {
     std::snprintf(buf, bufSize, "%s", game::formatCopperPrice(copperTotal).c_str());
 }
 
-bool projectNodeToDisplayedMap(const TaxiNode& node, const LayerContext& ctx,
-                               glm::vec3& outRenderPos) {
-    if (static_cast<int>(node.mapId) == ctx.currentMapId) {
-        outRenderPos = core::coords::canonicalToRender(
-            glm::vec3(node.wowX, node.wowY, node.wowZ));
-        return true;
-    }
-    if (!ctx.zones || ctx.currentMapId < 0) return false;
-
-    // TaxiNodes retain their physical MapID. Draenei-island nodes therefore
-    // say 530 even though WorldMapArea displays those islands under Kalimdor
-    // (map 1). Admit only nodes that fall inside a virtual child area of the
-    // displayed map; this includes Azuremyst without leaking the rest of the
-    // Outland flight network onto Kalimdor.
-    for (const Zone& zone : *ctx.zones) {
-        if (zone.areaID == 0 || zone.mapID != node.mapId ||
-            static_cast<int>(zone.displayMapID) != ctx.currentMapId) {
-            continue;
-        }
-        const float minX = std::min(zone.bounds.locLeft, zone.bounds.locRight);
-        const float maxX = std::max(zone.bounds.locLeft, zone.bounds.locRight);
-        const float minY = std::min(zone.bounds.locTop, zone.bounds.locBottom);
-        const float maxY = std::max(zone.bounds.locTop, zone.bounds.locBottom);
-        const float displayWowX = node.wowX + zone.virtualOffsetWowX;
-        const float displayWowY = node.wowY + zone.virtualOffsetWowY;
-        if (displayWowX >= minX && displayWowX <= maxX &&
-            displayWowY >= minY && displayWowY <= maxY) {
-            outRenderPos = core::coords::canonicalToRender(
-                glm::vec3(displayWowX, displayWowY, node.wowZ));
-            return true;
-        }
-    }
-    return false;
+/// TaxiNodes keeps each node's own map, which for the draenei isles is Outland's.
+std::optional<glm::vec3> placeNode(const TaxiNode& node, const LayerContext& ctx) {
+    return placeOnShownMap(ctx, node.mapId, core::coords::canonicalToRender(
+        glm::vec3(node.wowX, node.wowY, node.wowZ)));
 }
 
 } // namespace
@@ -100,9 +71,9 @@ void TaxiNodeLayer::renderWorldMapMarkers(const LayerContext& ctx,
                                           bool isContinent) {
     ImVec2 mp = ImGui::GetMousePos();
     for (const auto& node : *nodes_) {
-        glm::vec3 rPos(0.0f);
-        if (!projectNodeToDisplayedMap(node, ctx, rPos)) continue;
-        glm::vec2 uv = renderPosToMapUV(rPos, bounds, isContinent);
+        const auto placed = placeNode(node, ctx);
+        if (!placed) continue;
+        glm::vec2 uv = renderPosToMapUV(*placed, bounds, isContinent);
         if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f) continue;
 
         float px = ctx.imgMin.x + uv.x * ctx.displayW;
@@ -150,9 +121,9 @@ void TaxiNodeLayer::renderFlightMap(const LayerContext& ctx,
     for (const auto& node : *nodes_) {
         if (!node.known) continue;
         if (!node.current && !node.reachable) continue;
-        glm::vec3 rPos(0.0f);
-        if (!projectNodeToDisplayedMap(node, ctx, rPos)) continue;
-        glm::vec2 uv = renderPosToMapUV(rPos, bounds, isContinent);
+        const auto placed = placeNode(node, ctx);
+        if (!placed) continue;
+        glm::vec2 uv = renderPosToMapUV(*placed, bounds, isContinent);
         if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f) continue;
 
         float px = ctx.imgMin.x + uv.x * ctx.displayW;

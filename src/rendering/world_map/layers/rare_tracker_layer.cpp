@@ -16,7 +16,9 @@ void RareTrackerLayer::render(const LayerContext& ctx) {
 
     ImFont* font = ImGui::GetFont();
     for (const auto& rare : *rares_) {
-        glm::vec2 uv = renderPosToMapUV(rare.renderPos, projection->bounds, projection->isContinent);
+        const auto placed = placeOnShownMap(ctx, rare.mapId, rare.renderPos);
+        if (!placed) continue;
+        glm::vec2 uv = renderPosToMapUV(*placed, projection->bounds, projection->isContinent);
         if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f) continue;
         float px = ctx.imgMin.x + uv.x * ctx.displayW;
         float py = ctx.imgMin.y + uv.y * ctx.displayH;

@@ -807,7 +807,7 @@ std::vector<OverlayEntry> WorldMapFacade::currentOverlays() const {
     if (zones[static_cast<size_t>(idx)].areaID == 0) return {};
     return zones[static_cast<size_t>(idx)].overlays;
 }
-bool WorldMapFacade::mapUVForCanonical(float wowX, float wowY, float wowZ,
+bool WorldMapFacade::mapUVForCanonical(uint32_t mapId, float wowX, float wowY, float wowZ,
                                        float& u, float& v) const {
     const int idx = impl_->viewState.currentZoneIdx();
     const auto& zones = impl_->data.zones();
@@ -818,9 +818,11 @@ bool WorldMapFacade::mapUVForCanonical(float wowX, float wowY, float wowZ,
 
     bool isContinent = false;
     const ZoneBounds bounds = projectionBoundsFor(zones, idx, isContinent);
-    const glm::vec2 uv = renderPosToMapUV(
-        core::coords::canonicalToRender(glm::vec3(wowX, wowY, wowZ)),
-        bounds, isContinent);
+    const auto placed = placeOnShownMap(
+        zones, impl_->data.currentMapId(), mapId,
+        core::coords::canonicalToRender(glm::vec3(wowX, wowY, wowZ)));
+    if (!placed) return false;
+    const glm::vec2 uv = renderPosToMapUV(*placed, bounds, isContinent);
     if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f) return false;
     u = uv.x;
     v = uv.y;
@@ -885,14 +887,14 @@ void WorldMapFacade::setFrameRect(float x, float y, float w, float h) {
 void WorldMapFacade::clearFrameRect() { impl_->hasFrameRect = false; }
 bool WorldMapFacade::hasFrameRect() const { return impl_->hasFrameRect; }
 
-void WorldMapFacade::setCorpsePos(bool hasCorpse, glm::vec3 renderPos) {
+void WorldMapFacade::setCorpsePos(bool hasCorpse, uint32_t mapId, glm::vec3 renderPos) {
     if (impl_->corpseMarkerLayer)
-        impl_->corpseMarkerLayer->setCorpse(hasCorpse, renderPos);
+        impl_->corpseMarkerLayer->setCorpse(hasCorpse, mapId, renderPos);
 }
 
-void WorldMapFacade::setGraveyardPos(bool hasGraveyard, glm::vec3 renderPos) {
+void WorldMapFacade::setGraveyardPos(bool hasGraveyard, uint32_t mapId, glm::vec3 renderPos) {
     if (impl_->corpseMarkerLayer)
-        impl_->corpseMarkerLayer->setGraveyard(hasGraveyard, renderPos);
+        impl_->corpseMarkerLayer->setGraveyard(hasGraveyard, mapId, renderPos);
 }
 
 bool WorldMapFacade::isOpen() const { return impl_->open; }

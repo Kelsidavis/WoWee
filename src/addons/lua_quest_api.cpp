@@ -921,7 +921,7 @@ static int lua_QuestPOIGetIconInfo(lua_State* L) {
 
     float u = 0.0f, v = 0.0f;
     const bool onThisMap = svc && svc->mapUVForWorldPos &&
-                           svc->mapUVForWorldPos(best->x, best->y, 0.0f, u, v);
+                           svc->mapUVForWorldPos(gh->getCurrentMapId(), best->x, best->y, 0.0f, u, v);
 
     lua_pushboolean(L, complete);
     if (!onThisMap) {

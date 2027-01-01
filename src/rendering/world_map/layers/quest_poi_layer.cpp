@@ -36,13 +36,19 @@ void QuestPOILayer::render(const LayerContext& ctx) {
     const ImVec2 imgMax(ctx.imgMin.x + ctx.displayW, ctx.imgMin.y + ctx.displayH);
     for (const auto& qp : *pois_) {
         if (qp.area.size() < 3) continue;
+        const glm::vec3 centre =
+            core::coords::canonicalToRender(glm::vec3(qp.wowX, qp.wowY, 0.0f));
+        const auto placed = placeOnShownMap(ctx, qp.mapId, centre);
+        if (!placed) continue;
+        const glm::vec3 moved = *placed - centre;
         std::vector<ImVec2> screen;
         std::vector<glm::vec2> flat;
         screen.reserve(qp.area.size());
         flat.reserve(qp.area.size());
         bool anyOnMap = false;
         for (const auto& pt : qp.area) {
-            const glm::vec3 rPos = core::coords::canonicalToRender(glm::vec3(pt.x, pt.y, 0.0f));
+            const glm::vec3 rPos =
+                core::coords::canonicalToRender(glm::vec3(pt.x, pt.y, 0.0f)) + moved;
             const glm::vec2 uv = renderPosToMapUV(rPos, projection->bounds, projection->isContinent);
             if (uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f) anyOnMap = true;
             const float sx = ctx.imgMin.x + uv.x * ctx.displayW;
@@ -68,9 +74,10 @@ void QuestPOILayer::render(const LayerContext& ctx) {
         ctx.drawList->PopClipRect();
     }
     for (const auto& qp : *pois_) {
-        glm::vec3 rPos = core::coords::canonicalToRender(
-            glm::vec3(qp.wowX, qp.wowY, 0.0f));
-        glm::vec2 uv = renderPosToMapUV(rPos, projection->bounds, projection->isContinent);
+        const auto placed = placeOnShownMap(ctx, qp.mapId, core::coords::canonicalToRender(
+            glm::vec3(qp.wowX, qp.wowY, 0.0f)));
+        if (!placed) continue;
+        glm::vec2 uv = renderPosToMapUV(*placed, projection->bounds, projection->isContinent);
         if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f) continue;
 
         float px = ctx.imgMin.x + uv.x * ctx.displayW;
