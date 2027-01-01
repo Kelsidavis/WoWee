@@ -29,6 +29,22 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- A character teleported to another continent off a ship can move there. The client kept them still until the ship appeared, which it never did (#248)
+
+- On TrinityCore a character moves again after the server takes control away and gives it back, as fear and mind control do. The client now names the character it moves each time, where the server dropped its movement until the next login (#248)
+
+- The glow around Outland and Azeroth on the cosmic map lies on their frames (#249)
+
+- The interface's map and its dropdowns follow the map when it is moved by clicking or zooming, where the names of the previous zone showed through (#249)
+
+- Party members, quests, rares, the corpse and the spirit healer are shown only on the continent they are on, and party members only on their own map's minimap (#249)
+
+- Azuremyst Isle and Bloodmyst Isle are at their place on the map of Kalimdor, and the blood elf zones at theirs on the Eastern Kingdoms, with their names, flight points and the player (#249)
+
+- Account-bound items say "Binds to account", where those without a slot were called "Consumable" (#250)
+
+- "Unique-Equipped" is shown on the items that are, where it followed the flag for a quest item's glow (#250)
+
 - Things behind a wall, a floor or a ceiling of a building can no longer be pointed at, selected or used through it (#247)
 
 - The world map opens on the current zone in Eversong Woods, Ghostlands, Silvermoon City and on the Isle of Quel'Danas, where it opened on the world or on Outland (#244)
