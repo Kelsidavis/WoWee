@@ -76,20 +76,22 @@ void DataRepository::loadZones(const std::string& mapName,
 
     // Physical-map regions that the UI presents on another continent. In
     // particular, Azuremyst/Bloodmyst use map 530 terrain but are projected
-    // onto Kalimdor (map 1) with a +10133.333/+17600 coordinate offset.
+    // onto Kalimdor (map 1), 10133.333 north and 17600 west.
     auto transformsDbc = assetManager.loadDBC("WorldMapTransforms.dbc");
     if (transformsDbc && transformsDbc->isLoaded() &&
         transformsDbc->getFieldCount() >= 9) {
         for (uint32_t i = 0; i < transformsDbc->getRecordCount(); ++i) {
             MapTransform tr;
             tr.sourceMapId = transformsDbc->getUInt32(i, 1);
-            tr.minX = transformsDbc->getFloat(i, 2);
-            tr.minY = transformsDbc->getFloat(i, 3);
-            tr.maxX = transformsDbc->getFloat(i, 4);
-            tr.maxY = transformsDbc->getFloat(i, 5);
+            // The table is in server order, north first. Zone bounds and
+            // canonical positions both put west in X.
+            tr.minY = transformsDbc->getFloat(i, 2);
+            tr.minX = transformsDbc->getFloat(i, 3);
+            tr.maxY = transformsDbc->getFloat(i, 4);
+            tr.maxX = transformsDbc->getFloat(i, 5);
             tr.targetMapId = transformsDbc->getUInt32(i, 6);
-            tr.offsetX = transformsDbc->getFloat(i, 7);
-            tr.offsetY = transformsDbc->getFloat(i, 8);
+            tr.offsetY = transformsDbc->getFloat(i, 7);
+            tr.offsetX = transformsDbc->getFloat(i, 8);
             mapTransforms_.push_back(tr);
         }
     }
