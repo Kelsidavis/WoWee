@@ -37,6 +37,10 @@
 
 - Rooms in Dalaran, Stormwind and other buildings that keep their ambient light apart from their lamps are as bright as in the original client, and the sun's shadow no longer darkens the inside of any building (#241)
 
+- The Taming Rod and other items with no price and no slot start their spell and name no races they are not limited to. Their data was read one field too far along (#270)
+
+- A failed tame says the reason the server gave: every one was named as another, and those past the seventh as unknown (#271)
+
 - **A shut door stays shut and stops the player.** A door that shut itself was drawn open again, and holding the key led through every shut door that is an M2 model. Doors now stop the player at their surface, and let them through when open or blown open. Doors also take their open and shut pose where the model has no animation leading to it, and TBC reads the state of game objects from its own field
 
 - Shut cells, curtains and portals made of a single sheet stop the player from both sides, nobody jumps through a shut cage or pillar too tall to jump over, and a trap that stays in view springs every time

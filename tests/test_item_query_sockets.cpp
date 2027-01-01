@@ -41,7 +41,19 @@ constexpr uint32_t kGemProperties = 0;
 /// One item template, written the way the server writes it. `sockets` is the
 /// three (colour, content) pairs; everything else is a plausible constant,
 /// because what is under test is where the reader lands, not what it reads.
-Packet buildResponse(const std::array<std::pair<uint32_t, uint32_t>, 3>& sockets) {
+struct Template {
+    uint32_t buyPrice = 120000;
+    uint32_t sellPrice = 24000;
+    uint32_t inventoryType = 1;  // head
+    uint32_t allowableClass = 0xFFFFFFFF;
+    uint32_t allowableRace = 0xFFFFFFFF;
+    uint32_t itemLevel = 200;
+    uint32_t requiredLevel = 80;
+    uint32_t firstSpell = 0;
+};
+
+Packet buildResponse(const std::array<std::pair<uint32_t, uint32_t>, 3>& sockets,
+                     const Template& item = {}) {
     Packet p(0x0058);  // SMSG_ITEM_QUERY_SINGLE_RESPONSE
     p.writeUInt32(kEntry);
     p.writeUInt32(4);            // Class: armour
@@ -57,13 +69,13 @@ Packet buildResponse(const std::array<std::pair<uint32_t, uint32_t>, 3>& sockets
     p.writeUInt32(0);            // Flags
     p.writeUInt32(0);            // Flags2
     // No BuyCount - AzerothCore does not send one.
-    p.writeUInt32(120000);       // BuyPrice
-    p.writeUInt32(24000);        // SellPrice
-    p.writeUInt32(1);            // InventoryType: head
-    p.writeUInt32(0xFFFFFFFF);   // AllowableClass
-    p.writeUInt32(0xFFFFFFFF);   // AllowableRace
-    p.writeUInt32(200);          // ItemLevel
-    p.writeUInt32(80);           // RequiredLevel
+    p.writeUInt32(item.buyPrice);
+    p.writeUInt32(item.sellPrice);
+    p.writeUInt32(item.inventoryType);
+    p.writeUInt32(item.allowableClass);
+    p.writeUInt32(item.allowableRace);
+    p.writeUInt32(item.itemLevel);
+    p.writeUInt32(item.requiredLevel);
     p.writeUInt32(0);            // RequiredSkill
     p.writeUInt32(0);            // RequiredSkillRank
     p.writeUInt32(0);            // RequiredSpell
@@ -91,7 +103,7 @@ Packet buildResponse(const std::array<std::pair<uint32_t, uint32_t>, 3>& sockets
     p.writeUInt32(0);            // AmmoType
     p.writeFloat(0.0f);          // RangedModRange
     for (int s = 0; s < 5; ++s) {           // MAX_ITEM_PROTO_SPELLS
-        p.writeUInt32(0);        // SpellId
+        p.writeUInt32(s == 0 ? item.firstSpell : 0);  // SpellId
         p.writeUInt32(0);        // SpellTrigger
         p.writeUInt32(0);        // SpellCharges
         p.writeUInt32(0xFFFFFFFF);  // SpellCooldown
@@ -174,4 +186,31 @@ TEST_CASE("item query reads socket colour and content per socket", "[item_query]
         REQUIRE(data.socketContent[0] == 3521);
         REQUIRE(data.socketColor[1] == 0);
     }
+}
+
+TEST_CASE("an item of mostly zeros is read where its fields are", "[item_query]") {
+    // The Taming Rod (#270). One field along it was for orcs and night elves
+    // only, and its spell was 0.
+    Packet p = buildResponse({}, {.buyPrice = 0, .sellPrice = 0, .inventoryType = 0,
+                                  .allowableClass = 262143, .allowableRace = 32767,
+                                  .itemLevel = 10, .requiredLevel = 0, .firstSpell = 30099});
+    ItemQueryResponseData data;
+    REQUIRE(ItemQueryResponseParser::parse(p, data));
+    CHECK(data.inventoryType == 0u);
+    CHECK(data.allowableClass == 262143u);
+    CHECK(data.allowableRace == 32767u);
+    CHECK(data.itemLevel == 10u);
+    CHECK(data.spells[0].spellId == 30099u);
+}
+
+TEST_CASE("a free item for one class is read where its fields are", "[item_query]") {
+    // Every field credible in both layouts, so the tie decides.
+    Packet p = buildResponse({}, {.buyPrice = 0, .sellPrice = 0, .inventoryType = 0,
+                                  .allowableClass = 4, .allowableRace = 512,
+                                  .itemLevel = 10, .requiredLevel = 10, .firstSpell = 1515});
+    ItemQueryResponseData data;
+    REQUIRE(ItemQueryResponseParser::parse(p, data));
+    CHECK(data.allowableClass == 4u);
+    CHECK(data.allowableRace == 512u);
+    CHECK(data.spells[0].spellId == 1515u);
 }

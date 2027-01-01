@@ -61,6 +61,26 @@ constexpr bool isPetSpellAction(uint32_t packed) {
     return t != ActionType::Command && t != ActionType::Reaction;
 }
 
+/// Why a creature could not be tamed, as SMSG_PET_TAME_FAILURE numbers it: from
+/// 1. Exotic pets took 12 in WotLK, which was the unknown error before it.
+constexpr const char* tameFailureText(uint8_t reason, bool exoticPets) {
+    switch (reason) {
+        case 1:  return "Invalid creature";
+        case 2:  return "Too many pets";
+        case 3:  return "Creature already has an owner";
+        case 4:  return "Creature not tameable";
+        case 5:  return "Another summon is active";
+        case 6:  return "You can't tame creatures";
+        case 7:  return "No pet available";
+        case 8:  return "Internal error";
+        case 9:  return "Creature is too high level";
+        case 10: return "Your pet is dead";
+        case 11: return "Your pet is not dead";
+        case 12: return exoticPets ? "You can't control exotic creatures" : "Unknown reason";
+        default: return "Unknown reason";
+    }
+}
+
 } // namespace pet
 } // namespace game
 } // namespace wowee

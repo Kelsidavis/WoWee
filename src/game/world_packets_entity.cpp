@@ -467,9 +467,9 @@ bool ItemQueryResponseParser::parse(network::Packet& packet, ItemQueryResponseDa
     data.displayInfoId = packet.readUInt32();
     data.quality = packet.readUInt32();
 
-    // WotLK 3.3.5a (TrinityCore/AzerothCore): Flags, Flags2, BuyCount, BuyPrice,
-    // SellPrice. Some server variants omit BuyCount, which shifts everything
-    // after it by one field.
+    // WotLK 3.3.5a (TrinityCore/AzerothCore): Flags, Flags2, BuyPrice, SellPrice.
+    // A server that sends a BuyCount before BuyPrice shifts everything after it
+    // by one field.
     //
     // Telling them apart from InventoryType alone does not work. On a server
     // without BuyCount, reading five fields lands on AllowableClass - and a
@@ -515,16 +515,21 @@ bool ItemQueryResponseParser::parse(network::Packet& packet, ItemQueryResponseDa
         // Every field is bounded by the game's own rules, so an off-by-one-field
         // read shows up as at least one of them being nonsense.
         constexpr uint32_t kMaxInventoryType = 28;   // INVTYPE_RELIC
-        constexpr uint32_t kAllClasses = 0xFFFFFFFFu;
         constexpr uint32_t kClassMask  = 0x7FFu;     // 11 classes
         constexpr uint32_t kRaceMask   = 0x7FFu;     // and 11 playable races
         constexpr uint32_t kMaxItemLevel = 1000;
         constexpr uint32_t kMaxRequiredLevel = 255;
 
+        // "Everyone" is written with more bits than there are classes or races
+        // as well: the Taming Rod allows classes 262143 and races 32767.
+        const auto credibleMask = [](uint32_t mask, uint32_t known) {
+            return (mask & ~known) == 0 || (mask & known) == known;
+        };
+
         out.score = 0;
         if (out.inventoryType <= kMaxInventoryType) out.score++;
-        if (allowableClass == kAllClasses || (allowableClass & ~kClassMask) == 0) out.score++;
-        if (allowableRace == kAllClasses || (allowableRace & ~kRaceMask) == 0) out.score++;
+        if (credibleMask(allowableClass, kClassMask)) out.score++;
+        if (credibleMask(allowableRace, kRaceMask)) out.score++;
         if (itemLevel <= kMaxItemLevel) out.score++;
         if (requiredLevel <= kMaxRequiredLevel) out.score++;
         // A vendor never sells an item for more than it buys it back for.
@@ -540,7 +545,9 @@ bool ItemQueryResponseParser::parse(network::Packet& packet, ItemQueryResponseDa
 
     const PriceLayout withCount = scoreLayout(true);
     const PriceLayout noCount   = scoreLayout(false);
-    const bool useBuyCount = withCount.score >= noCount.score;
+    // A tie goes to the layout 3.3.5a servers send. It went the other way, and
+    // an item whose fields are mostly zero reads as well one field along (#270).
+    const bool useBuyCount = withCount.score > noCount.score;
     const PriceLayout& chosen = useBuyCount ? withCount : noCount;
 
     if (chosen.score < 0) {

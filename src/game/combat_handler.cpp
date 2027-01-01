@@ -8,6 +8,7 @@
 #include "game/game_handler.hpp"
 #include "game/game_utils.hpp"
 #include "game/packet_parsers.hpp"
+#include "game/pet_action.hpp"
 #include "game/entity.hpp"
 #include "game/tab_target.hpp"
 #include "game/update_field_table.hpp"
@@ -1199,15 +1200,10 @@ void CombatHandler::handleResistLog(network::Packet& packet) {
 // ============================================================
 
 void CombatHandler::handlePetTameFailure(network::Packet& packet) {
-    static const char* reasons[] = {
-        "Invalid creature", "Too many pets", "Already tamed",
-        "Wrong faction", "Level too low", "Creature not tameable",
-        "Can't control", "Can't command"
-    };
     if (packet.hasRemaining(1)) {
-        uint8_t reason = packet.readUInt8();
-        const char* msg = (reason < 8) ? reasons[reason] : "Unknown reason";
-        std::string s = std::string("Failed to tame: ") + msg;
+        const uint8_t reason = packet.readUInt8();
+        const std::string s =
+            std::string("Failed to tame: ") + pet::tameFailureText(reason, !isPreWotlk());
         owner_.addUIError(s);
         owner_.addSystemChatMessage(s);
     }

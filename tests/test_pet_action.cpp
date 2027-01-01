@@ -1,5 +1,7 @@
 #include <catch_amalgamated.hpp>
 
+#include <string>
+
 #include "game/pet_action.hpp"
 
 using namespace wowee::game::pet;
@@ -61,4 +63,18 @@ TEST_CASE("a spell id larger than 24 bits cannot corrupt the type", "[pet]") {
     const uint32_t packed = packPetAction(ActionType::Enabled, 0xFFFFFFFFu);
     REQUIRE(petActionType(packed) == ActionType::Enabled);
     REQUIRE(petActionId(packed) == 0x00FFFFFFu);
+}
+
+TEST_CASE("a failed tame says the reason the server gave", "[pet]") {
+    const auto text = [](int reason, bool exoticPets = true) {
+        return std::string(tameFailureText(static_cast<uint8_t>(reason), exoticPets));
+    };
+    CHECK(text(1) == "Invalid creature");
+    CHECK(text(2) == "Too many pets");
+    CHECK(text(3) == "Creature already has an owner");
+    CHECK(text(4) == "Creature not tameable");
+    CHECK(text(9) == "Creature is too high level");
+    CHECK(text(12) == "You can't control exotic creatures");
+    CHECK(text(12, false) == "Unknown reason");
+    for (const int unknown : {0, 13, 14, 255}) CHECK(text(unknown) == "Unknown reason");
 }
