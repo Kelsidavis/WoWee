@@ -3,6 +3,7 @@
 #include "addons/lua_api_registrations.hpp"
 #include "ui/ui_texture_load.hpp"
 #include "ui/ui_upload_budget.hpp"
+#include "core/log_privacy.hpp"
 #include "core/helm_visual.hpp"
 #include "ui/ui_raid_icons.hpp"
 #include "ui/ui_colors.hpp"
@@ -1762,7 +1763,7 @@ void GameScreen::startRecording() {
         recordingPath_ = path;
         lastCapturePath_ = path;
         services_.gameHandler->addSystemChatMessage(
-            "Recording to " + path + ". Type /record again to stop.");
+            "Recording to " + core::shownPath(path) + ". Type /record again to stop.");
     } else {
         services_.gameHandler->addSystemChatMessage("Could not start recording: " + error + ".");
     }
@@ -1775,7 +1776,7 @@ void GameScreen::stopRecording() {
     const int seconds = static_cast<int>(std::lround(stats.seconds));
     char length[32];
     std::snprintf(length, sizeof(length), "%d:%02d", seconds / 60, seconds % 60);
-    std::string message = "Recording saved: " + recordingPath_ + " (" + length;
+    std::string message = "Recording saved: " + core::shownPath(recordingPath_) + " (" + length;
     if (!stats.hasAudio) message += ", no sound";
     if (stats.framesDropped > 0) {
         message += ", " + std::to_string(stats.framesDropped) + " frames dropped";
@@ -1799,7 +1800,8 @@ void GameScreen::reportRecordingFailure() {
     const std::string failure = renderer->takeRecordingFailure();
     if (failure.empty()) return;
     services_.gameHandler->addSystemChatMessage(
-        "Recording stopped: " + failure + ". What was recorded is saved in " + recordingPath_ + ".");
+        "Recording stopped: " + failure + ". What was recorded is saved in " +
+        core::shownPath(recordingPath_) + ".");
 }
 
 void GameScreen::takeScreenshot() {
@@ -1812,7 +1814,7 @@ void GameScreen::takeScreenshot() {
         game::MessageChatData sysMsg;
         sysMsg.type = game::ChatType::SYSTEM;
         sysMsg.language = game::ChatLanguage::UNIVERSAL;
-        sysMsg.message = "Screenshot saved: " + path;
+        sysMsg.message = "Screenshot saved: " + core::shownPath(path);
         services_.gameHandler->addLocalChatMessage(sysMsg);
 
 #if defined(WOWEE_IOS)

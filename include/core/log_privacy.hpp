@@ -8,6 +8,9 @@
 // line, and they had to find and redact each one. The home directory is
 // written as "~" instead, which says just as much about where a file is.
 //
+// The chat window says where a screenshot went, and a screenshot of that is
+// posted just as readily: shownPath is for paths put on screen.
+//
 // Header-only and free of the logger so it can be tested.
 
 #include <cctype>
@@ -76,6 +79,11 @@ inline std::string homeDirectory() {
     const char* home = std::getenv("HOME");
 #endif
     return (home != nullptr) ? std::string(home) : std::string();
+}
+
+/// A path as it is shown to the player. Not one to open.
+inline std::string shownPath(const std::string& path) {
+    return redactHome(path, homeDirectory());
 }
 
 }  // namespace core

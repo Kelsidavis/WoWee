@@ -40,3 +40,9 @@ TEST_CASE("either separator matches", "[log_privacy]") {
           "~/AppData/Local/Wowee");
     CHECK(redactHome("C:\\Users\\Sam\\AppData", "C:\\Users\\Sam") == "~\\AppData");
 }
+
+TEST_CASE("a path shown to the player names no home", "[log_privacy]") {
+    const std::string home = wowee::core::homeDirectory();
+    if (home.size() < 2) SKIP("no home directory");
+    CHECK(wowee::core::shownPath(home + "/Pictures/WoWee.png") == "~/Pictures/WoWee.png");
+}
