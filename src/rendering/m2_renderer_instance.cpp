@@ -1198,7 +1198,8 @@ bool M2Renderer::checkCollision(const glm::vec3& from, const glm::vec3& to,
         const bool authoredCollision = model.collision.valid();
         if ((model.collisionNoBlock && !authoredCollision) ||
             model.isInvisibleTrap || model.isSpellEffect) continue;
-        if (instance.skipCollision || instance.skipWallCollision) continue;
+        if (instance.skipCollision) continue;
+        if (instance.skipWallCollision && !(instance.solidCollision && authoredCollision)) continue;
         if (instance.scale <= 0.001f) continue;
 
         // --- Mesh-based wall collision: closest-point push ---

@@ -1097,6 +1097,7 @@ bool TerrainManager::advanceFinalization(FinalizingTile& ft) {
                 }
                 uint32_t instId = m2Renderer->createInstance(p.modelId, p.position, p.rotation, p.scale);
                 if (instId) {
+                    m2Renderer->setSolidCollision(instId, true);
                     ft.m2InstanceIds.push_back(instId);
                     if (p.uniqueId != 0) {
                         placedDoodadIds.insert(p.uniqueId);
@@ -1252,10 +1253,12 @@ bool TerrainManager::advanceFinalization(FinalizingTile& ft) {
                 uint32_t wmoDoodadInstId = m2Renderer->createInstanceWithMatrix(
                     doodad.modelId, doodad.modelMatrix, doodad.worldPosition);
                 if (wmoDoodadInstId) {
-                    // WMO doodads should not add duplicate/over-aggressive wall
-                    // blocking, but structural doodads such as Exodarplatform01
-                    // carry the only authored floor for their walkable ramps.
+                    // No walls made up from a box around the model, which
+                    // filled rooms with them. What ships a collision mesh has
+                    // the walls its artist gave it, and the floors: the ramps
+                    // of Exodarplatform01 are nowhere else.
                     m2Renderer->setSkipWallCollision(wmoDoodadInstId, true);
+                    m2Renderer->setSolidCollision(wmoDoodadInstId, true);
                     ft.m2InstanceIds.push_back(wmoDoodadInstId);
                 }
                 ft.wmoDoodadIndex++;

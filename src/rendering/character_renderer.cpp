@@ -2773,7 +2773,8 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
         if (!gpuModel.vertexBuffer) continue;
 
         // Skip fully transparent instances
-        if (instance.opacity <= 0.0f) continue;
+        const float instanceOpacity = instance.opacity * instance.cameraFade;
+        if (instanceOpacity <= 0.0f) continue;
 
         // Set model matrix (use override for weapon instances)
         glm::mat4 modelMat = instance.hasOverrideModelMatrix
@@ -3056,7 +3057,7 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
                     // frame the pulse was not at full, and the cards showed as
                     // black roughly half the time.
                     desiredPipeline = additivePipeline_;
-                } else if (instance.opacity * batchColorAlpha < 0.999f) {
+                } else if (instanceOpacity * batchColorAlpha < 0.999f) {
                     // Whole-instance fade (ghost form, spawn fade-in): the opaque and
                     // alpha-test pipelines have blending disabled, so the shader's
                     // texColor.a * opacity output is discarded and only hair (via
@@ -3129,7 +3130,7 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
 
                 // Create per-batch material UBO
                 CharMaterialUBO matData{};
-                matData.opacity = instance.opacity * batchColorAlpha;
+                matData.opacity = instanceOpacity * batchColorAlpha;
                 matData.alphaTest = blendNeedsCutout ? 1 : 0;
                 matData.colorKeyBlack = colorKeyBlack ? 1 : 0;
                 matData.unlit = unlit ? 1 : 0;
@@ -3196,7 +3197,7 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
                     matData.firstOpaque = combine.firstOpaque ? 1 : 0;
                     matData.firstEnvironment = combine.firstEnvironment ? 1 : 0;
                     matData.secondEnvironment = combine.secondEnvironment ? 1 : 0;
-                    matData.secondOpacity = instance.opacity;
+                    matData.secondOpacity = instanceOpacity;
                     // The generated relief is laid out on the vertex UVs.
                     if (combine.firstEnvironment) matData.enableNormalMap = 0;
 
@@ -3274,7 +3275,7 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
 
             // Whole-model fallback inherits whatever pipeline was bound last;
             // pick it explicitly so instance fades blend here too.
-            VkPipeline fallbackPipeline = (instance.opacity < 0.999f)
+            VkPipeline fallbackPipeline = (instanceOpacity < 0.999f)
                 ? translucentPipeline_ : opaquePipeline_;
             if (fallbackPipeline != currentPipeline) {
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fallbackPipeline);
@@ -3282,7 +3283,7 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
             }
 
             CharMaterialUBO matData{};
-            matData.opacity = instance.opacity;
+            matData.opacity = instanceOpacity;
             matData.alphaTest = 0;
             matData.colorKeyBlack = 0;
             matData.unlit = 0;
@@ -3904,6 +3905,20 @@ void CharacterRenderer::setInstanceOpacity(uint32_t instanceId, float opacity) {
                 }
             }
         }
+    }
+}
+
+void CharacterRenderer::setInstanceCameraFade(uint32_t instanceId, float fade) {
+    auto it = instances.find(instanceId);
+    if (it == instances.end()) return;
+    it->second.cameraFade = fade;
+    const auto apply = [&](uint32_t attachedId) {
+        auto attached = instances.find(attachedId);
+        if (attached != instances.end()) attached->second.cameraFade = fade;
+    };
+    for (const auto& attachment : it->second.weaponAttachments) {
+        apply(attachment.weaponInstanceId);
+        for (const auto& effect : attachment.effects) apply(effect.effectInstanceId);
     }
 }
 

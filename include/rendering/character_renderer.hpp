@@ -107,6 +107,9 @@ public:
     void moveInstanceTo(uint32_t instanceId, const glm::vec3& destination, float durationSeconds);
     void startFadeIn(uint32_t instanceId, float durationSeconds);
     void setInstanceOpacity(uint32_t instanceId, float opacity);
+    /// How much of an instance and what it carries is left as the camera comes
+    /// up to it, over the opacity it has. Draws only; its shadow stays.
+    void setInstanceCameraFade(uint32_t instanceId, float fade);
     [[nodiscard]] const pipeline::M2Model* getModelData(uint32_t modelId) const;
     [[nodiscard]] const pipeline::M2Model* getInstanceModelData(uint32_t instanceId) const;
     void setActiveGeosets(uint32_t instanceId, const std::unordered_set<uint16_t>& geosets);
@@ -308,6 +311,7 @@ private:
 
         // Opacity (for fade-in)
         float opacity = 1.0f;
+        float cameraFade = 1.0f;     // see setInstanceCameraFade
         float fadeInTime = 0.0f;     // elapsed fade time (seconds)
         float fadeInDuration = 0.0f; // total fade duration (0 = no fade)
 

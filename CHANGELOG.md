@@ -41,6 +41,10 @@
 
 - Shut cells, curtains and portals made of a single sheet stop the player from both sides, nobody jumps through a shut cage or pillar too tall to jump over, and a trap that stays in view springs every time
 
+- Tables, crates, pillars and the other objects of the world stop the player where the game gives them a collision mesh. Outdoors they only slowed the player down, and inside buildings nothing stopped the player at all (#257)
+
+- The player's character fades out as a wall pushes the camera into it, where its head and helmet were shown from the inside (#256)
+
 - Items in the guild bank show their icons as soon as the client knows them, where they stayed question marks until the tab was opened again (#251)
 
 - A right-click takes an item out of the guild bank, where the server answered "Internal bag error". Part of a stack dropped on the backpack takes that many and goes to the slot it was dropped on (#252)
