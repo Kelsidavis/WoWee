@@ -11,6 +11,7 @@
 #include "ui/framexml_takeover.hpp"
 #include "core/logger.hpp"
 #include "core/config_paths.hpp"
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <filesystem>
@@ -2032,7 +2033,36 @@ bool auctionLess(game::GameHandler* gh, const std::string& column,
 
 }  // namespace
 
-// _GetItemTooltipData(itemId) → table with armor, bind, stats, damage, description
+/// The gems of one item as a table of three enchantments, or nil without any.
+static int pushItemGems(lua_State* L, game::GameHandler* gh, uint64_t itemGuid) {
+    if (!gh || itemGuid == 0) { return luaReturnNil(L); }
+    const auto gems = gh->getItemSocketEnchantIds(itemGuid);
+    if (std::ranges::all_of(gems, [](uint32_t id) { return id == 0; })) { return luaReturnNil(L); }
+    lua_newtable(L);
+    for (size_t i = 0; i < gems.size(); ++i) {
+        lua_pushnumber(L, gems[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    return 1;
+}
+
+// _GetBagItemGems(bag, slot), _GetEquippedItemGems(slot) → for the tooltip builder
+static int lua_GetBagItemGems(lua_State* L) {
+    auto* gh = getGameHandler(L);
+    const int bag = static_cast<int>(luaL_checknumber(L, 1));
+    const int slot = static_cast<int>(luaL_checknumber(L, 2));
+    return pushItemGems(L, gh, gh && slot >= 1 ? gh->getBagItemGuid(bag, slot - 1) : 0);
+}
+static int lua_GetEquippedItemGems(lua_State* L) {
+    auto* gh = getGameHandler(L);
+    const int slot = static_cast<int>(luaL_checknumber(L, 1));
+    const bool worn = slot >= 1 && slot <= static_cast<int>(game::EquipSlot::NUM_SLOTS);
+    return pushItemGems(L, gh, gh && worn ? gh->getEquipSlotGuid(slot - 1) : 0);
+}
+
+// _GetItemTooltipData(itemId [, gem1, gem2, gem3]) → table with armor, bind, stats,
+// damage, description. The gems are the enchantments in the item's sockets: an id
+// is a template, and every socket of a template is empty.
 // Returns a Lua table with detailed item info for tooltip building
 static int lua_GetItemTooltipData(lua_State* L) {
     auto* gh = getGameHandler(L);
@@ -2115,6 +2145,12 @@ static int lua_GetItemTooltipData(lua_State* L) {
             lua_setfield(L, -2, "socketBonus");
         }
     }
+    // What a gem gives to the item it is put in.
+    if (const std::string gives = gh->getEnchantName(gemOwnEnchant(gh, info->gemProperties));
+        !gives.empty()) {
+        lua_pushstring(L, gives.c_str());
+        lua_setfield(L, -2, "gemGives");
+    }
     // Extra stats (hit, crit, haste, AP, SP, etc.) as array of {type, value} pairs
     if (!info->extraStats.empty()) {
         lua_newtable(L);
@@ -2124,6 +2160,10 @@ static int lua_GetItemTooltipData(lua_State* L) {
             lua_setfield(L, -2, "type");
             lua_pushnumber(L, info->extraStats[i].statValue);
             lua_setfield(L, -2, "value");
+            if (const char* name = game::itemStatName(info->extraStats[i].statType)) {
+                lua_pushstring(L, name);
+                lua_setfield(L, -2, "name");
+            }
             lua_rawseti(L, -2, static_cast<int>(i) + 1);
         }
         lua_setfield(L, -2, "extraStats");
@@ -2162,23 +2202,45 @@ static int lua_GetItemTooltipData(lua_State* L) {
         if (spellCount > 0) lua_setfield(L, -2, "itemSpells");
         else lua_pop(L, 1);
     }
-    // Gem sockets (WotLK/TBC)
+    // Gem sockets (WotLK/TBC). One without a colour counts once it holds a gem: a
+    // belt buckle adds a socket that the template knows nothing of.
     int numSockets = 0;
+    bool anyColor = false, allMatch = true;
+    lua_newtable(L);
     for (int i = 0; i < 3; ++i) {
-        if (info->socketColor[i] != 0) ++numSockets;
-    }
-    if (numSockets > 0) {
+        const auto enchantId = static_cast<uint32_t>(luaL_optnumber(L, 2 + i, 0));
+        const uint32_t color = info->socketColor[i];
+        if (color == 0 && enchantId == 0) continue;
         lua_newtable(L);
-        for (int i = 0; i < 3; ++i) {
-            if (info->socketColor[i] != 0) {
-                lua_newtable(L);
-                lua_pushnumber(L, info->socketColor[i]);
-                lua_setfield(L, -2, "color");
-                lua_rawseti(L, -2, i + 1);
+        lua_pushnumber(L, color);
+        lua_setfield(L, -2, "color");
+        bool matches = false;
+        if (enchantId != 0) {
+            const std::string gives = gh->getEnchantName(enchantId);
+            lua_pushstring(L, gives.c_str());
+            lua_setfield(L, -2, "gem");
+            const uint32_t gemId = gh->getEnchantGemItem(enchantId);
+            const auto* gem = gemId != 0 ? gh->getItemInfo(gemId) : nullptr;
+            if (gem && gem->valid) {
+                if (const std::string icon = gh->getItemIconPath(gem->displayInfoId); !icon.empty()) {
+                    lua_pushstring(L, icon.c_str());
+                    lua_setfield(L, -2, "icon");
+                }
+                matches = (gemColorMask(gh, gemId) & color) != 0;
+            } else if (gemId != 0) {
+                gh->ensureItemInfo(gemId);  // for the next time it is drawn
             }
         }
-        lua_setfield(L, -2, "sockets");
+        if (color != 0) {
+            anyColor = true;
+            allMatch = allMatch && matches;
+        }
+        lua_rawseti(L, -2, ++numSockets);
     }
+    if (numSockets > 0) lua_setfield(L, -2, "sockets");
+    else lua_pop(L, 1);
+    lua_pushboolean(L, anyColor && allMatch ? 1 : 0);
+    lua_setfield(L, -2, "socketBonusActive");
     // Item set
     if (info->itemSetId != 0) {
         lua_pushnumber(L, info->itemSetId);
@@ -3524,6 +3586,8 @@ void registerInventoryLuaAPI(lua_State* L) {
                 {"IsDressableItem",   lua_IsDressableItem},
                 {"GetItemQualityColor", lua_GetItemQualityColor},
                 {"_GetItemTooltipData", lua_GetItemTooltipData},
+                {"_GetBagItemGems", lua_GetBagItemGems},
+                {"_GetEquippedItemGems", lua_GetEquippedItemGems},
                 // GetItemSpell(item) → spellName, spellRank
                 //
                 // The "Use:" spell on an item, which is what /use and the chat

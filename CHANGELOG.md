@@ -49,6 +49,8 @@
 
 - The Windows installer carries the client's version, where it always said 1.0.0 (#261)
 
+- Item tooltips show the gems in the sockets and light up a socket bonus that is met, and a gem's own tooltip says what it gives. Ratings and powers read as the game's "Equip:" lines, and resilience is no longer called spell power (#259)
+
 - Guild bank tabs after the first show their items on TrinityCore and AzerothCore, where opening one also lost the names of the tabs. A tab keeps its items when another member moves one, and the view stays on the tab chosen
 
 - The guild bank shows what the member's rank may do with each tab and what is left to take today, in stacks and in gold
@@ -1422,7 +1424,6 @@ pinned at zero and could not tell the difference. Two new ones watch the
 settings: one for a control whose CVar nothing reads, one that opens the
 interface and confirms every control this client removes is actually gone.
 
-
 ## [v2.0.40] — 2026-08-08
 
 Non-interface fixes — floor collision, chat, and liquid rendering — with no
@@ -1522,7 +1523,6 @@ dependency on the original-interface work. Most are backported from the
 - **The missing-API stand-in answers methods, not data.** FrameXML guards its optional frames properly - `if (prefixText) then prefixText:GetText()` - and a stand-in that answers everything makes the correct check worse than no check. Widget methods are now enumerated rather than guessed at, because measurement showed methods and data cannot be told apart by shape: of the 307 method names FrameXML calls, eighteen read as nouns
 - **A runaway script costs one file rather than the session.** The load runs on the main thread during world entry, so a script that will not return freezes the client until the server drops the connection. A wall-clock deadline aborts it and names the Lua line it was on
 - **Errors carry the Lua call stack.** An error says where it happened; the interesting part is nearly always how it got there
-
 
 ## [v2.0.33-preview] - 2026-08-01
 
