@@ -110,7 +110,7 @@ std::optional<uint32_t> M2Renderer::soleSequenceId(uint32_t instanceId) const {
 }
 
 void M2Renderer::setInstanceAnimationHeld(uint32_t instanceId, uint32_t animationId,
-                                          bool skipToEnd) {
+                                          bool skipToEnd, bool again) {
     auto idxIt = instanceIndexById.find(instanceId);
     if (idxIt == instanceIndexById.end()) return;
     auto& inst = instances[idxIt->second];
@@ -118,7 +118,7 @@ void M2Renderer::setInstanceAnimationHeld(uint32_t instanceId, uint32_t animatio
     const auto& seqs = inst.cachedModel->sequences;
     for (int i = 0; i < static_cast<int>(seqs.size()); ++i) {
         if (seqs[i].id != animationId) continue;
-        if (inst.holdAtEnd && inst.currentSequenceIndex == i && !skipToEnd) return;
+        if (inst.holdAtEnd && inst.currentSequenceIndex == i && !skipToEnd && !again) return;
         inst.currentSequenceIndex = i;
         inst.animDuration = static_cast<float>(seqs[i].duration);
         inst.playingVariation = false;   // not a variation: it does not go back
@@ -1155,7 +1155,8 @@ std::optional<float> M2Renderer::getFloorHeight(float glX, float glY, float glZ,
 }
 
 bool M2Renderer::checkCollision(const glm::vec3& from, const glm::vec3& to,
-                                 glm::vec3& adjustedPos, float playerRadius) const {
+                                 glm::vec3& adjustedPos, float playerRadius,
+                                 bool airborne) const {
     QueryTimer timer(&queryTimeMs, &queryCallCount);
     adjustedPos = to;
     bool collided = false;
@@ -1219,8 +1220,14 @@ bool M2Renderer::checkCollision(const glm::vec3& from, const glm::vec3& to,
             float totalPushX = 0.0f, totalPushY = 0.0f;
 
             if (instance.solidCollision) {
+                // What is lower than a step is walked over. In a jump the feet
+                // are up already, and a step on top of that led through cages
+                // and pillars too tall to jump over: only what the feet have
+                // cleared lets the player by, less a little to land on its top.
                 constexpr float STEP_HEIGHT = 1.0f;
-                const float bandMin = localPos.z + STEP_HEIGHT / instance.scale;
+                constexpr float AIRBORNE_STEP = 0.1f;
+                const float step = airborne ? AIRBORNE_STEP : STEP_HEIGHT;
+                const float bandMin = localPos.z + step / instance.scale;
                 const float bandMax = localPos.z + PLAYER_HEIGHT / instance.scale;
                 const auto faceAt = [&](std::size_t i) {
                     const auto& verts = model.collision.vertices;
@@ -1230,7 +1237,8 @@ bool M2Renderer::checkCollision(const glm::vec3& from, const glm::vec3& to,
                 };
                 pushed = blockStepAtSolidMesh(localFrom, localPos,
                                               tl_m2_collisionTriScratch.size(), faceAt,
-                                              localRadius, bandMin, bandMax);
+                                              localRadius, bandMin, bandMax,
+                                              model.collision.isSheet);
                 tl_m2_collisionTriScratch.clear();  // nothing left for the gentle push
             }
 

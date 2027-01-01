@@ -147,6 +147,10 @@ struct M2ModelGPU {
         struct TriBounds { float minZ, maxZ; };
         std::vector<TriBounds> triBounds;
 
+        /// Its walls all look the same way, so it is one sheet with no far side.
+        /// Three of the doors in 3.3.5a are, among them a cell in Dalaran.
+        bool isSheet = false;
+
         static constexpr float CELL_SIZE = 4.0f;
         glm::vec2 gridOrigin{0.0f};
         int gridCellsX = 0, gridCellsY = 0;
@@ -578,9 +582,10 @@ public:
     /// the moment it opens, not to the moment it is first seen.
     ///
     /// Without skipToEnd, asking for the pose already held does nothing: a door
-    /// told twice that it is shut swings once.
+    /// told twice that it is shut swings once. `again` plays it all the same, for
+    /// a trap, which springs each time it is told to.
     void setInstanceAnimationHeld(uint32_t instanceId, uint32_t animationId,
-                                  bool skipToEnd);
+                                  bool skipToEnd, bool again = false);
 
     /// Light an instance while it is being pressed on. 0 clears it.
     void setInstanceHighlight(uint32_t instanceId, float amount);
@@ -651,8 +656,11 @@ public:
      *  last call. Lets callers that track uploaded models drop stale entries. */
     std::vector<uint32_t> drainReapedModelIds();
 
+    static constexpr float PLAYER_RADIUS = 0.5f;
+    /// `airborne` is a body in a jump or a fall, which steps over nothing.
     bool checkCollision(const glm::vec3& from, const glm::vec3& to,
-                        glm::vec3& adjustedPos, float playerRadius = 0.5f) const;
+                        glm::vec3& adjustedPos, float playerRadius = PLAYER_RADIUS,
+                        bool airborne = false) const;
     std::optional<float> getFloorHeight(float glX, float glY, float glZ, float* outNormalZ = nullptr) const;
 
     /// Every doodad the floor query would consider here, and what each one

@@ -18,6 +18,7 @@
 #include <array>
 #include <cstddef>
 #include <limits>
+#include <utility>
 
 #include <glm/glm.hpp>
 
@@ -128,15 +129,24 @@ inline bool blockStepAtSolidFace(const glm::vec3& from, glm::vec3& to,
 }
 
 /// blockStepAtSolidFace for `count` faces; `faceAt(i)` answers face i's corners.
+///
+/// `bothSides` is for a mesh that is one sheet and not a body with an outside: a
+/// face then looks at whichever side the body comes from. Without it a sheet
+/// would stop a body on the side it looks to and let it through on the other.
 template <typename FaceAt>
 bool blockStepAtSolidMesh(const glm::vec3& from, glm::vec3& to, std::size_t count,
                           const FaceAt& faceAt, float radius,
-                          float bandMin, float bandMax) {
+                          float bandMin, float bandMax, bool bothSides = false) {
     bool blocked = false;
+    const glm::vec3 body(from.x, from.y, (bandMin + bandMax) * 0.5f);
     // Twice: sliding off one face can lead into another already checked.
     for (int pass = 0; pass < 2; ++pass) {
         for (std::size_t i = 0; i < count; ++i) {
-            const std::array<glm::vec3, 3> face = faceAt(i);
+            std::array<glm::vec3, 3> face = faceAt(i);
+            if (bothSides) {
+                const glm::vec3 normal = glm::cross(face[1] - face[0], face[2] - face[0]);
+                if (glm::dot(body - face[0], normal) < 0.0f) std::swap(face[1], face[2]);
+            }
             blocked |= blockStepAtSolidFace(from, to, face[0], face[1], face[2],
                                             radius, bandMin, bandMax);
         }
