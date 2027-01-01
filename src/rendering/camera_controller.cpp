@@ -923,7 +923,8 @@ glm::vec3 CameraController::moveFollowedCharacter(float /*deltaTime*/, FrameInpu
 // chosen floor because the recovery probes above need to know which surfaces
 // existed at all, not just which one won.
 CameraController::FloorSample CameraController::sampleFloorUnderFeet(const glm::vec3& targetPos,
-                                                                     float stepUpBudget) {
+                                                                     float stepUpBudget,
+                                                                     float previousFeetZ) {
     std::optional<float> groundH;
     std::optional<float> centerTerrainH;
     std::optional<float> centerWmoH;
@@ -954,6 +955,10 @@ CameraController::FloorSample CameraController::sampleFloorUnderFeet(const glm::
         // ceiling doesn't rise with the jump and catch roof geometry.
         float wmoBaseZ = grounded ? std::max(targetPos.z, lastGroundZ) : lastGroundZ;
         float wmoProbeZ = wmoBaseZ + stepUpBudget + 0.5f;
+        // Except that a fall lands on the first floor it reaches.
+        const std::optional<float> fallTop = movement::fallProbeTop(
+            grounded, verticalVelocity, previousFeetZ, wmoProbeZ);
+        if (fallTop) wmoProbeZ = *fallTop;
         float wmoNormalZ = 1.0f;
 
         // Launch WMO + M2 floor queries asynchronously while terrain runs on this thread.
@@ -1004,7 +1009,7 @@ CameraController::FloorSample CameraController::sampleFloorUnderFeet(const glm::
             // then wins by 5.2 instead of losing by 0.42. It cannot pull
             // anyone up onto a floor they truly left, because a floor
             // they have walked off is not a candidate at their feet.
-            const float feetRef = movement::floorArbitrationAnchor(
+            const float feetRef = fallTop ? *fallTop : movement::floorArbitrationAnchor(
                 grounded, targetPos.z, lastGroundZ);
             wmoFuture = core::ThreadPool::frameWorkers().submit(
                 [this, px, py, wmoProbeZ, feetRef]() -> FloorResult {
@@ -1123,7 +1128,7 @@ CameraController::FloorSample CameraController::sampleFloorUnderFeet(const glm::
 
         // Reject WMO floors far above last known ground when airborne
         // (prevents snapping to roof/ceiling surfaces during jumps)
-        if (wmoH && !grounded && *wmoH > lastGroundZ + stepUpBudget + 0.5f) {
+        if (wmoH && !grounded && !fallTop && *wmoH > lastGroundZ + stepUpBudget + 0.5f) {
             wmoH = std::nullopt;
             centerWmoH = std::nullopt;
         }
@@ -1424,7 +1429,8 @@ void CameraController::groundFollowedCharacter(float deltaTime, FrameInput& f,
     // feet is still sampled and used one way only, upward, and never from the
     // chair's own M2, which is what standing on the furniture was.
     if (sitting) {
-        const FloorSample seated = sampleFloorUnderFeet(targetPos, movement::kMaxStepUp);
+        const FloorSample seated = sampleFloorUnderFeet(targetPos, movement::kMaxStepUp,
+                                                        prevTargetPos.z);
         const std::optional<float> under = selectReachableFloor3(
             seated.terrain, seated.wmo, std::nullopt, targetPos.z, movement::kMaxStepUp);
         if (under && targetPos.z < *under) {
@@ -1447,7 +1453,7 @@ void CameraController::groundFollowedCharacter(float deltaTime, FrameInput& f,
         // Slope limit: reject surfaces too steep to walk (prevent clipping).
         // WMO tunnel/bridge ramps are often steeper than outdoor terrain ramps.
         // The floor directly under the feet, and the surfaces that answered.
-        FloorSample sample = sampleFloorUnderFeet(targetPos, stepUpBudget);
+        FloorSample sample = sampleFloorUnderFeet(targetPos, stepUpBudget, prevTargetPos.z);
         std::optional<float> groundH = sample.floor;
         const std::optional<float> centerTerrainH = sample.terrain;
         const std::optional<float> centerWmoH = sample.wmo;

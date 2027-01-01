@@ -31,6 +31,8 @@
 ### Fixed
 - Bankers, innkeepers and other NPCs answer a right-click on TrinityCore when they have no conversation of their own. The client greeted every NPC the same way, and that server answers a greeting only from those that have one (#255)
 
+- A character falling past a gap lands on the floors further down, where it could drop through them once the client had seen the ground below
+
 - A character teleported to another continent off a ship can move there. The client kept them still until the ship appeared, which it never did (#248)
 
 - On TrinityCore a character moves again after the server takes control away and gives it back, as fear and mind control do. The client now names the character it moves each time, where the server dropped its movement until the next login (#248)

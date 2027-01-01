@@ -160,6 +160,22 @@ inline float floorArbitrationAnchor(bool grounded, float feetZ, float lastGround
     return standingOnLastGround(grounded, feetZ, lastGroundZ) ? feetZ : lastGroundZ;
 }
 
+/// Where to look down from for a floor while falling, or nothing when the usual
+/// probe from the last ground reaches far enough.
+///
+/// Airborne, the last ground is whatever floor was last seen below, and one
+/// frame over a gap may see one far down. Probing from there on, every floor
+/// above it went unseen and the player fell through it. A floor the feet were
+/// above a frame ago is one to land on, never the ceiling of a jump.
+[[nodiscard]] inline std::optional<float> fallProbeTop(bool grounded, float verticalVelocity,
+                                                       float previousFeetZ,
+                                                       float usualProbeZ) {
+    constexpr float kClearance = 0.05f;
+    const float top = previousFeetZ + kClearance;
+    if (grounded || verticalVelocity >= 0.0f || top <= usualProbeZ) return std::nullopt;
+    return top;
+}
+
 /// At a tunnel seam, whether the WMO floor should be taken over the terrain.
 ///
 /// Take it only when the terrain is not ground the player could be standing

@@ -378,7 +378,8 @@ private:
 
     /// Ask terrain, WMO and doodads where the floor is - two of them on other
     /// threads - or answer from the cache when the character has barely moved.
-    FloorSample sampleFloorUnderFeet(const glm::vec3& targetPos, float stepUpBudget);
+    FloorSample sampleFloorUnderFeet(const glm::vec3& targetPos, float stepUpBudget,
+                                     float previousFeetZ);
 
     /// Put the character on the floor and publish where it ended up - the
     /// expensive half, with the floor queries and the cache that skips them.

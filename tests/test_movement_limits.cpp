@@ -276,6 +276,16 @@ TEST_CASE("Riding a flying mount off a ledge flies on from it", "[movement][flig
     CHECK_FALSE(ledgeTakesOff(53.0f, 52.0f, 0.5f));   // a drop to step down
 }
 
+TEST_CASE("A fall looks for its floor from the feet", "[movement]") {
+    using wowee::rendering::movement::fallProbeTop;
+    // Dalaran: 426.96 seen through a gap, a floor at 562.14, the feet above it.
+    CHECK(fallProbeTop(false, -43.1f, 562.88f, 428.66f) == Catch::Approx(562.93f));
+    // A jump, rising or under its own start: not a floor overhead.
+    CHECK_FALSE(fallProbeTop(false, 5.0f, 562.88f, 428.66f).has_value());
+    CHECK_FALSE(fallProbeTop(false, -3.0f, 101.2f, 101.7f).has_value());
+    CHECK_FALSE(fallProbeTop(true, -3.0f, 562.88f, 428.66f).has_value());
+}
+
 TEST_CASE("Entering the world stands on the floor nearest the server height", "[movement]") {
     using wowee::rendering::movement::entryFloor;
     // Upstairs in a tavern: terrain below, this floor, the next one up.
