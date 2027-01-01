@@ -1,15 +1,10 @@
 // SMSG_GUILD_BANK_LIST, whose tab-name block is optional.
 //
-// Guild::SendBankList writes the tab names under one flag - "with tab info" -
-// and the items after them. The reader gated the names on that flag *and* on
-// the list describing tab zero, which is Cataclysm's rule
-// (GuildBankQueryResults::Write tests `!Tab && FullUpdate`) and not 3.3.5's. On
-// a server that answers a tab query with the names attached, the block is on
-// the wire and was skipped: the item count came out of the tab count and the
-// items out of the names, so the panel drew nothing.
-//
-// The three shapes are pinned here because nothing about a mis-parse raises -
-// the bytes are all valid, they are just read a block early.
+// The names come with the first tab and no other. TrinityCore and AzerothCore
+// write them under `!Tab && FullUpdate` and set that flag on every tab they
+// send whole; CMaNGOS sends the names as tab zero with no items, and the items
+// after them with the flag clear. Nothing about a mis-parse raises - the bytes
+// are all valid, they are just read a block early - so the shapes are here.
 #include <catch_amalgamated.hpp>
 
 #include <cstdint>
@@ -56,29 +51,35 @@ struct Writer {
     }
 };
 
-/// money, tabId, remaining withdrawals, then the optional tab block.
-Writer header(uint8_t tabId, bool withTabInfo,
-              const std::vector<std::string>& tabNames) {
+/// money, tabId, remaining withdrawals, the flag, and the names if there are any.
+Writer header(uint8_t tabId, bool whole, const std::vector<std::string>& tabNames = {}) {
     Writer w;
     w.u64(123456);
     w.u8(tabId);
     w.u32(7);                    // withdrawals remaining
-    w.u8(withTabInfo ? 1 : 0);
-    if (withTabInfo) {
+    w.u8(whole ? 1 : 0);
+    if (whole && tabId == 0) {
         w.u8(static_cast<uint8_t>(tabNames.size()));
         for (const std::string& name : tabNames) {
             w.cstr(name);
-            w.cstr("Interface\\Icons\\INV_Misc_Bag_08");
+            w.cstr("INV_Misc_Bag_08");
         }
     }
     return w;
 }
 
-GuildBankData parse(Writer& w) {
+GuildBankList parse(Writer& w) {
     wowee::network::Packet packet(0, std::move(w.bytes));
-    GuildBankData data;
-    REQUIRE(GuildBankListParser::parse(packet, data));
-    return data;
+    GuildBankList list;
+    REQUIRE(GuildBankListParser::parse(packet, list));
+    CHECK_FALSE(packet.hasData());
+    return list;
+}
+
+GuildBankList withItems(Writer w, const std::vector<uint8_t>& slots) {
+    w.u8(static_cast<uint8_t>(slots.size()));
+    for (uint8_t slot : slots) w.item(slot, 1000u + slot, 1);
+    return parse(w);
 }
 
 }  // namespace
@@ -89,59 +90,30 @@ TEST_CASE("the opening list carries the tabs and the first tab's items") {
     w.item(0, 6948, 1);
     w.item(3, 4306, 20);
 
-    const GuildBankData data = parse(w);
-    CHECK(data.money == 123456u);
-    CHECK(data.tabId == 0);
-    CHECK(data.withdrawAmount == 7);
-    CHECK(data.tabsIncluded);
-    REQUIRE(data.tabs.size() == 2);
-    CHECK(data.tabs[0].tabName == "Tab One");
-    CHECK(data.tabs[1].tabName == "Tab Two");
-    REQUIRE(data.tabItems.size() == 2);
-    CHECK(data.tabItems[0].slotId == 0);
-    CHECK(data.tabItems[0].itemEntry == 6948u);
-    CHECK(data.tabItems[1].slotId == 3);
-    CHECK(data.tabItems[1].itemEntry == 4306u);
-    CHECK(data.tabItems[1].stackCount == 20u);
+    const GuildBankList list = parse(w);
+    CHECK(list.money == 123456u);
+    CHECK(list.tabId == 0);
+    CHECK(list.withdrawalsLeft == 7);
+    CHECK(list.tabsIncluded);
+    REQUIRE(list.tabs.size() == 2);
+    CHECK(list.tabs[0].tabName == "Tab One");
+    CHECK(list.tabs[1].tabName == "Tab Two");
+    REQUIRE(list.items.size() == 2);
+    CHECK(list.items[0].slotId == 0);
+    CHECK(list.items[0].itemEntry == 6948u);
+    CHECK(list.items[1].slotId == 3);
+    CHECK(list.items[1].itemEntry == 4306u);
+    CHECK(list.items[1].stackCount == 20u);
 }
 
-TEST_CASE("a later tab may carry the names too") {
-    // The regression. Reading this as though the names were absent takes the
-    // tab count for the item count and the first name for a slot.
-    Writer w = header(2, true, {"Tab One", "Tab Two", "Tab Three"});
-    w.u8(1);
-    w.item(5, 2589, 12);
-
-    const GuildBankData data = parse(w);
-    CHECK(data.tabId == 2);
-    CHECK(data.tabsIncluded);
-    REQUIRE(data.tabs.size() == 3);
-    CHECK(data.tabs[2].tabName == "Tab Three");
-    REQUIRE(data.tabItems.size() == 1);
-    CHECK(data.tabItems[0].slotId == 5);
-    CHECK(data.tabItems[0].itemEntry == 2589u);
-    CHECK(data.tabItems[0].stackCount == 12u);
-}
-
-TEST_CASE("a slots-only update leaves the tabs it found") {
-    Writer first = header(0, true, {"Tab One", "Tab Two"});
-    first.u8(0);
-    wowee::network::Packet firstPacket(0, std::move(first.bytes));
-    GuildBankData data;
-    REQUIRE(GuildBankListParser::parse(firstPacket, data));
-    REQUIRE(data.tabs.size() == 2);
-
-    Writer second = header(1, false, {});
-    second.u8(1);
-    second.item(9, 1234, 3);
-    wowee::network::Packet secondPacket(0, std::move(second.bytes));
-    REQUIRE(GuildBankListParser::parse(secondPacket, data));
-
-    CHECK_FALSE(data.tabsIncluded);
-    CHECK(data.tabs.size() == 2);          // kept, not cleared
-    CHECK(data.tabId == 1);
-    REQUIRE(data.tabItems.size() == 1);
-    CHECK(data.tabItems[0].itemEntry == 1234u);
+TEST_CASE("a later tab is sent whole without the names") {
+    const GuildBankList list = withItems(header(2, true), {5, 6});
+    CHECK(list.tabId == 2);
+    CHECK(list.wholeTab);
+    CHECK_FALSE(list.tabsIncluded);
+    REQUIRE(list.items.size() == 2);
+    CHECK(list.items[0].slotId == 5);
+    CHECK(list.items[0].itemEntry == 1005u);
 }
 
 TEST_CASE("an empty slot carries nothing after its entry") {
@@ -151,10 +123,69 @@ TEST_CASE("an empty slot carries nothing after its entry") {
     w.u32(0);          // empty: no flags, no stack, no enchant
     w.item(6, 858, 5);
 
-    const GuildBankData data = parse(w);
-    REQUIRE(data.tabItems.size() == 2);
-    CHECK(data.tabItems[0].itemEntry == 0u);
-    CHECK(data.tabItems[1].slotId == 6);
-    CHECK(data.tabItems[1].itemEntry == 858u);
-    CHECK(data.tabItems[1].stackCount == 5u);
+    const GuildBankList list = parse(w);
+    REQUIRE(list.items.size() == 2);
+    CHECK(list.items[0].itemEntry == 0u);
+    CHECK(list.items[1].slotId == 6);
+    CHECK(list.items[1].itemEntry == 858u);
+    CHECK(list.items[1].stackCount == 5u);
+}
+
+TEST_CASE("each tab keeps its own items") {
+    GuildBankData bank;
+    bank.apply(withItems(header(0, true, {"One", "Two"}), {0, 1, 2}));
+    bank.apply(withItems(header(1, true), {7}));
+    REQUIRE(bank.tabs.size() == 2);
+    CHECK(bank.tabs[0].items.size() == 3);
+    CHECK(bank.tabs[1].tabName == "Two");
+    REQUIRE(bank.itemAt(1, 7));
+    CHECK(bank.itemAt(1, 7)->itemEntry == 1007u);
+    CHECK(bank.itemAt(0, 7) == nullptr);
+    CHECK(bank.itemAt(2, 0) == nullptr);
+    CHECK(bank.itemAt(-1, 0) == nullptr);
+
+    SECTION("a tab sent whole replaces what it held") {
+        bank.apply(withItems(header(1, true), {}));
+        CHECK(bank.tabs[1].items.empty());
+        CHECK(bank.tabs[0].items.size() == 3);
+    }
+    SECTION("changed slots change nothing else") {
+        Writer w = header(0, false);
+        w.u8(2);
+        w.u8(1);
+        w.u32(0);              // taken out
+        w.item(2, 2589, 12);   // swapped
+        bank.apply(parse(w));
+        CHECK(bank.tabs[0].items.size() == 2);
+        CHECK(bank.itemAt(0, 1) == nullptr);
+        REQUIRE(bank.itemAt(0, 2));
+        CHECK(bank.itemAt(0, 2)->itemEntry == 2589u);
+    }
+    SECTION("names alone leave the first tab's items") {
+        bank.apply(withItems(header(0, true, {"One", "Two", "Three"}), {}));
+        CHECK(bank.tabs.size() == 3);
+        CHECK(bank.tabs[0].items.size() == 3);
+    }
+}
+
+TEST_CASE("the rank's rights and what is left for today") {
+    Writer w;
+    w.u32(2);              // rank
+    w.u32(0x000C0000);     // rights
+    w.u32(50000);          // gold per day
+    w.u8(1);               // tabs bought
+    for (uint32_t tab = 0; tab < 6; ++tab) {
+        w.u32(tab == 0 ? 3 : 0);
+        w.u32(tab == 0 ? 0xFFFFFFFFu : 0);
+    }
+    wowee::network::Packet packet(0, std::move(w.bytes));
+    GuildBankData bank;
+    REQUIRE(GuildPermissionsParser::parse(packet, bank));
+    CHECK_FALSE(packet.hasData());
+    CHECK(bank.rightsKnown);
+    CHECK(bank.rankId == 2u);
+    CHECK(bank.rankRights == 0x000C0000u);
+    CHECK(bank.tabRights[0] == 3u);
+    CHECK(bank.withdrawalsLeft[0] == -1);
+    CHECK(bank.tabRights[1] == 0u);
 }

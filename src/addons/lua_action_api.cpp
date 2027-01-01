@@ -681,28 +681,26 @@ static int lua_PickupGuildBankItem(lua_State* L) {
         setCursorType(L, CursorType::NONE);
         return 0;
     }
-    // Carrying a bank item already: that is a move within the bank, and the
-    // request builder says plainly that it does not write that path. Dropping
-    // the cursor is better than sending something the server will read as a
-    // withdrawal to nowhere.
+    // Carrying a bank item already, so this is a move within the bank.
     if (s_cursorType == CursorType::GUILDBANK) {
+        gh->guildBankMoveItem(static_cast<uint8_t>(s_cursorBag - 1),
+                              static_cast<uint8_t>(s_cursorSlot - 1),
+                              static_cast<uint8_t>(tab - 1), static_cast<uint8_t>(slot - 1),
+                              s_cursorSplit);
         setCursorType(L, CursorType::NONE);
         return 0;
     }
 
     // Otherwise pick the slot up, if there is anything in it.
-    const auto& bank = gh->getGuildBankData();
-    for (const auto& it : bank.tabItems) {
-        if (it.slotId != slot - 1 || it.itemEntry == 0) continue;
+    if (const auto* it = gh->getGuildBankData().itemAt(tab - 1, slot - 1)) {
         setCursorType(L, CursorType::GUILDBANK);
-        s_cursorId = it.itemEntry;
+        s_cursorId = it->itemEntry;
         s_cursorBag = tab;
         s_cursorSlot = slot;
         s_cursorSplit = 0;   // the whole stack, unless SplitGuildBankItem says otherwise
-        const auto* info = gh->getItemInfo(it.itemEntry);
+        const auto* info = gh->getItemInfo(it->itemEntry);
         wowee::ui::frameXmlSetCursorItem(
             info ? gh->getItemIconPath(info->displayInfoId) : std::string());
-        return 0;
     }
     return 0;
 }

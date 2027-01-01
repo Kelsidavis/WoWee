@@ -426,8 +426,22 @@ public:
     void buyGuildBankTab();
     void depositGuildBankMoney(uint32_t amount);
     void withdrawGuildBankMoney(uint32_t amount);
+/// To one bag slot; guildBankAutoStoreItem lets the server pick it.
     void guildBankWithdrawItem(uint8_t tabId, uint8_t bankSlot, uint8_t destBag,
                                uint8_t destSlot, uint32_t splitCount = 0);
+    void guildBankAutoStoreItem(uint8_t tabId, uint8_t bankSlot);
+    void guildBankMoveItem(uint8_t srcTab, uint8_t srcSlot, uint8_t destTab, uint8_t destSlot,
+                           uint32_t splitCount = 0);
+    /// Ask again what this member's rank may do, and what is left for today.
+    /// Nothing while the bank is shut.
+    void refreshGuildBankRights();
+    /// Ask again for the tabs' names and icons.
+    void refreshGuildBankTabs();
+    /// A name the log was drawn without has arrived.
+    void noteGuildBankName(uint64_t guid);
+    /// Redraw what was drawn before its item or name was known, once however
+    /// many of them arrived since.
+    void tickGuildBankRedraw();
     /// Put a glyph from a bag slot into a socket.
     ///
     /// There is no separate socketing opcode in 3.3.5: the glyph item is used
@@ -584,6 +598,8 @@ private:
     void handleShowBank(network::Packet& packet);
     void handleBuyBankSlotResult(network::Packet& packet);
     void handleGuildBankList(network::Packet& packet);
+    void noteGuildBankItem(uint32_t itemId);
+    void requestGuildBankMoneyLeft();
     void handleAuctionHello(network::Packet& packet);
     void handleAuctionListResult(network::Packet& packet);
     void handleAuctionOwnerListResult(network::Packet& packet);
@@ -760,6 +776,8 @@ private:
     std::array<std::string, 6> guildBankTabText_{};
     GuildBankData guildBankData_;
     uint8_t guildBankActiveTab_ = 0;
+    bool guildBankSlotsStale_ = false;
+    bool guildBankLogStale_ = false;
 
     // ---- Auction House state ----
     bool auctionOpen_ = false;

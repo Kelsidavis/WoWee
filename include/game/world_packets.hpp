@@ -3247,16 +3247,37 @@ struct GuildBankTab {
     std::vector<GuildBankItemSlot> items;
 };
 
-struct GuildBankData {
+inline constexpr std::size_t kGuildBankTabs = 6;
+
+/// SMSG_GUILD_BANK_LIST as it arrives: one tab, whole or in part.
+struct GuildBankList {
     uint64_t money = 0;
     uint8_t tabId = 0;
-    int32_t withdrawAmount = -1;  // -1 = unlimited
-    std::vector<GuildBankTab> tabs;  // Only populated on fullUpdate
-    std::vector<GuildBankItemSlot> tabItems;  // Current tab items
-    /// Whether the list just parsed carried the tab names, which is what the
-    /// panel's GUILDBANK_UPDATE_TABS means. A slots-only update leaves `tabs`
-    /// as it found them, so their contents cannot answer this.
-    bool tabsIncluded = false;
+    int32_t withdrawalsLeft = 0;   // stacks left today in this tab; -1 = unlimited
+    bool wholeTab = false;         // every occupied slot, rather than changed ones
+    bool tabsIncluded = false;     // `tabs` holds every tab's name and icon
+    std::vector<GuildBankTab> tabs;
+    std::vector<GuildBankItemSlot> items;
+};
+
+/// The guild bank as the lists so far describe it.
+struct GuildBankData {
+    uint64_t money = 0;
+    int32_t moneyLeft = 0;         // copper this member may still take today; -1 = unlimited
+    std::vector<GuildBankTab> tabs;
+
+    /// MSG_GUILD_PERMISSIONS. Until it arrives every tab counts as open, and
+    /// the server refuses what it must.
+    bool rightsKnown = false;
+    uint32_t rankId = 0;
+    uint32_t rankRights = 0;
+    std::array<uint32_t, kGuildBankTabs> tabRights{};
+    std::array<int32_t, kGuildBankTabs> withdrawalsLeft{};
+
+    void apply(const GuildBankList& list);
+
+    /// The item in a tab and slot, both counted from zero, or nullptr.
+    [[nodiscard]] const GuildBankItemSlot* itemAt(int tab, int slot) const;
 };
 
 /** CMSG_GUILD_BANKER_ACTIVATE packet builder */
@@ -3292,6 +3313,11 @@ public:
 /** CMSG_GUILD_BANK_SWAP_ITEMS packet builder */
 class GuildBankSwapItemsPacket {
 public:
+    // Bank to whichever bag slot the server finds free
+    static network::Packet buildAutoStore(uint64_t guid, uint8_t tabId, uint8_t bankSlot);
+    // Bank to bank
+    static network::Packet buildBankToBank(uint64_t guid, uint8_t srcTab, uint8_t srcSlot,
+                                           uint8_t destTab, uint8_t destSlot, uint32_t splitCount = 0);
     // Bank to inventory
     static network::Packet buildBankToInventory(uint64_t guid, uint8_t tabId, uint8_t bankSlot,
                                                  uint8_t destBag, uint8_t destSlot, uint32_t splitCount = 0);
@@ -3302,6 +3328,12 @@ public:
 
 /** SMSG_GUILD_BANK_LIST parser */
 class GuildBankListParser {
+public:
+    static bool parse(network::Packet& packet, GuildBankList& data);
+};
+
+/** MSG_GUILD_PERMISSIONS parser: what this member's rank may do */
+class GuildPermissionsParser {
 public:
     static bool parse(network::Packet& packet, GuildBankData& data);
 };

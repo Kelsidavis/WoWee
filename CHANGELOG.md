@@ -29,6 +29,20 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Items in the guild bank show their icons as soon as the client knows them, where they stayed question marks until the tab was opened again (#251)
+
+- A right-click takes an item out of the guild bank, where the server answered "Internal bag error". Part of a stack dropped on the backpack takes that many and goes to the slot it was dropped on (#252)
+
+- The guild bank's logs name who did what, start with the newest entry and scroll. A log with an item the client did not know yet stopped there, and a bought tab stopped the money log (#253)
+
+- Guild bank tabs show their icons, and choosing a new one saves it (#254)
+
+- Guild bank tabs after the first show their items on TrinityCore and AzerothCore, where opening one also lost the names of the tabs. A tab keeps its items when another member moves one, and the view stays on the tab chosen
+
+- The guild bank shows what the member's rank may do with each tab and what is left to take today, in stacks and in gold
+
+- Items can be moved within the guild bank
+
 - Bankers, innkeepers and other NPCs answer a right-click on TrinityCore when they have no conversation of their own. The client greeted every NPC the same way, and that server answers a greeting only from those that have one (#255)
 
 - A character falling past a gap lands on the floors further down, where it could drop through them once the client had seen the ground below

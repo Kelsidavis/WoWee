@@ -7,6 +7,7 @@
 #include "game/game_handler.hpp"
 #include "game/game_utils.hpp"
 #include "game/entity.hpp"
+#include <utility>
 #include <set>
 #include "game/packet_parsers.hpp"
 #include "rendering/renderer.hpp"
@@ -892,6 +893,18 @@ void InventoryHandler::registerOpcodes(DispatchTable& table) {
         // back with GetGuildBankText, counting tabs from one.
         if (owner_.addonEventCallbackRef())
             owner_.addonEventCallbackRef()("GUILDBANK_UPDATE_TEXT", {std::to_string(tabId + 1)});
+    };
+
+    table[Opcode::MSG_GUILD_PERMISSIONS] = [this](network::Packet& packet) {
+        if (!GuildPermissionsParser::parse(packet, guildBankData_)) return;
+        if (owner_.addonEventCallbackRef())
+            owner_.addonEventCallbackRef()("GUILDBANK_UPDATE_TABS", {});
+    };
+    table[Opcode::MSG_GUILD_BANK_MONEY_WITHDRAWN] = [this](network::Packet& packet) {
+        if (!packet.hasRemaining(4)) return;
+        guildBankData_.moneyLeft = static_cast<int32_t>(packet.readUInt32());
+        if (owner_.addonEventCallbackRef())
+            owner_.addonEventCallbackRef()("GUILDBANK_UPDATE_WITHDRAWMONEY", {});
     };
 
     // ---- Auction House ----
@@ -3486,6 +3499,9 @@ void InventoryHandler::openGuildBank(uint64_t guid) {
     }
     guildBankerGuid_ = guid;
     guildBankActiveTab_ = 0;
+    // Changes while it was shut went unseen. The balance did not: the guild's
+    // events carry it.
+    guildBankData_ = GuildBankData{.money = guildBankData_.money};
     // The window opens when the vault answers, not when it is asked.
     //
     // Raising it here meant any refusal - a guild the client thought the player
@@ -3497,11 +3513,25 @@ void InventoryHandler::openGuildBank(uint64_t guid) {
     // the server sends the tab list + contents (SMSG_GUILD_BANK_LIST). Without it
     // the follow-up query-tab is rejected and no bank list ever arrives, so the
     // window opened empty (or not at all).
-    if (owner_.getState() == WorldState::IN_WORLD && owner_.getSocket() && guid != 0) {
-        auto activate = GuildBankerActivatePacket::build(guid);
-        owner_.getSocket()->send(activate);
-    }
+    refreshGuildBankTabs();
     queryGuildBankTab(0);
+    refreshGuildBankRights();
+}
+
+void InventoryHandler::refreshGuildBankTabs() {
+    if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket() || guildBankerGuid_ == 0) return;
+    owner_.getSocket()->send(GuildBankerActivatePacket::build(guildBankerGuid_));
+}
+
+void InventoryHandler::refreshGuildBankRights() {
+    if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket() || guildBankerGuid_ == 0) return;
+    owner_.getSocket()->send(network::Packet(wireOpcode(Opcode::MSG_GUILD_PERMISSIONS)));
+    requestGuildBankMoneyLeft();
+}
+
+void InventoryHandler::requestGuildBankMoneyLeft() {
+    if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket() || guildBankerGuid_ == 0) return;
+    owner_.getSocket()->send(network::Packet(wireOpcode(Opcode::MSG_GUILD_BANK_MONEY_WITHDRAWN)));
 }
 
 void InventoryHandler::closeGuildBank() {
@@ -3548,6 +3578,20 @@ void InventoryHandler::guildBankWithdrawItem(uint8_t tabId, uint8_t bankSlot, ui
     owner_.getSocket()->send(packet);
 }
 
+void InventoryHandler::guildBankAutoStoreItem(uint8_t tabId, uint8_t bankSlot) {
+    if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket() || guildBankerGuid_ == 0) return;
+    owner_.getSocket()->send(
+        GuildBankSwapItemsPacket::buildAutoStore(guildBankerGuid_, tabId, bankSlot));
+}
+
+void InventoryHandler::guildBankMoveItem(uint8_t srcTab, uint8_t srcSlot, uint8_t destTab,
+                                         uint8_t destSlot, uint32_t splitCount) {
+    if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket() || guildBankerGuid_ == 0) return;
+    if (srcTab == destTab && srcSlot == destSlot) return;
+    owner_.getSocket()->send(GuildBankSwapItemsPacket::buildBankToBank(
+        guildBankerGuid_, srcTab, srcSlot, destTab, destSlot, splitCount));
+}
+
 void InventoryHandler::queryGuildBankText(uint8_t tabId) {
     if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket()) return;
     network::Packet p(wireOpcode(Opcode::MSG_QUERY_GUILD_BANK_TEXT));
@@ -3589,14 +3633,9 @@ void InventoryHandler::guildBankDepositFromInventory(uint8_t srcBag, uint8_t src
     // target slot - the first empty one in the tab the player is viewing, which
     // is what the retail client does on a right-click deposit.
     constexpr int kTabSlots = 98; // GUILD_BANK_MAX_SLOTS
-    std::array<bool, kTabSlots> occupied{};
-    for (const auto& slot : guildBankData_.tabItems) {
-        if (slot.itemEntry != 0 && slot.slotId < kTabSlots)
-            occupied[slot.slotId] = true;
-    }
     int freeSlot = -1;
     for (int s = 0; s < kTabSlots; ++s) {
-        if (!occupied[s]) { freeSlot = s; break; }
+        if (!guildBankData_.itemAt(guildBankActiveTab_, s)) { freeSlot = s; break; }
     }
     if (freeSlot < 0) {
         owner_.addSystemChatMessage("This guild bank tab is full.");
@@ -3608,12 +3647,16 @@ void InventoryHandler::guildBankDepositFromInventory(uint8_t srcBag, uint8_t src
 void InventoryHandler::setGuildBankMoney(uint64_t money) {
     if (guildBankData_.money == money) return;
     guildBankData_.money = money;
+    requestGuildBankMoneyLeft();
     if (owner_.addonEventCallbackRef())
         owner_.addonEventCallbackRef()("GUILDBANK_UPDATE_MONEY", {});
 }
 
 void InventoryHandler::handleGuildBankList(network::Packet& packet) {
-    if (!GuildBankListParser::parse(packet, guildBankData_)) return;
+    GuildBankList list;
+    if (!GuildBankListParser::parse(packet, list)) return;
+    if (guildBankOpen_ && list.money != guildBankData_.money) requestGuildBankMoneyLeft();
+    guildBankData_.apply(list);
     // Receiving the bank list means the banker accepted us - make sure the
     // window is shown even if the open path didn't (e.g. a server-initiated
     // refresh, or the banker guid arrived only with the list).
@@ -3621,11 +3664,8 @@ void InventoryHandler::handleGuildBankList(network::Packet& packet) {
         guildBankOpen_ = true;
         if (owner_.addonEventCallbackRef()) owner_.addonEventCallbackRef()("GUILDBANKFRAME_OPENED", {});
     }
-    // Each list is tagged with the tab it describes. Track it so the UI
-    // highlights the right tab and item withdraw/deposit target the tab the
-    // player is actually viewing (clicking a tab only sends a query - it never
-    // updated the active tab, so operations defaulted to tab 0).
-    guildBankActiveTab_ = guildBankData_.tabId;
+    // The tab being viewed is the interface's to choose, not the list's: a list
+    // also arrives for every tab another member touches.
     if (owner_.addonEventCallbackRef()) {
         // The three the panel listens for and this fired none of.
         //
@@ -3635,7 +3675,7 @@ void InventoryHandler::handleGuildBankList(network::Packet& packet) {
         // tab it had and never chose one. Only when a tab list actually
         // arrived: the event means the set of tabs changed, and a slot refresh
         // does not change it.
-        if (guildBankData_.tabsIncluded && !guildBankData_.tabs.empty()) {
+        if (list.tabsIncluded && !list.tabs.empty()) {
             owner_.addonEventCallbackRef()("GUILDBANK_UPDATE_TABS", {});
         }
         owner_.addonEventCallbackRef()("GUILDBANKBAGSLOTS_CHANGED", {});
@@ -3645,11 +3685,41 @@ void InventoryHandler::handleGuildBankList(network::Packet& packet) {
         owner_.addonEventCallbackRef()("GUILDBANK_UPDATE_MONEY", {});
         owner_.addonEventCallbackRef()("GUILDBANK_UPDATE_WITHDRAWMONEY", {});
     }
+    for (const auto& item : list.items) {
+        if (item.itemEntry != 0) owner_.ensureItemInfo(item.itemEntry);
+    }
+}
+
+void InventoryHandler::noteGuildBankItem(uint32_t itemId) {
+    if (!guildBankOpen_) return;
     for (const auto& tab : guildBankData_.tabs) {
         for (const auto& item : tab.items) {
-            if (item.itemEntry != 0) owner_.ensureItemInfo(item.itemEntry);
+            if (item.itemEntry == itemId) guildBankSlotsStale_ = true;
         }
     }
+    for (uint8_t tab = 0; tab < kGuildBankTabs; ++tab) {
+        for (const auto& entry : owner_.getGuildBankLog(tab)) {
+            if (entry.itemId == itemId) guildBankLogStale_ = true;
+        }
+    }
+}
+
+void InventoryHandler::noteGuildBankName(uint64_t guid) {
+    if (!guildBankOpen_) return;
+    // The money log follows the tabs' own.
+    for (uint8_t tab = 0; tab <= kGuildBankTabs; ++tab) {
+        for (const auto& entry : owner_.getGuildBankLog(tab)) {
+            if (entry.playerGuid == guid) guildBankLogStale_ = true;
+        }
+    }
+}
+
+void InventoryHandler::tickGuildBankRedraw() {
+    const bool slots = std::exchange(guildBankSlotsStale_, false);
+    const bool log = std::exchange(guildBankLogStale_, false);
+    if (!guildBankOpen_ || !owner_.addonEventCallbackRef()) return;
+    if (slots) owner_.addonEventCallbackRef()("GUILDBANKBAGSLOTS_CHANGED", {});
+    if (log) owner_.addonEventCallbackRef()("GUILDBANKLOG_UPDATE", {});
 }
 
 // ============================================================
@@ -4470,6 +4540,7 @@ void InventoryHandler::handleItemQueryResponse(network::Packet& packet) {
             owner_.addonEventCallbackRef()("GET_ITEM_INFO_RECEIVED",
                                            {std::to_string(data.entry)});
         }
+        noteGuildBankItem(data.entry);
 
         // The loot window's row for this item, which was drawn before the
         // item was known.

@@ -3260,6 +3260,12 @@ public:
     void withdrawGuildBankMoney(uint32_t amount);
     void guildBankWithdrawItem(uint8_t tabId, uint8_t bankSlot, uint8_t destBag,
                                uint8_t destSlot, uint32_t splitCount = 0);
+    void guildBankAutoStoreItem(uint8_t tabId, uint8_t bankSlot);
+    void guildBankMoveItem(uint8_t srcTab, uint8_t srcSlot, uint8_t destTab, uint8_t destSlot,
+                           uint32_t splitCount = 0);
+    void refreshGuildBankRights();
+    void refreshGuildBankTabs();
+    void noteGuildBankName(uint64_t guid);
     void guildBankDepositItem(uint8_t tabId, uint8_t bankSlot, uint8_t srcBag, uint8_t srcSlot);
     /// Rename a guild bank tab and pick its icon.
     void setGuildBankTabInfo(uint8_t tabId, const std::string& name, const std::string& icon);

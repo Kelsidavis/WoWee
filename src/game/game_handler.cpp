@@ -694,6 +694,7 @@ void GameHandler::updateTimers(float deltaTime) {
     // with the state it reads - this ticked a copy of its own that nothing
     // ever set, so the fallback never fired.
     if (inventoryHandler_) inventoryHandler_->tickLootMoneyFallback(deltaTime);
+    if (inventoryHandler_) inventoryHandler_->tickGuildBankRedraw();
 
     for (auto it = recentLootMoneyAnnounceCooldowns_.begin(); it != recentLootMoneyAnnounceCooldowns_.end();) {
         it->second -= deltaTime;
@@ -2074,6 +2075,28 @@ void GameHandler::guildBankWithdrawItem(uint8_t tabId, uint8_t bankSlot, uint8_t
                                         uint8_t destSlot, uint32_t splitCount) {
     if (inventoryHandler_) inventoryHandler_->guildBankWithdrawItem(tabId, bankSlot, destBag,
                                                                    destSlot, splitCount);
+}
+
+void GameHandler::guildBankAutoStoreItem(uint8_t tabId, uint8_t bankSlot) {
+    if (inventoryHandler_) inventoryHandler_->guildBankAutoStoreItem(tabId, bankSlot);
+}
+
+void GameHandler::guildBankMoveItem(uint8_t srcTab, uint8_t srcSlot, uint8_t destTab,
+                                    uint8_t destSlot, uint32_t splitCount) {
+    if (inventoryHandler_)
+        inventoryHandler_->guildBankMoveItem(srcTab, srcSlot, destTab, destSlot, splitCount);
+}
+
+void GameHandler::refreshGuildBankRights() {
+    if (inventoryHandler_) inventoryHandler_->refreshGuildBankRights();
+}
+
+void GameHandler::refreshGuildBankTabs() {
+    if (inventoryHandler_) inventoryHandler_->refreshGuildBankTabs();
+}
+
+void GameHandler::noteGuildBankName(uint64_t guid) {
+    if (inventoryHandler_) inventoryHandler_->noteGuildBankName(guid);
 }
 
 void GameHandler::guildBankDepositItem(uint8_t tabId, uint8_t bankSlot, uint8_t srcBag, uint8_t srcSlot) {

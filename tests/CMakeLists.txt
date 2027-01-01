@@ -136,6 +136,7 @@ set(TEST_PACKET_SOURCES
     ${CMAKE_SOURCE_DIR}/src/game/spline_packet.cpp
     ${CMAKE_SOURCE_DIR}/src/game/world_packets.cpp
     ${CMAKE_SOURCE_DIR}/src/game/world_packets_economy.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/guild_bank_data.cpp
     ${CMAKE_SOURCE_DIR}/src/game/world_packets_entity.cpp
     ${CMAKE_SOURCE_DIR}/src/game/world_packets_social.cpp
     ${CMAKE_SOURCE_DIR}/src/game/world_packets_world.cpp
@@ -1059,9 +1060,8 @@ wowee_add_packet_test(test_prewotlk_build_packets)
 wowee_add_packet_test(test_item_query_layout)
 
 # ── test_guild_bank_list ───────────────────────────────────────────────
-# SMSG_GUILD_BANK_LIST, whose tab-name block is optional and was gated on the
-# wrong condition - so a tab query that answered with the names attached had
-# every field after them read a block early, and the vault drew empty.
+# SMSG_GUILD_BANK_LIST, whose tab names come with the first tab only, and what
+# the tabs hold after a run of whole and partial lists.
 wowee_add_packet_test(test_guild_bank_list)
 
 # ── test_guild_event_money ─────────────────────────────────────────────
@@ -2794,6 +2794,7 @@ if(NOT ANDROID)
     target_sources(test_game_replay PRIVATE test_game_replay_heartbeat.cpp)
     target_sources(test_game_replay PRIVATE test_game_replay_transfer.cpp)
     target_sources(test_game_replay PRIVATE test_game_replay_npc_requests.cpp)
+    target_sources(test_game_replay PRIVATE test_game_replay_guild_bank.cpp)
 
     # Same complete client objects as game_replay: never replace client classes
     # with test implementations or copy an input-routing branch into a seam.

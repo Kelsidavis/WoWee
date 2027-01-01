@@ -847,31 +847,6 @@ static int lua_GetContainerItemPurchaseItem(lua_State* L) {
 // parsed here - showing what is held is the subset that can be stated
 // truthfully, and the tab was completely empty before.
 namespace {
-/// The guild bank item sitting in a tab and slot, or nullptr for an empty one.
-///
-/// Two bindings ask this, for the icon and for the hyperlink, and both had
-/// their own copy of the tab rule: the tab currently open is the one the
-/// server keeps up to date, and any other answers from whatever the last full
-/// update left behind. Tabs and slots are 1-based from Lua and 0-based here.
-const game::GuildBankItemSlot* guildBankItemAt(game::GameHandler* gh, int tab, int slot) {
-    if (!gh) return nullptr;
-    const auto& data = gh->getGuildBankData();
-
-    const std::vector<game::GuildBankItemSlot>* items = nullptr;
-    if (tab - 1 == data.tabId) {
-        items = &data.tabItems;
-    } else if (tab >= 1 && tab <= static_cast<int>(data.tabs.size())) {
-        items = &data.tabs[tab - 1].items;
-    }
-    if (!items) return nullptr;
-
-    for (const auto& entry : *items) {
-        if (entry.slotId + 1 == slot) return &entry;
-    }
-    return nullptr;
-}
-
-
 struct CurrencyRow {
     std::string name;
     uint32_t    itemId = 0;
@@ -922,19 +897,31 @@ const char* bankLogTypeName(uint8_t type) {
         case 2: case 5: return "withdraw";
         case 3: case 7: return "move";
         case 6:         return "repair";
-        case 9:         return "buytab";
+        case 9:         return "buyTab";
         default:        return "deposit";
     }
 }
 
-/// An item link for the log line, or nil when the entry carries no item -
-/// which is every money line, and nil is what the format string skips.
-void pushItemLinkOrNil(lua_State* L, game::GameHandler* gh, uint32_t itemId) {
+/// An item link for the log line. A number stands in for a name that has yet to
+/// arrive: the page formats the link unchecked, and nil ended it at that line.
+void pushLogItemLink(lua_State* L, game::GameHandler* gh, uint32_t itemId) {
     const auto* info = itemId ? gh->getItemInfo(itemId) : nullptr;
-    if (!info || info->name.empty()) { lua_pushnil(L); return; }
+    if (!info || info->name.empty()) {
+        const std::string link = game::itemChatLink(itemId, 1, "Item #" + std::to_string(itemId));
+        lua_pushstring(L, link.c_str());
+        return;
+    }
     const uint32_t quality = info->quality < 8 ? info->quality : 1u;
     const std::string link = game::itemChatLink(itemId, quality, info->name);
     lua_pushstring(L, link.c_str());
+}
+
+/// Who did it, or nil for a name that has yet to arrive, which the page prints
+/// as Unknown.
+void pushLogName(lua_State* L, game::GameHandler* gh, uint64_t guid) {
+    const std::string& name = gh->lookupName(guid);
+    if (name.empty()) lua_pushnil(L);
+    else lua_pushstring(L, name.c_str());
 }
 
 /// years, months, days, hours - each counted *ago*, which is how
@@ -1461,24 +1448,25 @@ static int lua_GetEquipmentSetItemIDs(lua_State* L) {
     return 1;
 }
 
+// An icon picker's answer as the server wants it: the name alone, from a
+// position in the list the picker shows. Empty for a position past the end.
+static std::string pickedIconName(lua_State* L, int iconIndex) {
+    auto* svc = getLuaServices(L);
+    if (!svc || !svc->listIconTextures || iconIndex < 1) return {};
+    const auto& icons = svc->listIconTextures();
+    if (iconIndex > static_cast<int>(icons.size())) return {};
+    const std::string& path = icons[static_cast<size_t>(iconIndex - 1)];
+    return path.substr(path.find_last_of("\\/") + 1);
+}
+
 // SaveEquipmentSet(name, iconIndex) - asks the server to keep it
 static int lua_SaveEquipmentSet(lua_State* L) {
     auto* gh = getGameHandler(L);
     const std::string name = luaL_optstring(L, 1, "");
     if (!gh || name.empty()) return 0;
 
-    // The icon arrives as a position in the same list the macro picker shows,
-    // and the server wants its name rather than its path.
-    std::string iconName = "INV_Misc_QuestionMark";
-    const int iconIndex = static_cast<int>(luaL_optnumber(L, 2, 0));
-    if (auto* svc = getLuaServices(L); svc && svc->listIconTextures && iconIndex >= 1) {
-        const auto& icons = svc->listIconTextures();
-        if (iconIndex <= static_cast<int>(icons.size())) {
-            const std::string& path = icons[static_cast<size_t>(iconIndex - 1)];
-            const size_t slash = path.find_last_of("\\/");
-            iconName = (slash == std::string::npos) ? path : path.substr(slash + 1);
-        }
-    }
+    std::string iconName = pickedIconName(L, static_cast<int>(luaL_optnumber(L, 2, 0)));
+    if (iconName.empty()) iconName = "INV_Misc_QuestionMark";
     // Overwriting one keeps its guid, which is how the server knows it is the
     // same set rather than a new one with the same name.
     const auto* existing = equipmentSetByName(gh, name);
@@ -3924,17 +3912,17 @@ void registerInventoryLuaAPI(lua_State* L) {
         }},
                 {"GetGuildBankWithdrawMoney", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
-            // -1 is the server saying "no limit", and the panel reads that as
-            // a number to compare against - a large one keeps the comparison
-            // true without pretending to a figure.
-            const int32_t w = gh ? gh->getGuildBankData().withdrawAmount : 0;
-            lua_pushnumber(L, w < 0 ? 100000000.0 : static_cast<double>(w));
+            // -1 is no limit, and both the panel and the merchant's repair
+            // tooltip test for it.
+            lua_pushnumber(L, gh ? gh->getGuildBankData().moneyLeft : 0);
             return 1;
         }},
                 {"CanWithdrawGuildBankMoney", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
-            const int32_t w = gh ? gh->getGuildBankData().withdrawAmount : 0;
-            lua_pushboolean(L, (w != 0) ? 1 : 0);
+            // GR_RIGHT_WITHDRAW_GOLD. The repair right is a separate one.
+            constexpr uint32_t kWithdrawGold = 0x00080000u;
+            lua_pushboolean(L, gh && gh->getGuildBankData().moneyLeft != 0 &&
+                               (gh->getGuildBankData().rankRights & kWithdrawGold) ? 1 : 0);
             return 1;
         }},
                 {"GetCurrentGuildBankTab", [](lua_State* L) -> int {
@@ -3973,7 +3961,8 @@ void registerInventoryLuaAPI(lua_State* L) {
                 {"GetGuildBankTabInfo", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
             const int tab = static_cast<int>(luaL_optnumber(L, 1, 0));
-            const auto* tabs = gh ? &gh->getGuildBankData().tabs : nullptr;
+            const auto* bank = gh ? &gh->getGuildBankData() : nullptr;
+            const auto* tabs = bank ? &bank->tabs : nullptr;
             // A tab the guild has not bought answers as an empty tab rather
             // than as one nil, and the difference is a raise.
             //
@@ -3999,11 +3988,29 @@ void registerInventoryLuaAPI(lua_State* L) {
             }
             const auto& t = (*tabs)[tab - 1];
             lua_pushstring(L, t.tabName.c_str());
-            lua_pushstring(L, t.tabIcon.c_str());
-            lua_pushboolean(L, 1);   // viewable: it was sent, so it is
-            lua_pushboolean(L, 1);   // canDeposit
-            lua_pushnumber(L, 0);
-            lua_pushnumber(L, 0);
+            // The server keeps the icon's name alone. Lower case, as the icon
+            // picker lists them, which finds the current one by comparing.
+            std::string icon = t.tabIcon;
+            if (!icon.empty() && icon.find('\\') == std::string::npos) {
+                std::transform(icon.begin(), icon.end(), icon.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                icon = "Interface\\Icons\\" + icon;
+            }
+            lua_pushstring(L, icon.c_str());
+
+            const size_t i = static_cast<size_t>(tab) - 1;
+            const bool known = bank->rightsKnown && i < bank->tabRights.size();
+            const int32_t left = i < bank->withdrawalsLeft.size() ? bank->withdrawalsLeft[i] : 0;
+            // The day's allowance is in the roster, by rank. What is left of it
+            // stands in until the roster has come.
+            double perDay = left;
+            const auto& ranks = gh->getGuildRoster().ranks;
+            if (known && bank->rankId < ranks.size())
+                perDay = static_cast<int32_t>(ranks[bank->rankId].bankTabSlotsPerDay[i]);
+            lua_pushboolean(L, !known || (bank->tabRights[i] & 0x01u) ? 1 : 0);   // view
+            lua_pushboolean(L, !known || (bank->tabRights[i] & 0x02u) ? 1 : 0);   // deposit
+            lua_pushnumber(L, perDay);
+            lua_pushnumber(L, left);
             return 6;
         }},
                 // GetGuildBankItemInfo(tab, slot) → texture, count, locked
@@ -4012,7 +4019,7 @@ void registerInventoryLuaAPI(lua_State* L) {
             const int tab  = static_cast<int>(luaL_optnumber(L, 1, 0));
             const int slot = static_cast<int>(luaL_optnumber(L, 2, 0));
             if (!gh) return luaReturnNil(L);
-            const auto* found = guildBankItemAt(gh, tab, slot);
+            const auto* found = gh->getGuildBankData().itemAt(tab - 1, slot - 1);
             if (!found) return luaReturnNil(L);   // empty slot
             const auto& it = *found;
             gh->ensureItemInfo(it.itemEntry);
@@ -4031,7 +4038,7 @@ void registerInventoryLuaAPI(lua_State* L) {
             const int tab  = static_cast<int>(luaL_optnumber(L, 1, 0));
             const int slot = static_cast<int>(luaL_optnumber(L, 2, 0));
             if (!gh) return luaReturnNil(L);
-            const auto* found = guildBankItemAt(gh, tab, slot);
+            const auto* found = gh->getGuildBankData().itemAt(tab - 1, slot - 1);
             if (!found) return luaReturnNil(L);   // empty slot
             const auto& it = *found;
             gh->ensureItemInfo(it.itemEntry);
@@ -4046,11 +4053,6 @@ void registerInventoryLuaAPI(lua_State* L) {
             lua_pushstring(L, link.c_str());
             return 1;
         }},
-                // Moving an item within the bank needs a cursor that can hold
-                // a guild bank slot, which this client does not model - the
-                // withdraw and deposit packets move an item straight to or
-                // from a bag. AutoStoreGuildBankItem does that and works;
-                // these two say nothing rather than half-moving something.
                 {"CloseGuildBankFrame", [](lua_State* L) -> int {
             if (auto* gh = getGameHandler(L)) gh->closeGuildBank();
             return 0;
@@ -4071,10 +4073,8 @@ void registerInventoryLuaAPI(lua_State* L) {
             auto* gh = getGameHandler(L);
             const int tab  = static_cast<int>(luaL_optnumber(L, 1, 1));
             const int slot = static_cast<int>(luaL_optnumber(L, 2, 1));
-            // Destination 0,0 lets the server pick the first free bag slot,
-            // which is what "auto store" means.
-            if (gh) gh->guildBankWithdrawItem(static_cast<uint8_t>(tab - 1),
-                                              static_cast<uint8_t>(slot - 1), 0, 0);
+            if (gh) gh->guildBankAutoStoreItem(static_cast<uint8_t>(tab - 1),
+                                               static_cast<uint8_t>(slot - 1));
             return 0;
         }},
                 // Rank *is* in what this client parses - the roster carries a
@@ -4162,8 +4162,8 @@ void registerInventoryLuaAPI(lua_State* L) {
             const auto& e = log[static_cast<size_t>(index) - 1];
 
             lua_pushstring(L, bankLogTypeName(e.type));
-            lua_pushstring(L, gh->lookupName(e.playerGuid).c_str());
-            pushItemLinkOrNil(L, gh, e.itemId);
+            pushLogName(L, gh, e.playerGuid);
+            pushLogItemLink(L, gh, e.itemId);
             lua_pushnumber(L, e.count);
             lua_pushnumber(L, tab);                  // the tab it happened on
             lua_pushnumber(L, e.otherTab + 1);       // and the one it moved to
@@ -4180,7 +4180,7 @@ void registerInventoryLuaAPI(lua_State* L) {
             const auto& e = log[static_cast<size_t>(index) - 1];
 
             lua_pushstring(L, bankLogTypeName(e.type));
-            lua_pushstring(L, gh->lookupName(e.playerGuid).c_str());
+            pushLogName(L, gh, e.playerGuid);
             lua_pushnumber(L, e.count);              // copper
             pushTimeAgo(L, e.secondsAgo);
             return 7;
@@ -4261,9 +4261,14 @@ void registerInventoryLuaAPI(lua_State* L) {
             auto* gh = getGameHandler(L);
             const int tab = static_cast<int>(luaL_optnumber(L, 1, 0));
             const char* name = luaL_optstring(L, 2, "");
-            const char* icon = luaL_optstring(L, 3, "");
-            if (gh && tab >= 1)
+            // No position means the icon was left as it is.
+            std::string icon = pickedIconName(L, static_cast<int>(luaL_optnumber(L, 3, 0)));
+            if (gh && tab >= 1) {
+                const auto& tabs = gh->getGuildBankData().tabs;
+                if (icon.empty() && tab <= static_cast<int>(tabs.size()))
+                    icon = tabs[static_cast<size_t>(tab) - 1].tabIcon;
                 gh->setGuildBankTabInfo(static_cast<uint8_t>(tab - 1), name, icon);
+            }
             return 0;
         }},
                 // What the next tab costs, in copper, or nil once all six are

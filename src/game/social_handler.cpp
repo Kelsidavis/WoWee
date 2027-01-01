@@ -2813,6 +2813,22 @@ void SocialHandler::handleGuildEvent(network::Packet& packet) {
         }
     }
 
+    // The bank's tabs and this member's rights in them are not in the event
+    // either. Both ask only while the bank is open.
+    switch (data.eventType) {
+        case GuildEvent::BANK_TAB_PURCHASED:
+        case GuildEvent::BANK_TAB_UPDATED:
+            owner_.refreshGuildBankTabs();
+            break;
+        case GuildEvent::PROMOTION:
+        case GuildEvent::DEMOTION:
+        case GuildEvent::RANK_UPDATED:
+            owner_.refreshGuildBankRights();
+            break;
+        default:
+            break;
+    }
+
     // A new tabard is in the guild query, not the roster, so it is the query
     // that has to be asked again for the emblem to change.
     if (data.eventType == GuildEvent::TABARD_CHANGED) {
@@ -5338,6 +5354,8 @@ void SocialHandler::handleGuildBankLog(network::Packet& packet) {
         if (!packet.hasRemaining(4)) break;
         e.secondsAgo = packet.readUInt32();
         if (e.itemId) owner_.ensureItemInfo(e.itemId);
+        if (e.playerGuid && owner_.lookupName(e.playerGuid).empty())
+            owner_.queryPlayerName(e.playerGuid);
         log.push_back(e);
     }
     packet.skipAll();

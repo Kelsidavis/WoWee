@@ -698,6 +698,7 @@ set(WOWEE_SOURCES
     src/game/world_packets_entity.cpp
     src/game/world_packets_world.cpp
     src/game/world_packets_economy.cpp
+    src/game/guild_bank_data.cpp
     src/game/spline_packet.cpp
     src/game/shapeshift_forms.cpp
     src/game/calendar_data.cpp

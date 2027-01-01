@@ -2,6 +2,7 @@
 #include "game/packet_parsers.hpp"
 #include "game/opcodes.hpp"
 #include "game/character.hpp"
+#include "game/game_utils.hpp"
 #include "auth/crypto.hpp"
 #include "core/logger.hpp"
 #include <algorithm>
@@ -435,39 +436,63 @@ network::Packet GuildBankWithdrawMoneyPacket::build(uint64_t guid, uint32_t amou
     return p;
 }
 
-// CMSG_GUILD_BANK_SWAP_ITEMS (3.3.5a). The first byte selects the code path:
-//   bankToBank != 0 → move within the guild bank (two tabs); NOT used here.
-//   bankToBank == 0 → transfer between the guild bank and player inventory.
-// For the inventory path the server reads:
-//   u8 tabId, u8 slotId, u32 itemEntry, u8 autoStore
-//   if autoStore: u32 count, u8 (toChar, forced 1), u32 (0)   → bank→char auto
-//   else:         u8 playerBag, u8 playerSlot, u8 toChar, u32 splitedAmount
+// CMSG_GUILD_BANK_SWAP_ITEMS. The first byte selects the code path:
+//   bankToBank != 0 → u8 destTab, u8 destSlot, u32 item, u8 srcTab, u8 srcSlot,
+//                     u32 item, u8 autoStore, count
+//   bankToBank == 0 → u8 tabId, u8 slotId, u32 item, u8 autoStore, then
+//     if autoStore: count, u8 toChar (1), a zero             → any free bag slot
+//     else:         u8 playerBag, u8 playerSlot, u8 toChar, count
 // toChar: 1 = bank→character (withdraw), 0 = character→bank (deposit).
-// The old builder omitted toChar, wrote splitCount as a mid-packet u8, and the
-// deposit variant set bankToBank=1 - so item transfers were silently dropped.
+// Counts are four bytes in 3.3.5 and one in 2.4.3. The server ignores the items.
+namespace {
+network::Packet beginGuildBankSwap(uint64_t guid, bool bankToBank, uint8_t tab, uint8_t slot) {
+    network::Packet p(wireOpcode(Opcode::CMSG_GUILD_BANK_SWAP_ITEMS));
+    p.writeUInt64(guid);
+    p.writeUInt8(bankToBank ? 1 : 0);
+    p.writeUInt8(tab);
+    p.writeUInt8(slot);
+    p.writeUInt32(0);
+    return p;
+}
+
+void writeGuildBankCount(network::Packet& p, uint32_t count) {
+    if (isPreWotlk()) p.writeUInt8(static_cast<uint8_t>(count));
+    else p.writeUInt32(count);
+}
+}  // namespace
+
+network::Packet GuildBankSwapItemsPacket::buildAutoStore(uint64_t guid, uint8_t tabId,
+                                                         uint8_t bankSlot) {
+    network::Packet p = beginGuildBankSwap(guid, false, tabId, bankSlot);
+    p.writeUInt8(1);           // autoStore
+    writeGuildBankCount(p, 0);
+    p.writeUInt8(1);           // toChar
+    writeGuildBankCount(p, 0);
+    return p;
+}
+
+network::Packet GuildBankSwapItemsPacket::buildBankToBank(uint64_t guid, uint8_t srcTab,
+                                                          uint8_t srcSlot, uint8_t destTab,
+                                                          uint8_t destSlot, uint32_t splitCount) {
+    network::Packet p = beginGuildBankSwap(guid, true, destTab, destSlot);
+    p.writeUInt8(srcTab);
+    p.writeUInt8(srcSlot);
+    p.writeUInt32(0);
+    p.writeUInt8(0);           // autoStore
+    writeGuildBankCount(p, splitCount);
+    return p;
+}
+
 network::Packet GuildBankSwapItemsPacket::buildBankToInventory(
     uint64_t guid, uint8_t tabId, uint8_t bankSlot,
     uint8_t destBag, uint8_t destSlot, uint32_t splitCount)
 {
-    network::Packet p(wireOpcode(Opcode::CMSG_GUILD_BANK_SWAP_ITEMS));
-    p.writeUInt64(guid);
-    p.writeUInt8(0);          // bankToBank = 0 (involves player inventory)
-    p.writeUInt8(tabId);
-    p.writeUInt8(bankSlot);
-    p.writeUInt32(0);         // itemEntry (server ignores)
-    if (destBag == 0xFF) {
-        // Let the server drop the item into the first free inventory slot.
-        p.writeUInt8(1);      // autoStore = 1
-        p.writeUInt32(splitCount); // count (0 = whole stack)
-        p.writeUInt8(1);      // toChar = 1 (bank → character)
-        p.writeUInt32(0);     // trailing, always 0
-    } else {
-        p.writeUInt8(0);      // autoStore = 0
-        p.writeUInt8(destBag);   // playerBag
-        p.writeUInt8(destSlot);  // playerSlot
-        p.writeUInt8(1);      // toChar = 1 (withdraw)
-        p.writeUInt32(splitCount); // splitedAmount
-    }
+    network::Packet p = beginGuildBankSwap(guid, false, tabId, bankSlot);
+    p.writeUInt8(0);           // autoStore
+    p.writeUInt8(destBag);
+    p.writeUInt8(destSlot);
+    p.writeUInt8(1);           // toChar
+    writeGuildBankCount(p, splitCount);
     return p;
 }
 
@@ -475,39 +500,44 @@ network::Packet GuildBankSwapItemsPacket::buildInventoryToBank(
     uint64_t guid, uint8_t tabId, uint8_t bankSlot,
     uint8_t srcBag, uint8_t srcSlot, uint32_t splitCount)
 {
-    network::Packet p(wireOpcode(Opcode::CMSG_GUILD_BANK_SWAP_ITEMS));
-    p.writeUInt64(guid);
-    p.writeUInt8(0);          // bankToBank = 0 (involves player inventory)
-    p.writeUInt8(tabId);
-    p.writeUInt8(bankSlot);   // destination slot within the tab
-    p.writeUInt32(0);         // itemEntry
-    p.writeUInt8(0);          // autoStore = 0
-    p.writeUInt8(srcBag);     // playerBag
-    p.writeUInt8(srcSlot);    // playerSlot
-    p.writeUInt8(0);          // toChar = 0 (character → bank = deposit)
-    p.writeUInt32(splitCount); // splitedAmount
+    network::Packet p = beginGuildBankSwap(guid, false, tabId, bankSlot);
+    p.writeUInt8(0);           // autoStore
+    p.writeUInt8(srcBag);
+    p.writeUInt8(srcSlot);
+    p.writeUInt8(0);           // toChar
+    writeGuildBankCount(p, splitCount);
     return p;
 }
 
-bool GuildBankListParser::parse(network::Packet& packet, GuildBankData& data) {
+bool GuildPermissionsParser::parse(network::Packet& packet, GuildBankData& data) {
+    // Rank, rights, gold per day, tabs bought, then rights and stacks left for
+    // each of the six tabs whatever the guild owns. The gold is a day's
+    // allowance, not what is left of it: MSG_GUILD_BANK_MONEY_WITHDRAWN says that.
+    if (!packet.hasRemaining(13 + kGuildBankTabs * 8)) return false;
+    data.rankId = packet.readUInt32();
+    data.rankRights = packet.readUInt32();
+    packet.readUInt32();
+    packet.readUInt8();
+    for (std::size_t i = 0; i < kGuildBankTabs; ++i) {
+        data.tabRights[i] = packet.readUInt32();
+        data.withdrawalsLeft[i] = static_cast<int32_t>(packet.readUInt32());
+    }
+    data.rightsKnown = true;
+    return true;
+}
+
+bool GuildBankListParser::parse(network::Packet& packet, GuildBankList& data) {
     if (!packet.hasRemaining(14)) return false;
 
     data.money = packet.readUInt64();
     data.tabId = packet.readUInt8();
-    data.withdrawAmount = static_cast<int32_t>(packet.readUInt32());
-    uint8_t fullUpdate = packet.readUInt8();
-    data.tabsIncluded = (fullUpdate != 0);
+    data.withdrawalsLeft = static_cast<int32_t>(packet.readUInt32());
+    data.wholeTab = packet.readUInt8() != 0;
 
-    // The flag alone decides it. GuildBankQueryResults::Write - which does gate
-    // the tab list on `!Tab && FullUpdate` - is Cataclysm's packet; 3.3.5 and
-    // 2.4.3 send it from Guild::SendBankList under `withTabInfo` and nothing
-    // else, whichever tab the list describes.
-    //
-    // The extra test cost the tabs on any server that answers a tab query with
-    // the names attached: the block is on the wire, this skipped it, and every
-    // field after it was then read one block early - the item count out of the
-    // tab count, the items out of the names.
-    if (fullUpdate) {
+    // The names come with the first tab only. TrinityCore and AzerothCore set the
+    // flag on every tab they send whole, and CMaNGOS on the first tab's names.
+    data.tabsIncluded = data.wholeTab && data.tabId == 0;
+    if (data.tabsIncluded) {
         if (!packet.hasRemaining(1)) {
             LOG_WARNING("GuildBankListParser: truncated before tabCount");
             data.tabs.clear();
@@ -537,12 +567,12 @@ bool GuildBankListParser::parse(network::Packet& packet, GuildBankData& data) {
 
     if (!packet.hasRemaining(1)) {
         LOG_WARNING("GuildBankListParser: truncated before numSlots");
-        data.tabItems.clear();
+        data.items.clear();
         return true;
     }
 
     uint8_t numSlots = packet.readUInt8();
-    data.tabItems.clear();
+    data.items.clear();
     for (uint8_t i = 0; i < numSlots; ++i) {
         // Validate minimum bytes before reading slot (slotId(1) + itemEntry(4) = 5)
         if (!packet.hasRemaining(5)) {
@@ -593,7 +623,7 @@ bool GuildBankListParser::parse(network::Packet& packet, GuildBankData& data) {
                 packet.readUInt32();  // socket enchantment
             }
         }
-        data.tabItems.push_back(slot);
+        data.items.push_back(slot);
     }
     return true;
 }

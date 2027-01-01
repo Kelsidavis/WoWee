@@ -2936,6 +2936,8 @@ void EntityController::handleNameQueryResponse(network::Packet& packet) {
             player->setName(data.name);
         }
 
+        owner_.noteGuildBankName(data.guid);
+
         // Backfill chat history entries that arrived before we knew the name.
         if (owner_.getChatHandler()) {
             for (auto& msg : owner_.getChatHandler()->getChatHistory()) {
