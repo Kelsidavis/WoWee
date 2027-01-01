@@ -33,6 +33,8 @@
 
 - A character falling past a gap lands on the floors further down, where it could drop through them once the client had seen the ground below
 
+- Walking or riding off a high edge of a building falls, or flies on with a flying mount, where the character sank to the floor below at a steady pace. A mount flying level over such an edge is no longer set down (#239)
+
 - A character teleported to another continent off a ship can move there. The client kept them still until the ship appeared, which it never did (#248)
 
 - On TrinityCore a character moves again after the server takes control away and gives it back, as fear and mind control do. The client now names the character it moves each time, where the server dropped its movement until the next login (#248)

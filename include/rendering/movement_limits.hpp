@@ -262,6 +262,18 @@ glm::vec3 flightStepUnderCeiling(CastFn&& cast, const glm::vec3& from, const glm
     return !floorZ || serverZ - *floorZ > kStandingSlack;
 }
 
+/// The height to hold a character at for one more frame when the floor beside a
+/// structure is suddenly far below, which may be a ray that missed the structure.
+/// `holdTopZ` is where the hold began. Nothing once it has sunk further than a
+/// step: the structure could not be stepped back onto, so the drop is real.
+[[nodiscard]] inline std::optional<float> structureHold(float lastGroundZ, float holdTopZ) {
+    constexpr float kSinkPerFrame = 0.20f;
+    constexpr float kRounding = 0.01f;
+    const float heldZ = lastGroundZ - kSinkPerFrame;
+    if (holdTopZ - heldZ > kMaxStepUp + kRounding) return std::nullopt;
+    return heldZ;
+}
+
 /// Whether a player who may fly and has lost the ground takes off rather than
 /// falls: riding off a ledge is flying on from it. `floorZ` is the floor below,
 /// or nothing when none has been found for longer than a seam between floors.

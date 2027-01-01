@@ -1562,7 +1562,10 @@ void CameraController::groundFollowedCharacter(float deltaTime, FrameInput& f,
         // Structure continuity guard: if a floor query suddenly jumps far below
         // recent support while near dock/bridge geometry, keep a conservative
         // support height to avoid dropping through sparse collision seams.
-        if (groundH && hasRealGround_ && nearStructureSpace && !f.nowJump) {
+        // Not in flight, where there is no support to keep.
+        std::optional<float> heldZ;
+        if (groundH && hasRealGround_ && nearStructureSpace && !f.nowJump &&
+            !isFlightAirborne()) {
             float dropFromLast = lastGroundZ - *groundH;
             // Only reject the lower sample while the feet are still up near
             // lastGroundZ - that is the transient bad-ramp case this guard is
@@ -1577,7 +1580,9 @@ void CameraController::groundFollowedCharacter(float deltaTime, FrameInput& f,
             // through so lastGroundZ can follow the player down onto it.
             if (dropFromLast > 1.0f && verticalVelocity > -6.0f &&
                 targetPos.z > lastGroundZ - 0.20f) {
-                *groundH = std::max(*groundH, lastGroundZ - 0.20f);
+                if (!structureHoldTopZ_) structureHoldTopZ_ = lastGroundZ;
+                heldZ = movement::structureHold(lastGroundZ, *structureHoldTopZ_);
+                if (heldZ) groundH = heldZ;
             }
         }
 
@@ -1914,6 +1919,9 @@ void CameraController::groundFollowedCharacter(float deltaTime, FrameInput& f,
                 }
             }
         }
+
+        // A floor found by the passes since is real support, and ends the hold.
+        if (!heldZ || groundH != heldZ) structureHoldTopZ_.reset();
 
         if (groundH) {
             hasRealGround_ = true;

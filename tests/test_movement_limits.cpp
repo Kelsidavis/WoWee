@@ -276,6 +276,21 @@ TEST_CASE("Riding a flying mount off a ledge flies on from it", "[movement][flig
     CHECK_FALSE(ledgeTakesOff(53.0f, 52.0f, 0.5f));   // a drop to step down
 }
 
+TEST_CASE("A missed floor is held for a step, and a real drop is let go", "[movement]") {
+    using wowee::rendering::movement::kMaxStepUp;
+    using wowee::rendering::movement::structureHold;
+    CHECK(structureHold(112.4f, 112.4f) == Catch::Approx(112.2f));
+    // Off a tower, each held frame becoming the next one's last ground.
+    float ground = 112.4f;
+    int frames = 0;
+    while (const auto held = structureHold(ground, 112.4f)) {
+        ground = *held;
+        REQUIRE(++frames < 10);
+    }
+    CHECK(frames == 3);
+    CHECK(112.4f - ground <= kMaxStepUp + 0.01f);
+}
+
 TEST_CASE("A fall looks for its floor from the feet", "[movement]") {
     using wowee::rendering::movement::fallProbeTop;
     // Dalaran: 426.96 seen through a gap, a floor at 562.14, the feet above it.

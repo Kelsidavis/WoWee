@@ -736,6 +736,9 @@ private:
     /// range plays as a landing, so a mounted player crossing a field looked to
     /// everyone else like one landing over and over.
     float airborneSeconds_ = 0.0f;
+    /// Where the hold on a structure's last floor began - see
+    /// movement::structureHold. Empty when nothing is being held.
+    std::optional<float> structureHoldTopZ_;
     bool wasAscending_ = false;   // Space held while flyingActive_
     bool wasDescending_ = false;  // X held while flyingActive_
     /// True while the tile under a position has not finished streaming, which
