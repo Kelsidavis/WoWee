@@ -1341,3 +1341,19 @@ TEST_CASE("every other handler keeps its named arguments", "[framexml][emit]") {
     REQUIRE(has(r.lua, ":SetScript(\"OnUpdate\", function(self, elapsed, ...)"));
     REQUIRE_FALSE(has(r.lua, "local arg1"));
 }
+
+TEST_CASE("a top-level frame is created under its template's parent", "[framexml][emit]") {
+    // Blizzard_RaidUI's eight groups say nothing of a parent; RaidGroupTemplate
+    // says RaidFrame (#240).
+    XmlNode root = parseOrFail(
+        "<Ui><Frame name=\"GroupTemplate\" parent=\"Panel\" virtual=\"true\"/>"
+        "<Frame name=\"Derived\" inherits=\"GroupTemplate\" virtual=\"true\"/>"
+        "<Frame name=\"Group1\" inherits=\"Derived\"/>"
+        "<Frame name=\"Named\" parent=\"Other\" inherits=\"GroupTemplate\"/></Ui>");
+    const EmitResult r = emitFrameXml(root);
+    CHECK(has(r.lua, "__WoweeTemplateParents[\"GroupTemplate\"] = \"Panel\""));
+    CHECK(has(r.lua, "__WoweeTemplateBases[\"Derived\"] = \"GroupTemplate\""));
+    CHECK(has(r.lua, "__WoweeTemplateParent(\"Derived\") or UIParent"));
+    CHECK_FALSE(has(r.lua, "\"Group1\", UIParent"));
+    CHECK(has(r.lua, "\"Named\", Other"));
+}

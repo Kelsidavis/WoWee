@@ -812,6 +812,12 @@ struct Emitter {
                 line("__WoweeTemplateInherits[" + quote(name) + "] = " +
                      quote(node.name + "," + node.attrOr("inherits", "")));
             }
+            if (const std::string* par = node.attr("parent"); par && !par->empty()) {
+                line("__WoweeTemplateParents[" + quote(name) + "] = " + quote(*par));
+            }
+            if (const std::string* bases = node.attr("inherits")) {
+                line("__WoweeTemplateBases[" + quote(name) + "] = " + quote(*bases));
+            }
             line("__WoweeTemplates[" + quote(name) + "] = function(self)");
             line("local __w = {}");
             // Whether this frame arrived with a parent, read before any
@@ -873,9 +879,18 @@ struct Emitter {
                 if (rawName == n) { detached = true; break; }
             }
         }
-        const std::string parentArg = node.attr("parent")
+        std::string parentArg = node.attr("parent")
             ? *node.attr("parent")
             : (parentVar.empty() ? (detached ? "nil" : "UIParent") : parentVar);
+        // A top-level frame with no parent of its own takes its template's, and
+        // has to be created under it: by the time the template is applied it
+        // would already be UIParent's. Blizzard_RaidUI's groups get RaidFrame
+        // this way, and stood on the screen without it.
+        if (const std::string* inherits = node.attr("inherits");
+            inherits && parentVar.empty() && !node.attr("parent") && !detached) {
+            parentArg = nextVar();
+            line(parentArg + " = __WoweeTemplateParent(" + quote(*inherits) + ") or UIParent");
+        }
         // Through nameArg, the same as regions: inside a template a child named
         // $parentScrollBar has to work out its name when the template is
         // replayed, because the frame it belongs to is not known until then.
