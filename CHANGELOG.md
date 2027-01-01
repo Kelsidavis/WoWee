@@ -29,6 +29,16 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Things behind a wall, a floor or a ceiling of a building can no longer be pointed at, selected or used through it (#247)
+
+- The world map opens on the current zone in Eversong Woods, Ghostlands, Silvermoon City and on the Isle of Quel'Danas, where it opened on the world or on Outland (#244)
+
+- Closing the window logs the character out first. In an inn or a city they leave the world at once; elsewhere, or if the server does not answer within a second, the window closes as before (#243)
+
+- The chat messages for screenshots and recordings show the home folder as `~`, as the log does, and with it no account name (#242)
+
+- The raid groups no longer stand on the screen after joining a raid. They are part of the raid panel again and open and close with it (#240)
+
 - A flying mount that lands somewhere high flies on when it rides off the edge, where it fell with its wings folded until space was pressed (#239)
 
 - NPCs that ride a mount are drawn on it, as other players are, on every expansion. The mount follows its rider, walks, runs or flies with them and goes when they dismount (#235)
