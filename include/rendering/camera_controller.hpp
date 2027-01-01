@@ -546,6 +546,17 @@ public:
         return std::clamp(kMinCamClearance - clearance, 0.0f, kMaxLift);
     }
 
+    /// How much of the followed character to draw with the camera `distance`
+    /// yards from the line through its body: all of it, until the near plane is
+    /// about to cut into it and show it from the inside.
+    [[nodiscard]] static float characterFadeFor(float distance, float characterHeight,
+                                                float nearPlane) {
+        constexpr float kBodyRadiusPerHeight = 0.2f;
+        constexpr float kFadeLength = 0.5f;
+        const float gone = nearPlane + characterHeight * kBodyRadiusPerHeight;
+        return std::clamp((distance - gone) / kFadeLength, 0.0f, 1.0f);
+    }
+
     /// The pivot for whoever is being followed right now.
     [[nodiscard]] float followedPivotHeight() const {
         return pivotHeightFor(pivotHeight_, followedHeight_, followedHeadZ_);

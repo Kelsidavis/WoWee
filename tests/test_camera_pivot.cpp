@@ -167,3 +167,23 @@ TEST_CASE("looking up puts the camera near the ground, and lifts it") {
     CHECK(CameraController::terrainPivotLift(pivotZ, -0.4f, 1.0f, 0.0f)
           == Catch::Approx(0.0f).margin(0.001f));
 }
+
+TEST_CASE("the character fades before the near plane cuts into it", "[camera]") {
+    constexpr float kNear = 0.5f;
+    // A night elf with its helmet on, and a gnome.
+    for (const float height : {2.56f, 1.3f}) {
+        INFO("height " << height);
+        const float bodyRadius = height * 0.2f;
+        CHECK(CameraController::characterFadeFor(3.0f, height, kNear) == 1.0f);
+        CHECK_THAT(CameraController::characterFadeFor(kNear + bodyRadius, height, kNear),
+                   WithinAbs(0.0, 1e-5));
+        CHECK(CameraController::characterFadeFor(0.1f, height, kNear) == 0.0f);
+
+        float last = 0.0f;
+        for (float d = 0.0f; d < 2.0f; d += 0.05f) {
+            const float fade = CameraController::characterFadeFor(d, height, kNear);
+            CHECK(fade >= last);
+            last = fade;
+        }
+    }
+}

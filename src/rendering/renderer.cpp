@@ -2006,6 +2006,12 @@ void Renderer::update(float deltaTime) {
         if ((cameraController->isThirdPerson() && !cameraController->isFirstPersonView()) || (animationController_ && animationController_->isTaxiFlight())) {
             characterRenderer->setInstanceVisible(characterInstanceId, true);
         }
+        // Set by the camera that follows on foot, and nobody's to undo once
+        // another one has taken over.
+        if (!cameraController->isThirdPerson() ||
+            (animationController_ && animationController_->isTaxiFlight())) {
+            characterRenderer->setInstanceCameraFade(characterInstanceId, 1.0f);
+        }
     }
 
     // Resolve WMO containment before weather and ambience consume it. Server

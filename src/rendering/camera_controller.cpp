@@ -2543,6 +2543,19 @@ void CameraController::updateOrbitCamera(float deltaTime, FrameInput& f,
         bool shouldHidePlayer = isFirstPersonView();
         characterRenderer->setInstanceVisible(playerInstanceId, !shouldHidePlayer);
 
+        // A wall behind the player pushes the camera into them, whatever the
+        // zoom. Measured to the body, not to the pivot: looking up from the
+        // ground brings the camera to the legs.
+        if (followedHeight_ > 0.0f) {
+            const float feet = targetPos.z + mountedOffset;
+            const glm::vec3 nearest(targetPos.x, targetPos.y,
+                                    std::clamp(smoothedCamPos.z, feet, feet + followedHeight_));
+            characterRenderer->setInstanceCameraFade(
+                playerInstanceId,
+                characterFadeFor(glm::distance(smoothedCamPos, nearest), followedHeight_,
+                                 camera->getNearPlane()));
+        }
+
         // Note: the Renderer's CharAnimState machine drives player character animations
         // (Run, Walk, Jump, Swim, etc.) - no additional animation driving needed here.
     }

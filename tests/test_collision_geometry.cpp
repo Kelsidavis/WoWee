@@ -355,3 +355,35 @@ TEST_CASE("only the part of a face at the body's height counts", "[collision][do
                                      {0, 5, 1.5f}, 0.5f, 1.0f, 2.0f));
     CHECK(over == glm::vec3(0, 2, 0));
 }
+
+TEST_CASE("a table hardly taller than a step stops a body from every side", "[collision]") {
+    // Dalaran's round tavern table as it stands there (#257): twelve sides that
+    // lean in a little, 1.12 yards to the edge of the top.
+    std::vector<std::array<glm::vec3, 3>> faces;
+    constexpr int kSides = 12;
+    const auto corner = [](int i, float radius, float z) {
+        const float turn = 6.2831853f * static_cast<float>(i) / kSides;
+        return glm::vec3(std::cos(turn) * radius, std::sin(turn) * radius, z);
+    };
+    for (int i = 0; i < kSides; ++i) {
+        const glm::vec3 a0 = corner(i, 1.95f, -0.03f), b0 = corner(i + 1, 1.95f, -0.03f);
+        const glm::vec3 a1 = corner(i, 1.87f, 1.12f), b1 = corner(i + 1, 1.87f, 1.12f);
+        faces.push_back({a0, b0, b1});
+        faces.push_back({a0, b1, a1});
+    }
+
+    for (int deg = 0; deg < 360; deg += 7) {
+        INFO("coming from " << deg);
+        const float turn = glm::radians(static_cast<float>(deg));
+        const glm::vec3 out(std::cos(turn), std::sin(turn), 0.0f);
+        glm::vec3 at = out * 5.0f;
+        for (int i = 0; i < 200; ++i) {
+            const glm::vec3 from = at;
+            at -= out * 0.1f;
+            blockStepAtSolidMesh(from, at, faces.size(), [&](std::size_t f) { return faces[f]; },
+                                 0.5f, 1.0f, 2.0f);
+            // Never onto the table, whose sides come as near as 1.8 up there.
+            REQUIRE(glm::length(glm::vec2(at)) > 2.2f);
+        }
+    }
+}

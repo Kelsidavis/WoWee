@@ -380,8 +380,9 @@ struct M2Instance {
     uint8_t afloatTries = 0;
     float afloatRecheck = 0.0f;
     bool skipCollision = false;    // Fully non-collidable visual/effect instance
-    bool skipWallCollision = false; // Keep authored floors, suppress only wall blocking
-    /// The collision mesh stops the player (a shut door); others only slow them.
+    bool skipWallCollision = false; // Keep authored floors, no walls but a solid mesh's
+    /// The collision mesh stops the player: what the map places, and a shut door.
+    /// Others only slow them.
     bool solidCollision = false;
     /// +1 playing forward, -1 playing back. See M2ModelGPU::pingPongAnim.
     float animDir = 1.0f;
