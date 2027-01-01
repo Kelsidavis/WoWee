@@ -67,6 +67,11 @@ inline const char* powerTypeName(uint32_t powerType) {
     }
 }
 
+/// ItemTemplate flags a tooltip reads. Account binding is WotLK's; the
+/// unique-equipped rule came with TBC.
+inline constexpr uint32_t kItemFlagUniqueEquipped = 0x00080000;
+inline constexpr uint32_t kItemFlagAccountBound   = 0x08000000;
+
 /// What an item's bindType says, or null for one that binds to nobody.
 ///
 /// Four places render this line - this client's own bag tooltip, the chat item

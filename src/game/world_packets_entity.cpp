@@ -1,3 +1,4 @@
+#include "game/game_utils.hpp"
 #include "game/world_packets.hpp"
 #include "game/protocol_constants.hpp"
 #include "game/packet_parsers.hpp"
@@ -416,6 +417,14 @@ bool isBandageItem(const ItemQueryResponseData* info) {
     return info && info->valid &&
            info->itemClass == ITEM_CLASS_CONSUMABLE &&
            info->subClass == ITEM_SUBCLASS_BANDAGE;
+}
+
+bool ItemQueryResponseData::isAccountBound() const {
+    return (itemFlags & kItemFlagAccountBound) != 0 && !isPreWotlk();
+}
+
+bool ItemQueryResponseData::isUniqueEquipped() const {
+    return (itemFlags & kItemFlagUniqueEquipped) != 0 && !isClassicLikeExpansion();
 }
 
 bool ItemQueryResponseParser::parse(network::Packet& packet, ItemQueryResponseData& data) {

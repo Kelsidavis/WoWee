@@ -2640,9 +2640,10 @@ static void appendItemStats(wowee::ui::Widget* w, const game::ItemQueryResponseD
 
     // This one used to stop at 3, so a quest item's tooltip said nothing about
     // being one here while the other two tooltips said so.
-    if (const char* bindText = game::itemBindText(info.bindType)) white(bindText);
+    if (info.isAccountBound())                  white("Binds to account");
+    else if (const char* bindText = game::itemBindText(info.bindType)) white(bindText);
     if (info.maxCount == 1)                     gold("Unique");
-    else if (info.itemFlags & 0x1000000u)       gold("Unique-Equipped");
+    else if (info.isUniqueEquipped())           gold("Unique-Equipped");
 
     if (info.containerSlots > 0) {
         white(std::to_string(info.containerSlots) + " Slot Container");
@@ -8361,7 +8362,7 @@ void LuaEngine::registerCoreAPI() {
         "        local kind = (subclass and subclass ~= '') and subclass or (class or 'Bag')\n"
         "        self:AddLine(format(CONTAINER_SLOTS or '%d Slot %s', data.containerSlots, kind),\n"
         "                     1, 1, 1)\n"
-        "    elseif class and class ~= '' then\n"
+        "    elseif class and class ~= '' and not (data and data.isAccountBound) then\n"
         "        self:AddLine(class, 1, 1, 1)\n"
         "    end\n"
         "    -- Fetch detailed stats from C side\n"
@@ -8375,7 +8376,8 @@ void LuaEngine::registerCoreAPI() {
         // copy beside it used to, so a quest item says nothing here about being
         // one. Left as it is rather than changed on inference - what FrameXML's
         // tooltip shows is a question about FrameXML.
-        "        if data.bindType == 1 then self:AddLine('Binds when picked up', 1, 1, 1)\n"
+        "        if data.isAccountBound then self:AddLine(ITEM_BIND_TO_ACCOUNT or 'Binds to account', 1, 1, 1)\n"
+        "        elseif data.bindType == 1 then self:AddLine('Binds when picked up', 1, 1, 1)\n"
         "        elseif data.bindType == 2 then self:AddLine('Binds when equipped', 1, 1, 1)\n"
         "        elseif data.bindType == 3 then self:AddLine('Binds when used', 1, 1, 1) end\n"
         "        -- Armor\n"

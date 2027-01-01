@@ -1958,7 +1958,7 @@ struct ItemQueryResponseData {
     uint32_t subClass = 0;
     uint32_t displayInfoId = 0;
     uint32_t quality = 0;
-    uint32_t itemFlags = 0;     // Item flag bitmask (Heroic=0x8, Unique-Equipped=0x1000000)
+    uint32_t itemFlags = 0;     // Item flag bitmask, see item_text.hpp
     uint32_t inventoryType = 0;
     int32_t maxCount = 0;       // Max that can be carried (1 = Unique, 0 = unlimited)
     int32_t maxStack = 1;
@@ -1982,6 +1982,9 @@ struct ItemQueryResponseData {
     uint32_t itemLevel = 0;
     uint32_t requiredLevel = 0;
     std::string subclassName;
+    /// Each false on an expansion older than the flag.
+    [[nodiscard]] bool isAccountBound() const;
+    [[nodiscard]] bool isUniqueEquipped() const;
     // Item spells (up to 5)
     struct ItemSpell {
         uint32_t spellId = 0;

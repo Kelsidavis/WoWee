@@ -87,3 +87,17 @@ TEST_CASE("the client names its mover when it is given control", "[replay][trans
         CHECK(moverClaims(s) == 2);
     }
 }
+
+TEST_CASE("account-bound and unique-equipped are read from their own flags", "[replay][item]") {
+    wowee::game::ItemQueryResponseData item;
+    Session wotlk("wotlk");
+    item.itemFlags = 0x08000000;
+    CHECK(item.isAccountBound());
+    CHECK_FALSE(item.isUniqueEquipped());
+    item.itemFlags = 0x00080000;
+    CHECK(item.isUniqueEquipped());
+    CHECK_FALSE(item.isAccountBound());
+    // A quest glow, which used to be read as unique-equipped.
+    item.itemFlags = 0x01000000;
+    CHECK_FALSE(item.isUniqueEquipped());
+}
