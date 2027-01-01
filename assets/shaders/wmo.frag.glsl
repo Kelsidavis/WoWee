@@ -235,11 +235,10 @@ void main() {
 
     vec3 result;
 
-    // Sample shadow map for all groups.  Interior groups receive attenuated
-    // shadow (30%) so they get subtle light/shadow variation without the full
-    // outdoor darkening that makes them look wrong.
+    // Not for interiors: what lights them is baked, and the sun's shadow map has
+    // the whole room under its own roof.
     float shadow = 1.0;
-    if (shadowParams.x > 0.5) {
+    if (shadowParams.x > 0.5 && isInterior == 0) {
         vec3 ldir = normalize(-lightDir.xyz);
         float normalOffset = shadowTexel() * 2.0 * (1.0 - abs(dot(norm, ldir)));
         vec3 biasedPos = FragPos + norm * normalOffset;
@@ -319,10 +318,9 @@ void main() {
         // Lava is self-luminous - bright emissive, no shadows
         result = texColor.rgb * 1.5;
     } else if (isInterior != 0) {
-        // WMO interior: vertex colors (MOCV) are pre-baked lighting from the artist.
-        // The MOHD ambient color floors the vertex colors so dark spots don't go
-        // completely black.  Full shadow strength is applied but clamped so
-        // interiors never go darker than a minimum brightness.
+        // WMO interior: the vertex colour is the room's whole light, baked by the
+        // artists and put together with the ambient in wmoInteriorLight. The MOHD
+        // ambient floors it so dark spots don't go completely black.
         // The floor is the map's own MOHD ambient, which is what the artists
         // set as the darkest an interior gets. It used to be raised to 0.35
         // regardless, which lifted every dark corner in every building to
@@ -331,8 +329,7 @@ void main() {
         vec3 wmoAmbient = vec3(wmoAmbientR, wmoAmbientG, wmoAmbientB);
         wmoAmbient = max(wmoAmbient, vec3(0.15));
         vec3 mocv = max(VertColor.rgb, wmoAmbient);
-        float clampedShadow = max(shadow, 0.45);
-        result = texColor.rgb * mocv * clampedShadow;
+        result = texColor.rgb * mocv;
     } else if (unlit != 0) {
         // Outdoor unlit surface - still receives directional shadows
         result = texColor.rgb * shadow;

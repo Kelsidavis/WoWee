@@ -7,6 +7,7 @@
 #include "rendering/wmo_renderer.hpp"
 #include "rendering/rt_bvh.hpp"
 #include "rendering/rt_scene.hpp"
+#include "rendering/wmo_interior_light.hpp"
 #include "rendering/wmo_material_class.hpp"
 #include "rendering/normal_map.hpp"
 #include "rendering/m2_renderer.hpp"
@@ -672,7 +673,8 @@ WMORenderer::ModelLoadResult WMORenderer::loadModelIncremental(
         }
 
         GroupResources resources;
-        if (createGroupResources(wmoGroup, resources, wmoGroup.flags)) {
+        if (createGroupResources(wmoGroup, resources, wmoGroup.flags,
+                                 model.ambientColor, model.headerFlags)) {
             // Detect distance-only LOD/exterior shell groups:
             // 1. Very low vertex count (<100) - portal connectors, tiny shells
             // 2. ALWAYS_DRAW (0x10000) with low verts - distant LOD stand-ins
@@ -2227,7 +2229,8 @@ uint32_t WMORenderer::getTotalTriangleCount() const {
     return total;
 }
 
-bool WMORenderer::createGroupResources(const pipeline::WMOGroup& group, GroupResources& resources, uint32_t groupFlags) {
+bool WMORenderer::createGroupResources(const pipeline::WMOGroup& group, GroupResources& resources, uint32_t groupFlags,
+                                       const glm::vec3& ambientColor, uint32_t headerFlags) {
     if (group.vertices.empty() || group.indices.empty()) {
         return false;
     }
@@ -2241,13 +2244,16 @@ bool WMORenderer::createGroupResources(const pipeline::WMOGroup& group, GroupRes
 
     std::vector<WMOVertex> vertices;
     vertices.reserve(group.vertices.size());
+    const bool interior = (groupFlags & 0x2000) != 0;
 
     for (const auto& v : group.vertices) {
         WMOVertex vd;
         vd.position = v.position;
         vd.normal = v.normal;
         vd.texCoord = v.texCoord;
-        vd.color = v.color;
+        vd.color = interior ? glm::vec4(wmoInteriorLight(glm::vec3(v.color), ambientColor,
+                                                         headerFlags), v.color.a)
+                            : v.color;
         vd.tangent = glm::vec4(0.0f);
         vertices.push_back(vd);
     }
