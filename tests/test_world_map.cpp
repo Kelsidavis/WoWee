@@ -71,7 +71,7 @@ TEST_CASE("Zone default-constructed is valid", "[world_map]") {
     REQUIRE(z.bounds.locRight == 0.0f);
     REQUIRE(z.bounds.locTop == 0.0f);
     REQUIRE(z.bounds.locBottom == 0.0f);
-    REQUIRE(z.displayMapID == 0);
+    REQUIRE(z.displayMapID == wowee::rendering::world_map::kNoDisplayMap);
     REQUIRE(z.parentWorldMapID == 0);
     REQUIRE(z.exploreBits.empty());
 }

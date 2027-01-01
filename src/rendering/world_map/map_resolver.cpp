@@ -187,11 +187,7 @@ MapResolveResult resolveZoneClick(int zoneIdx,
 
     // If the zone's displayMapID differs from the current map, it belongs to
     // a different continent/map. Load that map instead.
-    // Skip sentinel values (UINT32_MAX / UINT32_MAX-1) used by kMapFolders for
-    // World/Cosmic; the DBC stores -1 (0xFFFFFFFF) to mean "no display map".
-    if (zone.displayMapID != 0 &&
-        zone.displayMapID < UINT32_MAX - 1 &&
-        static_cast<int>(zone.displayMapID) != currentMapId) {
+    if (zone.displayedElsewhere(currentMapId)) {
         const char* folder = mapIdToFolder(zone.displayMapID);
         if (folder[0]) {
             result.action = MapResolveAction::LOAD_MAP;

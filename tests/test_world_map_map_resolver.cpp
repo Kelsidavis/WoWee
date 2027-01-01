@@ -250,3 +250,17 @@ TEST_CASE("the world view and an unknown folder answer the same map id",
     CHECK(folderToMapId("World") == folderToMapId("NoSuchPlace"));
     CHECK(isUiOnlyMapFolder("World") != isUiOnlyMapFolder("NoSuchPlace"));
 }
+
+TEST_CASE("resolveZoneClick: a zone of Outland's map shown on the Eastern Kingdoms",
+          "[world_map][map_resolver]") {
+    std::vector<Zone> zones;
+    zones.push_back(makeZone(1, 0, "Expansion01", kNoDisplayMap, 0));
+    zones.push_back(makeZone(462, 3430, "EversongWoods", 0, 0));
+    zones.push_back(makeZone(465, 3483, "Hellfire", kNoDisplayMap, 0));
+
+    const auto eversong = resolveZoneClick(1, zones, 530);
+    REQUIRE(eversong.action == MapResolveAction::LOAD_MAP);
+    REQUIRE(eversong.targetMapName == "Azeroth");
+    REQUIRE(resolveZoneClick(1, zones, 0).action == MapResolveAction::ENTER_ZONE);
+    REQUIRE(resolveZoneClick(2, zones, 530).action == MapResolveAction::ENTER_ZONE);
+}

@@ -78,18 +78,29 @@ struct OverlayEntry {
 
 // ── Zone (from WorldMapArea.dbc) ─────────────────────────────
 
+/// DisplayMapID of a zone shown on the map it is on.
+inline constexpr uint32_t kNoDisplayMap = UINT32_MAX;
+
 struct Zone {
     uint32_t wmaID = 0;
     uint32_t mapID = 0;          // Physical map containing the area
     uint32_t areaID = 0;         // 0 = continent level
     std::string areaName;        // texture folder name (from DBC)
     ZoneBounds bounds;
-    uint32_t displayMapID = 0;
+    /// The map whose continent shows the zone, where that is another: 1 for the
+    /// draenei islands, and 0, the Eastern Kingdoms, for Eversong Woods.
+    uint32_t displayMapID = kNoDisplayMap;
     uint32_t parentWorldMapID = 0;
     float virtualOffsetWowX = 0.0f;
     float virtualOffsetWowY = 0.0f;
     std::vector<uint32_t> exploreBits;  // all AreaBit indices (zone + subzones)
     std::vector<OverlayEntry> overlays;
+
+    /// Shown on another continent than `mapId`'s. kMapFolders gives the two
+    /// highest ids to World and Cosmic, which no zone is shown on.
+    [[nodiscard]] bool displayedElsewhere(int mapId) const {
+        return displayMapID < UINT32_MAX - 1 && displayMapID != static_cast<uint32_t>(mapId);
+    }
 };
 
 // ── Party member dot (UI layer → world map overlay) ──────────

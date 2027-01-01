@@ -131,10 +131,16 @@ void DataRepository::loadZones(const std::string& mapName,
 
     const auto* wmaL = activeLayout ? activeLayout->getLayout("WorldMapArea") : nullptr;
 
+    // Vanilla's table ends before this column. Read as the 0 a missing field
+    // gives, every zone would be shown on the Eastern Kingdoms.
+    const uint32_t displayMapField = wmaL ? (*wmaL)["DisplayMapID"] : 8;
+    const bool hasDisplayMaps = displayMapField < wmaDbc->getFieldCount();
+
     int continentIdx = -1;
     for (uint32_t i = 0; i < wmaDbc->getRecordCount(); i++) {
         uint32_t recMapID = wmaDbc->getUInt32(i, wmaL ? (*wmaL)["MapID"] : 1);
-        uint32_t displayMapID = wmaDbc->getUInt32(i, wmaL ? (*wmaL)["DisplayMapID"] : 8);
+        const uint32_t displayMapID =
+            hasDisplayMaps ? wmaDbc->getUInt32(i, displayMapField) : kNoDisplayMap;
         // WorldMapArea can place a zone on one physical map while displaying it
         // under another continent. Azuremyst/Bloodmyst physically live on map
         // 530, but DisplayMapID=1 makes them children of Kalimdor. Include those
