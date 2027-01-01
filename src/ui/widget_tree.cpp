@@ -1322,6 +1322,19 @@ uint32_t WidgetTree::hitTestFor(float x, float y, bool forWheel) const {
     return best ? best->id : 0;
 }
 
+bool WidgetTree::isPressed(const Widget& button) const {
+    // A state asked for outright wins over what the cursor is doing.
+    if (button.forcedState == Widget::Forced::Pushed) return true;
+    if (button.forcedState == Widget::Forced::Normal) return false;
+    for (uint32_t at = pressedId_; at != 0; ) {
+        if (at == button.id) return true;
+        const Widget* a = get(at);
+        if (!a) break;
+        at = a->parent;
+    }
+    return false;
+}
+
 bool WidgetTree::buttonArtVisible(const Widget& w) const {
     if (w.buttonArt == ButtonArt::None) return true;
 
@@ -1339,21 +1352,7 @@ bool WidgetTree::buttonArtVisible(const Widget& w) const {
         if (!a) break;
         at = a->parent;
     }
-    bool pressed = false;
-    for (uint32_t at = pressedId_; at != 0; ) {
-        if (at == owner->id) { pressed = true; break; }
-        const Widget* a = get(at);
-        if (!a) break;
-        at = a->parent;
-    }
-
-    // A state asked for outright wins over what the cursor is doing.
-    switch (owner->forcedState) {
-        case Widget::Forced::Pushed:   pressed = true;  break;
-        case Widget::Forced::Normal:   pressed = false; break;
-        case Widget::Forced::Disabled: break;
-        case Widget::Forced::None:     break;
-    }
+    const bool pressed = isPressed(*owner);
     const bool usable = owner->enabled &&
                         owner->forcedState != Widget::Forced::Disabled;
 

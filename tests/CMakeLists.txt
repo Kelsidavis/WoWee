@@ -2525,6 +2525,13 @@ wowee_add_test(test_collision_geometry
     SOURCES test_collision_geometry.cpp
             ${TEST_COMMON_SOURCES})
 
+# ── test_window_placement ────────────────────────────────────
+# A window that grows from its top left corner leaves the screen, and the only
+# sign of it is where it opened.
+wowee_add_test(test_window_placement
+    SOURCES test_window_placement.cpp
+            ${TEST_COMMON_SOURCES})
+
 # ── test_race_gender_suffix ──────────────────────────────────
 # The two-letter race code per-race models are suffixed with. Written out twice
 # - the helmet resolver and the shoulder attachment - and a wrong suffix reads

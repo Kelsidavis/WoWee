@@ -1399,12 +1399,17 @@ int lua_Button_SetButtonState(lua_State* L) {
     else                          w->forcedState = F::Normal;
     return 0;
 }
+/// The mouse holding a button down counts as well as SetButtonState: the arrows
+/// that turn a model and the chat's scroll buttons ask for this on every update
+/// and act for as long as it says PUSHED. Answered from SetButtonState alone,
+/// holding an arrow did nothing (#258).
 int lua_Button_GetButtonState(lua_State* L) {
+    const auto* tree = wowee::addons::getWidgetTree(L);
     const auto* w = widgetOf(L, 1);
-    using F = wowee::ui::Widget::Forced;
-    const F f = w ? w->forcedState : F::None;
-    lua_pushstring(L, f == F::Pushed ? "PUSHED"
-                    : f == F::Disabled ? "DISABLED" : "NORMAL");
+    const char* state = "NORMAL";
+    if (w && w->forcedState == wowee::ui::Widget::Forced::Disabled) state = "DISABLED";
+    else if (w && tree && w->enabled && tree->isPressed(*w)) state = "PUSHED";
+    lua_pushstring(L, state);
     return 1;
 }
 int lua_Button_LockHighlight(lua_State* L) {
@@ -11453,6 +11458,7 @@ void LuaEngine::dispatchMouse(float x, float y, float screenH, MouseButtons butt
         if (b.down && !buttonDown_[i]) {
             buttonDown_[i] = true;
             pressedWid_[i] = clickOwnerOf(hit, b.name);
+            if (i == 0) widgets_.setInteraction(hit, pressedWid_[0]);
             // Bring the window to the front, the way clicking one does in WoW.
             // The nearest frame at or above what was hit that asked to be
             // toplevel - a click lands on a button inside the window, not on
@@ -11519,6 +11525,9 @@ void LuaEngine::dispatchMouse(float x, float y, float screenH, MouseButtons butt
                 callFrameScript(pressedWid_[i], "OnMouseDown", b.name);
         } else if (!b.down && buttonDown_[i]) {
             buttonDown_[i] = false;
+            // Up before the handlers below run: a chat scroll button's OnClick
+            // scrolls only if GetButtonState no longer says PUSHED.
+            if (i == 0) widgets_.setInteraction(hit, 0);
             // Before anything asks which frame was pressed, because a link is
             // not a frame's click to take and the frame it is drawn in need not
             // have taken the press at all.

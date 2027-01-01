@@ -890,6 +890,32 @@ TEST_CASE("A state the interface asked for outlasts the cursor",
     REQUIRE_FALSE(drawn(highlight));
 }
 
+// What GetButtonState answers. The arrows that turn the character ask it on
+// every update, and turn for as long as it says the button is down (#258).
+TEST_CASE("A button held by the mouse is pressed until it is let go", "[widget][button]") {
+    WidgetTree tree;
+    const uint32_t button = tree.create(WidgetKind::Frame, tree.root(), "Arrow");
+    const uint32_t inside = tree.create(WidgetKind::Frame, button, "ArrowInside");
+    const uint32_t other = tree.create(WidgetKind::Frame, tree.root(), "Other");
+    const auto pressed = [&] { return tree.isPressed(*tree.get(button)); };
+
+    tree.setInteraction(button, 0);
+    CHECK_FALSE(pressed());
+    tree.setInteraction(button, button);
+    CHECK(pressed());
+    tree.setInteraction(inside, inside);
+    CHECK(pressed());
+    tree.setInteraction(other, other);
+    CHECK_FALSE(pressed());
+
+    // A state the interface asked for wins, either way.
+    tree.get(button)->forcedState = Widget::Forced::Pushed;
+    CHECK(pressed());
+    tree.get(button)->forcedState = Widget::Forced::Normal;
+    tree.setInteraction(button, button);
+    CHECK_FALSE(pressed());
+}
+
 TEST_CASE("A region with neither size nor anchors fills its parent",
           "[widget][layout]") {
     // WoW's default, and not a rare shorthand: PlayerFrameTexture is the whole
