@@ -348,6 +348,24 @@ public:
         return walk({x, 3, 0}, {0, -1}, 6, step).y;
     }
 
+    /// Runs at the gate and jumps, so as to be highest at its middle. How far
+    /// through it somebody has got when back on the ground.
+    [[nodiscard]] float jumpAtIt() const {
+        constexpr float kRun = 7.0f, kUp = 7.96f, kGravity = 19.29f, kFrame = 1.0f / 60.0f;
+        const auto heightAt = [](float t) { return kUp * t - 0.5f * kGravity * t * t; };
+        glm::vec3 at = toWorld({0, -kRun * kUp / kGravity, 0});
+        const glm::vec3 along = toWorld({0, 1, 0}) - toWorld({0, 0, 0});
+        const float ground = at.z;
+        for (float t = kFrame; heightAt(t) > 0.0f; t += kFrame) {
+            glm::vec3 candidate = at + along * (kRun * kFrame);
+            candidate.z = ground + heightAt(t);
+            glm::vec3 adjusted = candidate;
+            m2_.checkCollision(at, candidate, adjusted, kBody, true);
+            at = {adjusted.x, adjusted.y, candidate.z};
+        }
+        return (glm::inverse(instance().modelMatrix) * glm::vec4(at, 1.0f)).y;
+    }
+
     void checkStopsThePlayer() const {
         for (const float x : {-7.9f, -5.0f, -2.0f, 0.0f, 2.0f, 5.0f, 7.9f}) {
             CAPTURE(x);
@@ -550,6 +568,58 @@ TEST_CASE("a door that shuts on the player lets them walk out", "[replay][door]"
     }
     // And not back in.
     gate.checkStopsThePlayer();
+}
+
+TEST_CASE("nobody jumps through a shut door", "[replay][door]") {
+    // A troll cage, a pillar in the Ring of Valor and a gate: a jump rises 1.64.
+    const float height = GENERATE(1.89f, 2.37f, kHeight);
+    CAPTURE(height);
+    M2ModelGPU model = fakeGate();
+    model.boundMax.z = height;
+    model.collision = box(model.boundMin, model.boundMax);
+    GateInWorld gate(std::move(model));
+    gate.appear(go_state::READY);
+    gate.learnType(go_type::DOOR);
+    CHECK(gate.jumpAtIt() == Catch::Approx(-kStopsAt).margin(0.02));
+}
+
+TEST_CASE("what is low enough is jumped over, shut or not", "[replay][door]") {
+    M2ModelGPU model = fakeGate();
+    model.boundMax.z = 0.9f;
+    model.collision = box(model.boundMin, model.boundMax);
+    GateInWorld gate(std::move(model));
+    gate.appear(go_state::READY);
+    gate.learnType(go_type::DOOR);
+    CHECK(gate.jumpAtIt() > kStopsAt);
+}
+
+TEST_CASE("a shut door of a single sheet stops the player from both sides", "[replay][door]") {
+    M2ModelGPU model = fakeGate();
+    CHECK_FALSE(model.collision.isSheet);
+    model.collision = {};
+    model.collision.vertices = {{-kHalfWidth, 0, 0}, {kHalfWidth, 0, 0},
+                                {kHalfWidth, 0, kHeight}, {-kHalfWidth, 0, kHeight}};
+    model.collision.indices = {0, 1, 2, 0, 2, 3};
+    model.collision.build();
+    CHECK(model.collision.isSheet);
+    GateInWorld gate(std::move(model));
+    gate.appear(go_state::READY);
+    gate.learnType(go_type::DOOR);
+    CHECK(gate.fromTheFront() == Catch::Approx(-kBody).margin(0.02));
+    CHECK(gate.fromBehind() == Catch::Approx(kBody).margin(0.02));
+}
+
+TEST_CASE("a trap that stays in view springs every time", "[replay][door]") {
+    GateInWorld trap;
+    trap.appear(go_state::READY);
+    trap.learnType(go_type::TRAP);
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        trap.receive(Opcode::SMSG_GAMEOBJECT_DESPAWN_ANIM);
+        const auto angles = trap.watch(2 * kSwingSeconds);
+        CHECK(angles.front() < 10.0f);
+        CHECK(angles.back() == aboutDegrees(90));
+    }
 }
 
 TEST_CASE("walking at a shut door aslant leads along it", "[replay][door]") {

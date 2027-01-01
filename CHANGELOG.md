@@ -31,6 +31,8 @@
 ### Fixed
 - **A shut door stays shut and stops the player.** A door that shut itself was drawn open again, and holding the key led through every shut door that is an M2 model. Doors now stop the player at their surface, and let them through when open or blown open. Doors also take their open and shut pose where the model has no animation leading to it, and TBC reads the state of game objects from its own field
 
+- Shut cells, curtains and portals made of a single sheet stop the player from both sides, nobody jumps through a shut cage or pillar too tall to jump over, and a trap that stays in view springs every time
+
 - Items in the guild bank show their icons as soon as the client knows them, where they stayed question marks until the tab was opened again (#251)
 
 - A right-click takes an item out of the guild bank, where the server answered "Internal bag error". Part of a stack dropped on the backpack takes that many and goes to the slot it was dropped on (#252)

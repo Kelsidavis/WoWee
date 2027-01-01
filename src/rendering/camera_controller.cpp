@@ -309,7 +309,8 @@ glm::vec3 CameraController::sweepAgainstWalls(const glm::vec3& from, const glm::
 
         if (includeDoodads && m2Renderer && !externalFollow_) {
             glm::vec3 adjusted;
-            if (m2Renderer->checkCollision(stepPos, candidate, adjusted)) {
+            if (m2Renderer->checkCollision(stepPos, candidate, adjusted,
+                                           M2Renderer::PLAYER_RADIUS, !grounded)) {
                 candidate.x = adjusted.x;
                 candidate.y = adjusted.y;
             }

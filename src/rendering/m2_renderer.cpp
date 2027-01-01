@@ -1315,6 +1315,11 @@ void M2ModelGPU::CollisionMesh::build() {
     cellWallTris.resize(static_cast<size_t>(gridCellsX) * static_cast<size_t>(gridCellsY));
     triBounds.resize(triCount);
 
+    // The walls of a body look every way and cancel out; those of a sheet add up.
+    // The doors of 3.3.5a are all below 0.13 or above 0.85 of the whole.
+    glm::vec2 wallSum(0.0f);
+    float wallTotal = 0.0f;
+
     for (uint32_t ti = 0; ti < triCount; ti++) {
         uint16_t i0 = indices[ti * 3];
         uint16_t i1 = indices[ti * 3 + 1];
@@ -1329,6 +1334,8 @@ void M2ModelGPU::CollisionMesh::build() {
         triBounds[ti].maxZ = std::max({v0.z, v1.z, v2.z});
 
         glm::vec3 normal = glm::cross(v1 - v0, v2 - v0);
+        wallSum += glm::vec2(normal);
+        wallTotal += glm::length(glm::vec2(normal));
         float normalLen = glm::length(normal);
         float absNz = (normalLen > 0.001f) ? std::abs(normal.z / normalLen) : 0.0f;
         bool isFloor = (absNz >= 0.35f);  // ~70° max slope (relaxed for steep stairs)
@@ -1352,6 +1359,7 @@ void M2ModelGPU::CollisionMesh::build() {
             }
         }
     }
+    isSheet = wallTotal > 1e-6f && glm::length(wallSum) > 0.5f * wallTotal;
 }
 
 /// The triangles of one cell array that a query box reaches, deduplicated.

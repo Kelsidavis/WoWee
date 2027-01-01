@@ -2028,10 +2028,14 @@ void EntitySpawner::applyGameObjectState(uint64_t guid, uint8_t goState) {
         }
     }
 
+    // A trap that stays in view is told to spring each time it does, with
+    // nothing in between to say that it is set again.
+    const bool springs = !shut && info && info->type == game::go_type::TRAP;
+
     namespace anim = rendering::anim;
     const auto hold = [&](uint32_t animation) {
         if (!m2->hasAnimation(instanceId, animation)) return false;
-        m2->setInstanceAnimationHeld(instanceId, animation, skipToEnd);
+        m2->setInstanceAnimationHeld(instanceId, animation, skipToEnd, springs);
         return true;
     };
     // Blown open, or simply open in a model that has no such pose.
@@ -2051,7 +2055,7 @@ void EntitySpawner::applyGameObjectState(uint64_t guid, uint8_t goState) {
     const bool holdsPose = !info || gameObjectPoseIsStateDriven(info->type);
     if (!shut && holdsPose) {
         if (const auto only = m2->soleSequenceId(instanceId)) {
-            m2->setInstanceAnimationHeld(instanceId, *only, skipToEnd);
+            m2->setInstanceAnimationHeld(instanceId, *only, skipToEnd, springs);
             return;
         }
     }

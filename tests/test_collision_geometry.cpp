@@ -317,6 +317,30 @@ TEST_CASE("leaning on a door far from the origin does not lead through it", "[co
     }
 }
 
+TEST_CASE("a door of a single sheet stops a body from either side", "[collision][door]") {
+    // One wall with no thickness, looking towards -y, as a cell in Dalaran has it.
+    const std::array<std::array<glm::vec3, 3>, 2> sheet{{
+        {{{-2, 0, 0}, {2, 0, 0}, {2, 0, 5}}},
+        {{{-2, 0, 0}, {2, 0, 5}, {-2, 0, 5}}},
+    }};
+    const auto walk = [&](glm::vec3 at, const glm::vec3& delta, bool bothSides) {
+        for (int i = 0; i < 60; ++i) {
+            glm::vec3 to = at + delta;
+            blockStepAtSolidMesh(at, to, sheet.size(), [&](std::size_t f) { return sheet[f]; },
+                                 0.5f, 1.0f, 2.0f, bothSides);
+            at = to;
+        }
+        return at;
+    };
+    CHECK(walk({0, -3, 0}, {0, 0.1f, 0}, true).y == Catch::Approx(-0.5f));
+    CHECK(walk({0, 3, 0}, {0, -0.1f, 0}, true).y == Catch::Approx(0.5f));
+    // Shut close to somebody, it lets them leave on their own side.
+    CHECK(walk({0, 0.1f, 0}, {0, 0.1f, 0}, true).y > 3.0f);
+    CHECK(walk({0, -0.1f, 0}, {0, -0.1f, 0}, true).y < -3.0f);
+    // What a solid body needs, and why a sheet cannot be taken for one.
+    CHECK(walk({0, 3, 0}, {0, -0.1f, 0}, false).y < -2.0f);
+}
+
 TEST_CASE("only the part of a face at the body's height counts", "[collision][door]") {
     // A face leaning away like a ramp, from y = 0 at the feet to y = 5 five up.
     // The body is stopped where the face is one up.
