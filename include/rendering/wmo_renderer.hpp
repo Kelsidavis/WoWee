@@ -770,7 +770,8 @@ private:
     /**
      * Create GPU resources for a WMO group
      */
-    bool createGroupResources(const pipeline::WMOGroup& group, GroupResources& resources, uint32_t groupFlags = 0);
+    bool createGroupResources(const pipeline::WMOGroup& group, GroupResources& resources, uint32_t groupFlags,
+                              const glm::vec3& ambientColor, uint32_t headerFlags);
 
     /**
      * Check if group is visible in frustum

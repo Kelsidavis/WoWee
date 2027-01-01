@@ -2580,6 +2580,13 @@ wowee_add_test(test_wmo_group_path
     SOURCES test_wmo_group_path.cpp
             ${TEST_COMMON_SOURCES})
 
+# ── test_wmo_interior_light ──────────────────────────────────
+# How a building's ambient and its baked vertex colours make the light in a
+# room. Dalaran keeps the two apart and was drawn at the ambient alone.
+wowee_add_test(test_wmo_interior_light
+    SOURCES test_wmo_interior_light.cpp
+            ${TEST_COMMON_SOURCES})
+
 # ── test_env_flag ────────────────────────────────────────────
 # Reading a boolean out of an environment variable. Five files had their own
 # copy and two rules: one read "off" as enabled because it tested only the

@@ -188,6 +188,7 @@ struct WMOModel {
     uint32_t nDoodadNames;
     uint32_t nDoodadDefs;
     uint32_t nDoodadSets;
+    uint32_t headerFlags = 0;   // MOHD flags
 
     glm::vec3 ambientColor;     // MOHD ambient color (used for interior group lighting)
     glm::vec3 boundingBoxMin;
