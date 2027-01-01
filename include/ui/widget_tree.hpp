@@ -982,6 +982,11 @@ public:
     /// button is down. The tree already chooses the pushed texture from this;
     /// the label moves with it.
     [[nodiscard]] uint32_t pressedWidget() const { return pressedId_; }
+    /// Whether this button is down: held by the mouse, on itself or on anything
+    /// inside it, unless the interface asked for a state outright. What the
+    /// pushed texture is chosen by and what GetButtonState answers, so that the
+    /// two cannot disagree.
+    [[nodiscard]] bool isPressed(const Widget& button) const;
     /// Which frame the cursor is over, for anything that draws differently
     /// under it - a button's label lightens in WoW, and that is a font object
     /// the template names rather than a colour the renderer invents.

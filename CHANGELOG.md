@@ -39,6 +39,14 @@
 
 - Guild bank tabs show their icons, and choosing a new one saves it (#254)
 
+- The Who window shows the zone each player is in (#262)
+
+- Holding an arrow in the character window turns the character, and holding a chat scroll button keeps scrolling (#258)
+
+- A window with a saved resolution close to the display's size opens on the screen, where it ran off the right and bottom edges (#260)
+
+- The Windows installer carries the client's version, where it always said 1.0.0 (#261)
+
 - Guild bank tabs after the first show their items on TrinityCore and AzerothCore, where opening one also lost the names of the tabs. A tab keeps its items when another member moves one, and the view stays on the tab chosen
 
 - The guild bank shows what the member's rank may do with each tab and what is left to take today, in stacks and in gold

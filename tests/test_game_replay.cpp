@@ -651,3 +651,32 @@ TEST_CASE("a finished logout asks for the character list on the same connection"
     s.receive(list);
     CHECK(s.handler().getState() == WorldState::CHAR_LIST_RECEIVED);
 }
+
+// WorldSession::HandleWhoOpcode: both counts, then for each player name, guild,
+// level, class, race, gender and zone.
+TEST_CASE("The who list names the zone a player is in", "[replay][who]") {
+    constexpr uint32_t kDalaran = 4395;
+    Session s;
+    wowee::game::GameHandlerTestAccess::nameArea(s.handler(), kDalaran, "Dalaran");
+
+    wowee::network::Packet who(wowee::game::wireOpcode(wowee::game::Opcode::SMSG_WHO));
+    who.writeUInt32(1);
+    who.writeUInt32(1);
+    who.writeString("Jaina");
+    who.writeString("Kirin Tor");
+    who.writeUInt32(80);
+    who.writeUInt32(8);
+    who.writeUInt32(1);
+    who.writeUInt8(1);
+    who.writeUInt32(kDalaran);
+    s.receive(who);
+
+    lua_State* L = luaL_newstate();
+    lua_pushlightuserdata(L, &s.handler());
+    lua_setfield(L, LUA_REGISTRYINDEX, "wowee_game_handler");
+    wowee::addons::registerSocialLuaAPI(L);
+    REQUIRE(luaL_dostring(L, "local n, g, l, r, c, zone = GetWhoInfo(1) return n, zone") == 0);
+    CHECK(std::string(lua_tostring(L, -2)) == "Jaina");
+    CHECK(std::string(lua_tostring(L, -1)) == "Dalaran");
+    lua_close(L);
+}

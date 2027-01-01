@@ -1,4 +1,5 @@
 #include "core/window.hpp"
+#include "core/window_placement.hpp"
 
 #include <algorithm>
 
@@ -462,12 +463,34 @@ void Window::applyResolution(int w, int h) {
     int wantH = h;
     const int displayIndex = SDL_GetDisplayForWindow(window);
     SDL_Rect usable{};
+    WindowRect now;
+    bool move = false;
     if (displayIndex >= 0 && SDL_GetDisplayUsableBounds(displayIndex, &usable) &&
         usable.w > 0 && usable.h > 0) {
-        wantW = std::min(wantW, usable.w);
-        wantH = std::min(wantH, usable.h);
+        // Not every platform can say what its borders are, and none is a fair
+        // answer then. Nor does every one have a position to give: a phone's
+        // window is the screen, and Wayland places windows itself.
+        WindowBorders borders;
+        if (!SDL_GetWindowBordersSize(window, &borders.top, &borders.left,
+                                      &borders.bottom, &borders.right)) {
+            borders = {};
+        }
+        move = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0 &&
+               SDL_GetWindowPosition(window, &now.x, &now.y) &&
+               SDL_GetWindowSize(window, &now.w, &now.h);
+        const WindowRect placed = placeResizedWindow(
+            now, wantW, wantH, {.x = usable.x, .y = usable.y, .w = usable.w, .h = usable.h},
+            borders);
+        wantW = placed.w;
+        wantH = placed.h;
+        move = move && (placed.x != now.x || placed.y != now.y);
+        now.x = placed.x;
+        now.y = placed.y;
     }
     SDL_SetWindowSize(window, wantW, wantH);
+    if (move && !SDL_SetWindowPosition(window, now.x, now.y)) {
+        LOG_INFO("The window was resized but not moved: ", SDL_GetError());
+    }
     SDL_GetWindowSize(window, &width, &height);
     refreshDrawableSize();
     // What the window actually is, not what was wanted.

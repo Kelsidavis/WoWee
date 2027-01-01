@@ -2827,7 +2827,8 @@ message(STATUS "")
 
 # ---- CPack packaging ----
 set(CPACK_PACKAGE_NAME "wowee")
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+include(cmake/PackageVersion.cmake)
+wowee_package_version(CPACK_PACKAGE_VERSION "${WOWEE_VERSION_HEADER}" "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "World of Warcraft client emulator")
 set(CPACK_PACKAGE_VENDOR "Wowee")
 set(CPACK_PACKAGE_INSTALL_DIRECTORY "Wowee")

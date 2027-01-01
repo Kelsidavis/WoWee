@@ -51,6 +51,26 @@ class GitVersion(unittest.TestCase):
                 self.assertIsNotNone(shown, source)
                 self.assertEqual(shown.group(1), text)
 
+    def test_package_version(self):
+        cases = [("v3.1.62", "3.1.62"), ("v2.0.3-preview", "2.0.3-preview"),
+                 ("3.1.62", "3.1.62"), ("4ea3aba8", "1.0.0"), ("42345678", "1.0.0"),
+                 ("unknown", "1.0.0")]
+        for version, package in cases:
+            with self.subTest(version), tempfile.TemporaryDirectory() as tmp:
+                header = Path(tmp) / "version.hpp"
+                header.write_text(
+                    f'inline constexpr const char* kVersion = "{version}";\n'
+                    'inline constexpr const char* kBuildDate = "2027-01-01";\n',
+                    encoding="utf-8")
+                script = Path(tmp) / "print.cmake"
+                script.write_text(
+                    f'include("{(ROOT / "cmake/PackageVersion.cmake").as_posix()}")\n'
+                    f'wowee_package_version(out "{header.as_posix()}" "1.0.0")\n'
+                    'message(STATUS "package=${out}")\n', encoding="utf-8")
+                result = subprocess.run([CMAKE, "-P", str(script)], check=True,
+                                        capture_output=True, text=True)
+                self.assertIn(f"package={package}\n", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -53,6 +53,11 @@ struct GameHandlerTestAccess {
         for (int frame = 0; frame < 1000 && pending(); ++frame) gh.processQueuedIncomingPackets();
         REQUIRE_FALSE(pending());
     }
+    // A name AreaTable.dbc would give, for a test that runs without the game's data.
+    static void nameArea(GameHandler& gh, uint32_t areaId, const std::string& name) {
+        gh.areaNameCacheLoaded_ = true;
+        gh.areaNameCache_[areaId] = name;
+    }
     static void enterWorld(GameHandler& gh) { gh.setState(WorldState::IN_WORLD); }
     static void setSocket(GameHandler& gh, std::unique_ptr<network::WorldSocket> socket) {
         gh.socket = std::move(socket);

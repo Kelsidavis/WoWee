@@ -2454,7 +2454,8 @@ void registerSocialLuaAPI(lua_State* L) {
             lua_pushnumber(L, w.level);
             lua_pushstring(L, raceName);
             lua_pushstring(L, className);
-            lua_pushstring(L, ""); // zone name (would need area lookup)
+            // The same lookup the zone column is sorted by, and the chat prints.
+            lua_pushstring(L, gh->getWhoAreaName(w.zoneId).c_str());
             // The who list reads this exactly as the guild roster does, so it
             // gets the same answer from the same place. It used to keep a
             // private copy of the token table with a fallback of "WARRIOR",
