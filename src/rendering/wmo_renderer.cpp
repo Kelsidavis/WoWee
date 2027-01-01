@@ -4304,7 +4304,7 @@ bool WMORenderer::isInsideInteriorWMO(float glX, float glY, float glZ) const {
 }
 
 float WMORenderer::raycastBoundingBoxes(const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
-                                        glm::vec3* outNormal) const {
+                                        glm::vec3* outNormal, bool visibleOnly) const {
     QueryTimer timer(&queryTimeMs, &queryCallCount);
     float closestHit = maxDistance;
     // The camera is a solid sphere and every solid surface stops it: floors and
@@ -4395,6 +4395,11 @@ float WMORenderer::raycastBoundingBoxes(const glm::vec3& origin, const glm::vec3
                 const glm::vec3& v0 = verts[indices[triStart]];
                 const glm::vec3& v1 = verts[indices[triStart + 1]];
                 const glm::vec3& v2 = verts[indices[triStart + 2]];
+                // A hull that only collides carries no render flag.
+                if (visibleOnly && triStart / 3 < group.triMopyFlags.size() &&
+                    !(group.triMopyFlags[triStart / 3] & 0x20)) {
+                    continue;
+                }
                 glm::vec3 triNormal = group.triNormals[triStart / 3];
                 if (glm::dot(triNormal, triNormal) < 0.5f) continue;  // degenerate
                 // Ignore near-grazing intersections that tend to come from ramps/arches

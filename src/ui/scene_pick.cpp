@@ -5,9 +5,12 @@
 #include "game/game_handler.hpp"
 #include "game/entity.hpp"
 #include "rendering/camera.hpp"
+#include "rendering/renderer.hpp"
+#include "rendering/wmo_renderer.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace wowee {
 namespace ui {
@@ -38,7 +41,16 @@ ScenePick pickScene(game::GameHandler& gameHandler,
                     const rendering::Ray& ray,
                     const ScenePickParams& params,
                     const ScenePickHit& onHit) {
-    ScenePick pick;
+    struct Hit {
+        uint64_t guid;
+        std::shared_ptr<game::Entity> entity;
+        const game::GameObjectQueryResponseData* goInfo;
+        glm::vec3 center;
+        float radius;
+        float hitT;
+    };
+    std::vector<Hit> hits;
+    float reach = 0.0f;
     const uint64_t myGuid = gameHandler.getPlayerGuid();
 
     for (const auto& [guid, entity] : gameHandler.getEntityManager().getEntities()) {
@@ -105,7 +117,30 @@ ScenePick pickScene(game::GameHandler& gameHandler,
 
         float hitT = 0.0f;
         if (!raySphereIntersect(ray, hitCenter, hitRadius, hitT)) continue;
+        reach = std::max(reach, glm::dot(hitCenter - ray.origin, ray.direction));
+        hits.push_back({.guid = guid, .entity = entity, .goInfo = goInfo, .center = hitCenter,
+                        .radius = hitRadius, .hitT = hitT});
+    }
+
+    // The building in the way, looked for only when there is something to hide.
+    ScenePick pick;
+    float wallT = reach;
+    bool wallIsFloor = false;
+    auto& app = core::Application::getInstance();
+    if (auto* renderer = app.getRenderer(); renderer && renderer->getWMORenderer() && reach > 0.0f) {
+        glm::vec3 normal(0.0f);
+        wallT = renderer->getWMORenderer()->raycastBoundingBoxes(
+            ray.origin, ray.direction, reach, &normal, /*visibleOnly=*/true);
+        wallIsFloor = std::abs(normal.z) > 0.7f;
+    }
+
+    for (const auto& [guid, entity, goInfo, hitCenter, hitRadius, hitT] : hits) {
+        const auto type = entity->getType();
         const float centerT = glm::dot(hitCenter - ray.origin, ray.direction);
+        if (wallT < reach && hiddenByWall(wallT, wallIsFloor, centerT, hitRadius) &&
+            !app.isBuildingObject(guid)) {
+            continue;
+        }
 
         if (type == game::ObjectType::UNIT || type == game::ObjectType::PLAYER) {
             // Rank the living ahead of the dead rather than by distance alone. A

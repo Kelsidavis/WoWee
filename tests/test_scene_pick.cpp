@@ -81,3 +81,19 @@ TEST_CASE("an empty pick resolves to nothing") {
     CHECK(pick.resolve() == 0u);
     CHECK(pick.unitGuid() == 0u);
 }
+
+TEST_CASE("a wall hides what is behind it") {
+    using wowee::ui::hiddenByWall;
+    // A mailbox two yards past the wall, and one whose sphere pokes through it.
+    CHECK(hiddenByWall(10.0f, false, 12.0f, 1.5f));
+    CHECK(hiddenByWall(10.0f, false, 11.0f, 1.5f));
+    // In front of the wall, and hung on it with its centre just inside.
+    CHECK_FALSE(hiddenByWall(10.0f, false, 8.0f, 1.5f));
+    CHECK_FALSE(hiddenByWall(10.0f, false, 10.3f, 0.6f));
+}
+
+TEST_CASE("the floor under somebody's feet does not hide them") {
+    using wowee::ui::hiddenByWall;
+    CHECK_FALSE(hiddenByWall(10.0f, true, 11.5f, 1.8f));
+    CHECK(hiddenByWall(10.0f, true, 14.0f, 1.8f));  // a storey down
+}

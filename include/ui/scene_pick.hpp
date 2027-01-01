@@ -9,6 +9,7 @@
 // way, which is exactly how one of them quietly diverges. What genuinely
 // differs between them is expressed as parameters instead.
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -47,6 +48,19 @@ inline bool raySphereIntersect(const rendering::Ray& ray, const glm::vec3& cente
     if (t < 0.0f) return false;
     tOut = t;
     return true;
+}
+
+/// Whether a wall the ray met at `wallT` hides what it aims at, whose sphere
+/// has its centre `centerT` along the ray.
+///
+/// Not by where the ray enters the sphere: a thing close behind a wall pokes
+/// its sphere out of it. And not to the inch, because signs and torches hang on
+/// walls with their centres in them. A floor is allowed the whole sphere: a
+/// click at somebody's feet meets the ground first.
+[[nodiscard]] inline bool hiddenByWall(float wallT, bool wallIsFloor, float centerT,
+                                       float radius) {
+    const float slack = wallIsFloor ? radius : std::max(0.5f, radius * 0.35f);
+    return wallT < centerT - slack;
 }
 
 /// The parts of picking the two callers disagree about.

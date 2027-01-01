@@ -144,6 +144,8 @@ public:
     /// it; the press lighting the model is what says the click landed on this
     /// one. Guid 0 takes the light off whatever had it.
     void setPressedGameObject(uint64_t guid);
+    /// Whether a game object is drawn as a WMO, as ships and lifts are.
+    [[nodiscard]] bool isBuildingObject(uint64_t guid) const;
     bool getRenderPositionForGuid(uint64_t guid, glm::vec3& outPos) const;
 
     // Character skin composite state - delegated to AppearanceComposer

@@ -5673,6 +5673,13 @@ bool Application::getRenderFootZForGuid(uint64_t guid, float& outFootZ) const {
     return false;
 }
 
+bool Application::isBuildingObject(uint64_t guid) const {
+    if (!entitySpawner_) return false;
+    const auto& objects = entitySpawner_->getGameObjectInstances();
+    const auto it = objects.find(guid);
+    return it != objects.end() && it->second.isWmo;
+}
+
 void Application::setPressedGameObject(uint64_t guid) {
     if (!renderer) return;
     auto* m2 = renderer->getM2Renderer();

@@ -427,7 +427,8 @@ public:
      * @return Distance to first intersection, or maxDistance if no hit
      */
     float raycastBoundingBoxes(const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
-                               glm::vec3* outNormal = nullptr) const;
+                               glm::vec3* outNormal = nullptr,
+                               bool visibleOnly = false) const;
 
     /**
      * Limit expensive collision/raycast queries to objects near a focus point.
