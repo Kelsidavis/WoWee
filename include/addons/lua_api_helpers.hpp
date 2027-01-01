@@ -888,6 +888,11 @@ uint32_t cursorItemId();
 uint64_t cursorMoney();
 void setCursorMoney(lua_State* L, uint64_t copper);
 
+/// A gem's colours, as the mask a socket's colour is tested against; zero for
+/// anything but a gem. And the enchantment a gem gives, from its GemProperties id.
+uint32_t gemColorMask(game::GameHandler* gh, uint32_t gemItemId);
+uint32_t gemOwnEnchant(game::GameHandler* gh, uint32_t gemProperties);
+
 /// The paperdoll slot an item on the cursor was picked up from, or zero when it
 /// came from a bag or nothing is held. One-based, as FrameXML numbers slots.
 int cursorEquipSlot();

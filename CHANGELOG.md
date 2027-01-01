@@ -39,6 +39,8 @@
 
 - Guild bank tabs show their icons, and choosing a new one saves it (#254)
 
+- Item tooltips show the gems in the sockets and light up a socket bonus that is met, and a gem's own tooltip says what it gives. Ratings and powers read as the game's "Equip:" lines, and resilience is no longer called spell power (#259)
+
 - Guild bank tabs after the first show their items on TrinityCore and AzerothCore, where opening one also lost the names of the tabs. A tab keeps its items when another member moves one, and the view stays on the tab chosen
 
 - The guild bank shows what the member's rank may do with each tab and what is left to take today, in stacks and in gold

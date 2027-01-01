@@ -46,6 +46,8 @@ const char* socketColorName(uint32_t mask) {
     return "";
 }
 
+}  // namespace
+
 /// A gem's own colour mask, from GemProperties.dbc.
 ///
 /// An item's socket has a colour; a gem does not. What a gem has is a
@@ -69,6 +71,18 @@ uint32_t gemColorMask(game::GameHandler* gh, uint32_t gemItemId) {
     if (dbc->getFieldCount() < 5) return 0;
     return dbc->getUInt32(static_cast<uint32_t>(row), 4);
 }
+
+uint32_t gemOwnEnchant(game::GameHandler* gh, uint32_t gemProperties) {
+    if (!gh || gemProperties == 0) return 0;
+    auto* am = gh->services().assetManager;
+    if (!am || !am->isInitialized()) return 0;
+    auto dbc = am->loadDBC("GemProperties.dbc");
+    if (!dbc || !dbc->isLoaded() || dbc->getFieldCount() < 5) return 0;
+    const int32_t row = dbc->findRecordById(gemProperties);
+    return row < 0 ? 0 : dbc->getUInt32(static_cast<uint32_t>(row), 1);
+}
+
+namespace {
 
 /// The template of the item whose sockets are on screen.
 const game::ItemQueryResponseData* socketItemInfo(game::GameHandler* gh) {

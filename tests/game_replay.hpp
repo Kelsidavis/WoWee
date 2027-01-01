@@ -53,6 +53,9 @@ struct GameHandlerTestAccess {
         for (int frame = 0; frame < 1000 && pending(); ++frame) gh.processQueuedIncomingPackets();
         REQUIRE_FALSE(pending());
     }
+    static void setAssets(GameHandler& gh, pipeline::AssetManager* assets) {
+        gh.services_.assetManager = assets;
+    }
     static void enterWorld(GameHandler& gh) { gh.setState(WorldState::IN_WORLD); }
     static void setSocket(GameHandler& gh, std::unique_ptr<network::WorldSocket> socket) {
         gh.socket = std::move(socket);

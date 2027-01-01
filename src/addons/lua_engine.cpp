@@ -16,6 +16,7 @@
 #include <ctime>
 #include <sstream>
 #include <algorithm>
+#include <array>
 #include <deque>
 #include <iterator>
 #include <climits>
@@ -1921,8 +1922,8 @@ int lua_Tooltip_SetText(lua_State* L) {
 /// every action button fell to its "no tooltip" branch.
 static bool fillItemTooltipById(wowee::ui::Widget* w, game::GameHandler* gh,
                                 uint32_t itemId);
-static bool fillItemTooltipById(lua_State* L, game::GameHandler* gh,
-                                uint32_t itemId);
+static bool fillItemTooltipById(lua_State* L, game::GameHandler* gh, uint32_t itemId,
+                                const std::array<uint32_t, 3>& gems = {});
 static void appendRandomSuffix(wowee::ui::Widget* w, game::GameHandler* gh,
                                const game::ItemDef& item);
 static void appendDurabilityLine(wowee::ui::Widget* w, const game::ItemDef& item);
@@ -2137,17 +2138,17 @@ int lua_Tooltip_SetHyperlink(lua_State* L) {
         id = id * 10 + static_cast<uint32_t>(link[i] - '0');
     if (id == 0) { lua_pushboolean(L, 0); return 1; }
 
-    // The enchant, which an item link carries as its second field and this
-    // walked past. A linked weapon read as a plain one wherever a link is
-    // shown - chat, the auction house, a guild bank - because the tooltip was
-    // built from the id alone, and the id is a template.
-    uint32_t enchantId = 0;
+    // The enchant and the gems, which an item link carries as its second field and
+    // the three after it, and this walked past. A linked weapon read as a plain
+    // one wherever a link is shown - chat, the auction house, a guild bank -
+    // because the tooltip was built from the id alone, and the id is a template.
+    std::array<uint32_t, 4> onItem{};  // enchant, gem, gem, gem
     if (kind == "item") {
-        size_t at = colon + 1;
-        while (at < link.size() && link[at] >= '0' && link[at] <= '9') ++at;
-        if (at < link.size() && link[at] == ':') {
+        size_t at = link.find(':', colon + 1);
+        for (size_t i = 0; i < onItem.size() && at != std::string::npos; ++i) {
             for (++at; at < link.size() && link[at] >= '0' && link[at] <= '9'; ++at)
-                enchantId = enchantId * 10 + static_cast<uint32_t>(link[at] - '0');
+                onItem[i] = onItem[i] * 10 + static_cast<uint32_t>(link[at] - '0');
+            if (at >= link.size() || link[at] != ':') break;
         }
     }
 
@@ -2155,8 +2156,8 @@ int lua_Tooltip_SetHyperlink(lua_State* L) {
     if (kind == "spell" || kind == "enchant" || kind == "talent")
         filled = fillSpellTooltip(w, gh, id);
     else if (kind == "item") {
-        filled = fillItemTooltipById(L, gh, id);
-        if (filled) appendEnchantLineById(w, gh, enchantId);
+        filled = fillItemTooltipById(L, gh, id, {onItem[1], onItem[2], onItem[3]});
+        if (filled) appendEnchantLineById(w, gh, onItem[0]);
         // Asked for whether it was found or not: the answer is what turns a
         // name into a tooltip, and the miss is exactly when it is needed.
         gh->ensureItemInfo(id);
@@ -2739,8 +2740,11 @@ static bool fillItemTooltipById(wowee::ui::Widget* w, game::GameHandler* gh,
 ///
 /// isTooltip is set before the call because SetText refuses a frame that is not
 /// one, and the builder opens with SetText.
-static bool fillItemTooltipById(lua_State* L, game::GameHandler* gh,
-                                uint32_t itemId) {
+///
+/// `gems` are the enchantments in the sockets of the one item described, which
+/// its id says nothing of.
+static bool fillItemTooltipById(lua_State* L, game::GameHandler* gh, uint32_t itemId,
+                                const std::array<uint32_t, 3>& gems) {
     auto* w = widgetOf(L, 1);
     if (!w || !gh || itemId == 0) return false;
     const int top = lua_gettop(L);
@@ -2750,7 +2754,12 @@ static bool fillItemTooltipById(lua_State* L, game::GameHandler* gh,
         w->tooltipLines.clear();
         lua_pushvalue(L, 1);                                  // self
         lua_pushnumber(L, static_cast<lua_Number>(itemId));
-        if (lua_pcall(L, 2, 1, 0) == 0) {
+        lua_newtable(L);
+        for (size_t i = 0; i < gems.size(); ++i) {
+            lua_pushnumber(L, gems[i]);
+            lua_rawseti(L, -2, static_cast<int>(i) + 1);
+        }
+        if (lua_pcall(L, 3, 1, 0) == 0) {
             const bool ok = lua_toboolean(L, -1) != 0;
             lua_settop(L, top);
             if (ok) { w->shown = true; fireTooltipSetItem(L); return true; }
@@ -3010,7 +3019,10 @@ int lua_Tooltip_SetInventoryItem(lua_State* L) {
     // floor: the slot knows the name and quality even for an entry no
     // GetItemInfo has arrived for, and answering nothing there would be worse
     // than answering briefly.
-    if (!fillItemTooltipById(L, gh, s.item.itemId)) {
+    const bool worn = slot <= static_cast<int>(game::EquipSlot::NUM_SLOTS);
+    if (!fillItemTooltipById(L, gh, s.item.itemId,
+                             gh->getItemSocketEnchantIds(worn ? gh->getEquipSlotGuid(slot - 1)
+                                                              : 0))) {
         fillItemTooltip(w, s.item, gh);
         noteTooltipItem(L, s.item.itemId);
         fireTooltipSetItem(L);
@@ -3071,7 +3083,8 @@ int lua_Tooltip_SetExistingSocketGem(lua_State* L) {
 int lua_Tooltip_SetSocketedItem(lua_State* L) {
     auto* gh = wowee::addons::getGameHandler(L);
     if (!widgetOf(L, 1) || !gh) { lua_pushboolean(L, 0); return 1; }
-    lua_pushboolean(L, fillItemTooltipById(L, gh, gh->getSocketItemId()) ? 1 : 0);
+    lua_pushboolean(L, fillItemTooltipById(L, gh, gh->getSocketItemId(),
+                                           gh->getItemSocketEnchantIds(gh->getSocketItemGuid())) ? 1 : 0);
     return 1;
 }
 
@@ -3132,7 +3145,8 @@ int lua_Tooltip_SetBagItem(lua_State* L) {
     // floor: the slot knows the name and quality even for an entry no
     // GetItemInfo has arrived for, and answering nothing there would be worse
     // than answering briefly.
-    if (!fillItemTooltipById(L, gh, s.item.itemId)) {
+    if (!fillItemTooltipById(L, gh, s.item.itemId,
+                             gh->getItemSocketEnchantIds(gh->getBagItemGuid(bag, slot - 1)))) {
         fillItemTooltip(w, s.item, gh);
         noteTooltipItem(L, s.item.itemId);
         fireTooltipSetItem(L);
@@ -8011,7 +8025,7 @@ void LuaEngine::registerCoreAPI() {
         // own terms: wearing one copy and hovering another, index 1 is the copy
         // worn and index 2 the other ring, and dropping the first leaves the
         // player comparing against one hand only.
-        "    if not _WoweePopulateItemTooltip(self, wornId) then return __cmpNo('no tooltip could be built for the worn item') end\n"
+        "    if not _WoweePopulateItemTooltip(self, wornId, _GetEquippedItemGems(slot)) then return __cmpNo('no tooltip could be built for the worn item') end\n"
         // What is on the worn item, which its id could not carry.
         "    if self._WoweeAppendEquippedEnchants then\n"
         "        self:_WoweeAppendEquippedEnchants(slot)\n"
@@ -8306,7 +8320,8 @@ void LuaEngine::registerCoreAPI() {
         "    if link then self:SetHyperlink(link) end\n"
         "end\n"
         // Shared item tooltip builder using GetItemInfo return values
-        "function _WoweePopulateItemTooltip(self, itemId)\n"
+        // gems: the enchantments in the sockets of the one item shown, or nil
+        "function _WoweePopulateItemTooltip(self, itemId, gems)\n"
         "    local name, itemLink, quality, iLevel, reqLevel, class, subclass, maxStack, equipSlot, texture, sellPrice = GetItemInfo(itemId)\n"
         "    if not name then return false end\n"
         "    local qColors = {[0]={0.62,0.62,0.62},[1]={1,1,1},[2]={0.12,1,0},[3]={0,0.44,0.87},[4]={0.64,0.21,0.93},[5]={1,0.5,0},[6]={0.9,0.8,0.5},[7]={0,0.8,1}}\n"
@@ -8335,7 +8350,8 @@ void LuaEngine::registerCoreAPI() {
         "    end\n"
         // Read here rather than below the class line, because what a bag says
         // about itself takes the place of that line.
-        "    local data = _GetItemTooltipData(itemId)\n"
+        "    gems = gems or {}\n"
+        "    local data = _GetItemTooltipData(itemId, gems[1], gems[2], gems[3])\n"
         "    -- Equip slot and subclass on same line\n"
         "    if equipSlot and equipSlot ~= '' then\n"
         "        local slotNames = {INVTYPE_HEAD='Head',INVTYPE_NECK='Neck',INVTYPE_SHOULDER='Shoulder',\n"
@@ -8390,37 +8406,79 @@ void LuaEngine::registerCoreAPI() {
         "            end\n"
         "        end\n"
         "        -- Stats\n"
-        "        if data.stamina then self:AddLine('+'..data.stamina..' Stamina', 0, 1, 0) end\n"
-        "        if data.strength then self:AddLine('+'..data.strength..' Strength', 0, 1, 0) end\n"
-        "        if data.agility then self:AddLine('+'..data.agility..' Agility', 0, 1, 0) end\n"
-        "        if data.intellect then self:AddLine('+'..data.intellect..' Intellect', 0, 1, 0) end\n"
-        "        if data.spirit then self:AddLine('+'..data.spirit..' Spirit', 0, 1, 0) end\n"
-        "        -- Extra stats (hit, crit, haste, AP, SP, etc.)\n"
-        "        if data.extraStats then\n"
-        "            local statNames = {[3]='Agility',[4]='Strength',[5]='Intellect',[6]='Spirit',[7]='Stamina',\n"
-        "                [12]='Defense Rating',[13]='Dodge Rating',[14]='Parry Rating',[15]='Block Rating',\n"
-        "                [16]='Melee Hit Rating',[17]='Ranged Hit Rating',[18]='Spell Hit Rating',\n"
-        "                [19]='Melee Crit Rating',[20]='Ranged Crit Rating',[21]='Spell Crit Rating',\n"
-        "                [28]='Melee Haste Rating',[29]='Ranged Haste Rating',[30]='Spell Haste Rating',\n"
-        "                [31]='Hit Rating',[32]='Crit Rating',[36]='Haste Rating',\n"
-        "                [33]='Resilience Rating',[34]='Attack Power',[35]='Spell Power',\n"
-        "                [37]='Expertise Rating',[38]='Attack Power',[39]='Ranged Attack Power',\n"
-        "                [43]='Mana per 5 sec.',[44]='Armor Penetration Rating',\n"
-        "                [45]='Spell Power',[46]='Health per 5 sec.',[47]='Spell Penetration'}\n"
-        "            for _, stat in ipairs(data.extraStats) do\n"
-        "                local name = statNames[stat.type]\n"
-        "                if name and stat.value ~= 0 then\n"
-        "                    local prefix = stat.value > 0 and '+' or ''\n"
-        "                    self:AddLine(prefix..stat.value..' '..name, 0, 1, 0)\n"
-        "                end\n"
-        "            end\n"
-        "        end\n"
+        "        if data.stamina then self:AddLine('+'..data.stamina..' Stamina', 1, 1, 1) end\n"
+        "        if data.strength then self:AddLine('+'..data.strength..' Strength', 1, 1, 1) end\n"
+        "        if data.agility then self:AddLine('+'..data.agility..' Agility', 1, 1, 1) end\n"
+        "        if data.intellect then self:AddLine('+'..data.intellect..' Intellect', 1, 1, 1) end\n"
+        "        if data.spirit then self:AddLine('+'..data.spirit..' Spirit', 1, 1, 1) end\n"
         "        -- Resistances\n"
         "        if data.fireRes and data.fireRes ~= 0 then self:AddLine('+'..data.fireRes..' Fire Resistance', 0, 1, 0) end\n"
         "        if data.natureRes and data.natureRes ~= 0 then self:AddLine('+'..data.natureRes..' Nature Resistance', 0, 1, 0) end\n"
         "        if data.frostRes and data.frostRes ~= 0 then self:AddLine('+'..data.frostRes..' Frost Resistance', 0, 1, 0) end\n"
         "        if data.shadowRes and data.shadowRes ~= 0 then self:AddLine('+'..data.shadowRes..' Shadow Resistance', 0, 1, 0) end\n"
         "        if data.arcaneRes and data.arcaneRes ~= 0 then self:AddLine('+'..data.arcaneRes..' Arcane Resistance', 0, 1, 0) end\n"
+        "        -- Gem sockets\n"
+        "        if data.gemGives then self:AddLine(data.gemGives, 1, 1, 1) end\n"
+        "        if data.sockets then\n"
+        "            local empty = {[1]={'-Meta', EMPTY_SOCKET_META or 'Meta Socket'},\n"
+        "                           [2]={'-Red', EMPTY_SOCKET_RED or 'Red Socket'},\n"
+        "                           [4]={'-Yellow', EMPTY_SOCKET_YELLOW or 'Yellow Socket'},\n"
+        "                           [8]={'-Blue', EMPTY_SOCKET_BLUE or 'Blue Socket'}}\n"
+        "            for _, sock in ipairs(data.sockets) do\n"
+        "                if sock.gem then\n"
+        "                    local icon = sock.icon and ('|T'..sock.icon..':0|t ') or ''\n"
+        "                    self:AddLine(icon..sock.gem, 1, 1, 1)\n"
+        "                else\n"
+        "                    local art = empty[sock.color] or {'', EMPTY_SOCKET_NO_COLOR or 'Prismatic Socket'}\n"
+        "                    self:AddLine('|TInterface\\\\ItemSocketingFrame\\\\UI-EmptySocket'..art[1]..':0|t '..art[2],\n"
+        "                                 0.5, 0.5, 0.5)\n"
+        "                end\n"
+        "            end\n"
+        "        end\n"
+        "        if data.socketBonus then\n"
+        "            local text = format(ITEM_SOCKET_BONUS or 'Socket Bonus: %s', data.socketBonus)\n"
+        "            if data.socketBonusActive then self:AddLine(text, 0, 1, 0)\n"
+        "            else self:AddLine(text, 0.5, 0.5, 0.5) end\n"
+        "        end\n"
+        "        if data.classes then self:AddLine('Classes: '..data.classes, 1, 1, 1) end\n"
+        "        if data.races then self:AddLine('Races: '..data.races, 1, 1, 1) end\n"
+        "        -- Required level\n"
+        "        if data.requiredLevel and data.requiredLevel > 1 then\n"
+        "            self:AddLine('Requires Level '..data.requiredLevel, 1, 1, 1)\n"
+        "        end\n"
+        "        if data.requiredFaction then\n"
+        "            self:AddLine('Requires '..data.requiredFaction..' - '..data.requiredStanding, 1, 1, 1)\n"
+        "        end\n"
+        // The ratings and powers, in the game's own sentences and under what the
+        // item requires, where the real client has them. The number is ITEM_MOD's.
+        // 33 to 35 used to be named one place off, so resilience read as spell
+        // power on every piece of PvP gear.
+        "        -- Extra stats (hit, crit, haste, AP, SP, etc.)\n"
+        "        if data.extraStats then\n"
+        "            local mods = {[0]='MANA',[1]='HEALTH',[12]='DEFENSE_SKILL_RATING',[13]='DODGE_RATING',\n"
+        "                [14]='PARRY_RATING',[15]='BLOCK_RATING',[16]='HIT_MELEE_RATING',[17]='HIT_RANGED_RATING',\n"
+        "                [18]='HIT_SPELL_RATING',[19]='CRIT_MELEE_RATING',[20]='CRIT_RANGED_RATING',\n"
+        "                [21]='CRIT_SPELL_RATING',[22]='HIT_TAKEN_MELEE_RATING',[23]='HIT_TAKEN_RANGED_RATING',\n"
+        "                [24]='HIT_TAKEN_SPELL_RATING',[25]='CRIT_TAKEN_MELEE_RATING',[26]='CRIT_TAKEN_RANGED_RATING',\n"
+        "                [27]='CRIT_TAKEN_SPELL_RATING',[28]='HASTE_MELEE_RATING',[29]='HASTE_RANGED_RATING',\n"
+        "                [30]='HASTE_SPELL_RATING',[31]='HIT_RATING',[32]='CRIT_RATING',[33]='HIT_TAKEN_RATING',\n"
+        "                [34]='CRIT_TAKEN_RATING',[35]='RESILIENCE_RATING',[36]='HASTE_RATING',[37]='EXPERTISE_RATING',\n"
+        "                [38]='ATTACK_POWER',[39]='RANGED_ATTACK_POWER',[40]='FERAL_ATTACK_POWER',\n"
+        "                [41]='SPELL_HEALING_DONE',[42]='SPELL_DAMAGE_DONE',[43]='MANA_REGENERATION',\n"
+        "                [44]='ARMOR_PENETRATION_RATING',[45]='SPELL_POWER',[46]='HEALTH_REGEN',\n"
+        "                [47]='SPELL_PENETRATION',[48]='BLOCK_VALUE'}\n"
+        "            for _, stat in ipairs(data.extraStats) do\n"
+        "                local text = mods[stat.type] and rawget(_G, 'ITEM_MOD_'..mods[stat.type])\n"
+        "                if stat.value == 0 then\n"
+        "                elseif type(text) ~= 'string' then\n"
+        "                    if stat.name then self:AddLine(format('%+d %s', stat.value, stat.name), 1, 1, 1) end\n"
+        "                elseif stat.type <= 1 then\n"
+        "                    self:AddLine(format(text, string.byte(stat.value < 0 and '-' or '+'), math.abs(stat.value)), 1, 1, 1)\n"
+        "                else\n"
+        "                    self:AddLine((ITEM_SPELL_TRIGGER_ONEQUIP or 'Equip:')..' '..format(text, stat.value), 0, 1, 0, 1)\n"
+        "                end\n"
+        "            end\n"
+        "        end\n"
         "        -- Item spell effects (Use: / Equip: / Chance on Hit:)\n"
         "        if data.itemSpells then\n"
         "            local triggerLabels = {[0]='Use: ',[1]='Equip: ',[2]='Chance on hit: ',[5]=''}\n"
@@ -8431,26 +8489,6 @@ void LuaEngine::registerCoreAPI() {
         "                    self:AddLine(label .. text, 0, 1, 0, 1)\n"
         "                end\n"
         "            end\n"
-        "        end\n"
-        "        -- Gem sockets\n"
-        "        if data.sockets then\n"
-        "            local socketNames = {[1]='Meta',[2]='Red',[4]='Yellow',[8]='Blue'}\n"
-        "            for _, sock in ipairs(data.sockets) do\n"
-        "                local colorName = socketNames[sock.color] or 'Prismatic'\n"
-        "                self:AddLine('[' .. colorName .. ' Socket]', 0.5, 0.5, 0.5)\n"
-        "            end\n"
-        "        end\n"
-        "        if data.socketBonus then\n"
-        "            self:AddLine('Socket Bonus: '..data.socketBonus, 0.5, 0.5, 0.5)\n"
-        "        end\n"
-        "        if data.classes then self:AddLine('Classes: '..data.classes, 1, 1, 1) end\n"
-        "        if data.races then self:AddLine('Races: '..data.races, 1, 1, 1) end\n"
-        "        -- Required level\n"
-        "        if data.requiredLevel and data.requiredLevel > 1 then\n"
-        "            self:AddLine('Requires Level '..data.requiredLevel, 1, 1, 1)\n"
-        "        end\n"
-        "        if data.requiredFaction then\n"
-        "            self:AddLine('Requires '..data.requiredFaction..' - '..data.requiredStanding, 1, 1, 1)\n"
         "        end\n"
         "        -- Flavor text\n"
         "        if data.description then self:AddLine('\"'..data.description..'\"', 1, 0.82, 0, 1) end\n"
@@ -8483,7 +8521,7 @@ void LuaEngine::registerCoreAPI() {
         "    if not link then return end\n"
         "    local id = link:match('item:(%d+)')\n"
         "    if not id then return end\n"
-        "    _WoweePopulateItemTooltip(self, tonumber(id))\n"
+        "    _WoweePopulateItemTooltip(self, tonumber(id), _GetBagItemGems(bag, slot))\n"
         "    self:_WoweeAppendItemEnchants(bag, slot)\n"
         "    if count and count > 1 then self:AddLine('Count: '..count, 0.5, 0.5, 0.5) end\n"
         "end\n"
