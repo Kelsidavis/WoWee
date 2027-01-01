@@ -127,6 +127,15 @@ struct WorldMapFacade::Impl {
     // re-enters that rather than keeping a second copy of it here.
     bool recenterOnPlayer = false;
     bool viewChanged = false;
+    // The view the interface was last told of.
+    struct ShownView {
+        int mapId = -1;
+        ViewLevel level = ViewLevel::CONTINENT;
+        int zoneIdx = -1;
+        bool operator==(const ShownView&) const = default;
+    };
+    ShownView announcedView;
+    void noteView();
 
     DataRepository data;
     ViewStateMachine viewState;
@@ -175,6 +184,16 @@ struct WorldMapFacade::Impl {
                             float playerYawDeg,
                             bool rightClickConsumed);
 };
+
+// The map is moved from the interface, the mouse wheel, its own buttons and
+// clicks on the art, so the view is compared rather than each of them reporting.
+void WorldMapFacade::Impl::noteView() {
+    const ShownView now{.mapId = data.currentMapId(), .level = viewState.currentLevel(),
+                        .zoneIdx = viewState.currentZoneIdx()};
+    if (now == announcedView) return;
+    announcedView = now;
+    viewChanged = true;
+}
 
 void WorldMapFacade::Impl::closeMap() {
     open = false;
@@ -657,6 +676,7 @@ void WorldMapFacade::render(const glm::vec3& playerRenderPos,
     bool rightClickConsumed = (inputResult.action == InputAction::RIGHT_CLICK_BACK);
     d.renderImGuiOverlay(displayPlayerRenderPos, screenWidth, screenHeight,
                          playerYawDeg, rightClickConsumed);
+    d.noteView();
 }
 
 void WorldMapFacade::setPersistent(bool persistent) {
