@@ -42,6 +42,8 @@ struct CosmicMapEntry {
     std::string label;
     // Clickable region in UV space (0-1 range on the cosmic composite)
     float uvLeft = 0, uvTop = 0, uvRight = 0, uvBottom = 0;
+    // Where its glow texture is drawn, in the same space. Cosmic view only.
+    float glowLeft = 0, glowTop = 0, glowRight = 0, glowBottom = 0;
 };
 
 // ── Zone bounds (shared between Zone and coordinate projection) ──

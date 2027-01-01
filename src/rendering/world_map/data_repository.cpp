@@ -531,21 +531,21 @@ void DataRepository::buildCosmicView(int /*expLevel*/) {
 
     cosmicEnabled_ = true;
 
-    // Where each world actually sits on the cosmic art, measured off it rather
-    // than rounded to a tenth. These were 0.05 to 0.95 tall, which is the whole
-    // sheet: hovering blank parchment at the top of the map highlighted
-    // Azeroth, and the box drawn around it enclosed most of the page.
-    //
-    // The bottom edges take in the name banner under each globe, which is part
-    // of the thing being pointed at.
+    // OutlandButton and AzerothButton in WorldMapFrame.xml, and the highlight
+    // texture of each, in pixels of the 1002 by 668 map.
+    constexpr float kW = 1002.0f, kH = 668.0f;
     cosmicMaps_.push_back({.mapId = 0, .label = "Azeroth",
-                           .uvLeft = 0.585f, .uvTop = 0.370f,
-                           .uvRight = 0.945f, .uvBottom = 0.875f});
+                           .uvLeft = 593.0f / kW, .uvTop = 255.0f / kH,
+                           .uvRight = 959.0f / kW, .uvBottom = 621.0f / kH,
+                           .glowLeft = 103.0f / kW, .glowTop = 10.5f / kH,
+                           .glowRight = 1001.0f / kW, .glowBottom = 657.5f / kH});
 
     if (game::isActiveExpansion("tbc") || game::isActiveExpansion("wotlk")) {
         cosmicMaps_.push_back({.mapId = 530, .label = "Outland",
-                               .uvLeft = 0.115f, .uvTop = 0.070f,
-                               .uvRight = 0.555f, .uvBottom = 0.610f});
+                               .uvLeft = 115.0f / kW, .uvTop = 90.0f / kH,
+                               .uvRight = 435.0f / kW, .uvBottom = 410.0f / kH,
+                               .glowLeft = 23.0f / kW, .glowTop = 34.5f / kH,
+                               .glowRight = 879.0f / kW, .glowBottom = 639.5f / kH});
     }
 
     LOG_INFO("DataRepository: cosmic view built with ", cosmicMaps_.size(), " landmasses");

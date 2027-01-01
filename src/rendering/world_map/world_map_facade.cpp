@@ -1379,53 +1379,6 @@ void WorldMapFacade::Impl::renderImGuiOverlay(const glm::vec3& playerRenderPos,
                     std::string cosmicKey = "cosmic-" + cosmicLabel;
                     std::string cosmicPath = "Interface\\WorldMap\\Cosmic\\cosmic-" + cosmicLabel + "-highlight.blp";
 
-                    // ─── Cosmic Highlight Rendering Logic ───────────────────
-                    //
-                    // SOURCE TEXTURES:
-                    //   cosmic-azeroth-highlight.blp  → 512×512 px (DXT3, has alpha)
-                    //   cosmic-outland-highlight.blp  → 512×512 px (DXT3, has alpha)
-                    //   The glow is baked into the alpha channel:
-                    //     - Azeroth highlight: glow sits in the RIGHT-CENTER of the texture
-                    //     - Outland highlight: glow sits in the LEFT-CENTER of the texture
-                    //
-                    // DISPLAY AREA:
-                    //   The map on screen is displayW × displayH pixels.
-                    //   displayW/displayH ≈ 1002/668 ≈ 1.5:1 (wider than tall).
-                    //   imgMin = top-left corner,  imgMax = bottom-right corner.
-                    //
-                    // THE PROBLEM:
-                    //   512×512 is square, but the display area is 1.5× wider than tall.
-                    //   If we stretch the texture to fill the full display area
-                    //   (imgMin → imgMax), the circular glow becomes an ellipse
-                    //   (horizontally stretched ~50%).
-                    //   If we render it as a square (side = displayH), it has the
-                    //   correct aspect but only covers 2/3 of the map width.
-                    //
-                    // CURRENT APPROACH:
-                    //   Render as a square (side = displayH), anchored:
-                    //     Azeroth → flush to the RIGHT edge of the map (glow lands bottom-right)
-                    //     Outland → flush to the LEFT edge of the map  (glow lands top-left)
-                    //   This preserves the 1:1 aspect ratio of the glow shape.
-                    //
-                    // TO ADJUST:
-                    //   • Make glow wider:  increase hlW (e.g. displayH * 1.2f)
-                    //   • Make glow taller: increase hlH (e.g. displayH * 1.1f)
-                    //   • Full stretch (like WoW original): hlW = displayW, hlH = displayH
-                    //   • Shift glow position: adjust hlX offset
-                    //
-                    // Render highlight as a square (side = displayH) to preserve
-                    // the 1:1 aspect of the 512×512 glow textures at any resolution.
-                    float hlW = displayH;
-                    float hlH = displayH;
-                    float hlX, hlY;
-                    if (cosmicLabel == "azeroth") {
-                        hlX = imgMax.x - hlW;   // flush right (glow sits in right-center of texture)
-                        hlY = imgMin.y;          // flush top
-                    } else {
-                        hlX = imgMin.x;          // flush left (glow sits in left-center of texture)
-                        hlY = imgMin.y;          // flush top
-                    }
-
                     // The glow the game ships is the highlight. A box drawn
                     // over it as well is a second, squarer highlight that the
                     // art already disagrees with - and it was drawn whether or
@@ -1436,8 +1389,10 @@ void WorldMapFacade::Impl::renderImGuiOverlay(const glm::vec3& playerRenderPos,
                         : ImTextureID(0);
                     if (hlTex) {
                         drawList->AddImage(hlTex,
-                            ImVec2(hlX, hlY),
-                            ImVec2(hlX + hlW, hlY + hlH),
+                            ImVec2(imgMin.x + entry.glowLeft * displayW,
+                                   imgMin.y + entry.glowTop * displayH),
+                            ImVec2(imgMin.x + entry.glowRight * displayW,
+                                   imgMin.y + entry.glowBottom * displayH),
                             ImVec2(0, 0), ImVec2(1, 1),
                             IM_COL32(255, 255, 255, 180));
                     } else {
