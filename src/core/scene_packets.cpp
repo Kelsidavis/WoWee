@@ -140,7 +140,7 @@ network::Packet itemTemplate(const SceneGear& worn) {
     packet.writeString("worn");
     for (int i = 0; i < 3; ++i) packet.writeString("");
     packet.writeUInt32(worn.display);
-    zeros(1 + 2 + 3);  // quality, flags, count and prices
+    zeros(1 + 2 + 2);  // quality, flags and prices
     packet.writeUInt32(worn.inventoryType);
     zeros(100);  // who may use it and what it does
     return packet;

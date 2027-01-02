@@ -13,7 +13,9 @@
   ],
   "views": [
     {"name": "beast", "player": [268, 268, 22], "facing": 0, "pitch": -10, "seconds": 0.2, "target": "beast",
-     "packets": [["SMSG_NOTIFICATION", "units"]]},
+     "packets": [
+       ["SMSG_CREATURE_QUERY_RESPONSE", 2, "Companion", "", "", "", "", "", 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1.0, 1.0, {"u8": 0}, 0, 0, 0, 0, 0, 0, 0],
+       ["SMSG_NOTIFICATION", "units"]]},
     {"name": "guard", "follows": true, "facing": 90, "pitch": -10, "seconds": 0.2, "target": "guard"},
     {"name": "zone", "follows": true, "seconds": 0.2, "mouse": [525, 180], "packets": [["SMSG_NOTIFICATION", "map"]]},
     {"name": "continent", "follows": true, "seconds": 0.2, "mouse": [340, 330], "right_click": true},

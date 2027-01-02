@@ -54,7 +54,7 @@ portrait(pages.units, "PlayerPortrait", "player", 40)
 portrait(pages.units, nil, "target", 220)
 box(pages.units, "PlayerModel", "CharacterModelFrame", 40, 230, 300, 480)
 box(pages.units, "PlayerModel", "CompanionModelFrame", 360, 230, 400, 300)
-__WoweeSetModelCreature(CompanionModelFrame, 2)
+__WoweeSetModelCreature(CompanionModelFrame, 2)  -- who it is, the scene tells
 local minimap = CreateFrame("Minimap", "Minimap", pages.units)
 minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -40, -40)
 minimap:SetWidth(280)
