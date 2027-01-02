@@ -62,6 +62,8 @@ struct GameHandlerTestAccess {
         gh.services_.assetManager = assets;
     }
     static void enterWorld(GameHandler& gh) { gh.setState(WorldState::IN_WORLD); }
+    // The character list with a character picked, before the realm answers.
+    static void enteringWorld(GameHandler& gh) { gh.setState(WorldState::ENTERING_WORLD); }
     static void setSocket(GameHandler& gh, std::unique_ptr<network::WorldSocket> socket) {
         gh.socket = std::move(socket);
     }
@@ -194,6 +196,13 @@ public:
         for (const auto& p : sent_)
             if (p.getOpcode() == wowee::game::wireOpcode(opcode)) found.push_back(p);
         return found;
+    }
+
+    // Every opcode sent, in the order it went out.
+    [[nodiscard]] std::vector<uint16_t> opcodes() const {
+        std::vector<uint16_t> out;
+        for (const auto& p : sent_) out.push_back(p.getOpcode());
+        return out;
     }
 
 private:

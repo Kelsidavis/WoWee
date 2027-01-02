@@ -4,6 +4,8 @@
 
 #include "game_replay.hpp"
 
+#include <algorithm>
+
 using replay::Session;
 using wowee::game::Opcode;
 using wowee::network::Packet;
@@ -100,4 +102,39 @@ TEST_CASE("account-bound and unique-equipped are read from their own flags", "[r
     // A quest glow, which used to be read as unique-equipped.
     item.itemFlags = 0x01000000;
     CHECK_FALSE(item.isUniqueEquipped());
+}
+
+// Unit::Mount sends the rider's collision height while Player::LoadFromDB puts
+// the mount aura back, which is before WorldSession::HandlePlayerLogin sends
+// SMSG_LOGIN_VERIFY_WORLD.
+TEST_CASE("an ack for a mount put back at login waits for the mover", "[replay][transfer]") {
+    Session s;
+    wowee::game::GameHandlerTestAccess::enteringWorld(s.handler());
+
+    Packet height(wowee::game::wireOpcode(Opcode::SMSG_MOVE_SET_COLLISION_HGT));
+    height.writePackedGuid(Session::kPlayerGuid);
+    height.writeUInt32(7);
+    height.writeFloat(3.5f);
+    s.receive(height);
+    CHECK(s.sent().of(Opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK).empty());
+
+    Packet verify(wowee::game::wireOpcode(Opcode::SMSG_LOGIN_VERIFY_WORLD));
+    verify.writeUInt32(571);
+    for (float v : {5804.0f, 624.0f, 647.0f, 1.0f}) verify.writeFloat(v);
+    s.receive(verify);
+
+    const auto sent = s.sent().opcodes();
+    const auto at = [&](Opcode op) {
+        return std::find(sent.begin(), sent.end(), wowee::game::wireOpcode(op)) - sent.begin();
+    };
+    auto acks = s.sent().of(Opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK);
+    REQUIRE(acks.size() == 1);
+    CHECK(at(Opcode::CMSG_SET_ACTIVE_MOVER) < at(Opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK));
+    CHECK(acks[0].readPackedGuid() == Session::kPlayerGuid);
+    CHECK(acks[0].readUInt32() == 7);
+
+    // In the world an ack goes straight back.
+    height.setReadPos(0);
+    s.receive(height);
+    CHECK(s.sent().of(Opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK).size() == 2);
 }

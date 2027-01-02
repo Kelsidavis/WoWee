@@ -29,6 +29,8 @@
 - A device that reports a Vulkan version below 1.3 always keeps the shadow pass on its render pass. Where its driver offered dynamic rendering as an extension, the client called the Vulkan 1.3 entry points without having enabled it
 
 ### Fixed
+- Logging back in on a mount no longer crashes TrinityCore realms older than January 2027. The client confirmed the rider's height before it had named the character it moves (#276)
+
 - Turning the minimap with the camera puts what lies ahead at the top. The map was turned a quarter too far and its markers the other way, so neither matched the ground nor the player's arrow (#266)
 
 - A square minimap has a square border, and markers and the mouse reach its corners. The round one was still drawn over it (#265)

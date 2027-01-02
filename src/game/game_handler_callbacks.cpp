@@ -784,6 +784,8 @@ void GameHandler::selectCharacter(uint64_t characterGuid) {
     tabCycleStale = true;
     entityController_->clearAll();
 
+    if (movementHandler_) movementHandler_->dropHeldForceAcks();
+
     // Build CMSG_PLAYER_LOGIN packet
     auto packet = PlayerLoginPacket::build(characterGuid);
 
@@ -995,6 +997,7 @@ void GameHandler::handleLoginVerifyWorld(network::Packet& packet) {
         auto activeMoverPacket = SetActiveMoverPacket::build(playerGuid);
         socket->send(activeMoverPacket);
         LOG_INFO("Sent CMSG_SET_ACTIVE_MOVER for player 0x", std::hex, playerGuid, std::dec);
+        if (movementHandler_) movementHandler_->sendHeldForceAcks();
     }
 
     // Immediately sync our position so the server doesn't keep stale coordinates

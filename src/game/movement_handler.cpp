@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <zlib.h>
 #include <array>
 #include <unordered_set>
@@ -1105,6 +1106,28 @@ network::Packet MovementHandler::buildForceAck(Opcode ackOpcode, uint32_t counte
     return ack;
 }
 
+// A mounted character's collision height is sent while the server is still
+// loading it, before SMSG_LOGIN_VERIFY_WORLD. TrinityCore looks an ack's mover
+// up through the unit last named by CMSG_SET_ACTIVE_MOVER, which until the new
+// one is named is the character this session logged out of - freed by then, and
+// the server crashes. The position is not known yet either, so the ack is built
+// when it goes out.
+void MovementHandler::sendForceAck(const ForceAck& ack) {
+    if (!owner_.getSocket()) return;
+    if (owner_.getState() != WorldState::IN_WORLD) {
+        heldForceAcks_.push_back(ack);
+        return;
+    }
+    auto packet = buildForceAck(ack.opcode, ack.counter);
+    if (ack.value) packet.writeFloat(*ack.value);
+    owner_.getSocket()->send(packet);
+}
+
+void MovementHandler::sendHeldForceAcks() {
+    const auto held = std::exchange(heldForceAcks_, {});
+    for (const auto& ack : held) sendForceAck(ack);
+}
+
 void MovementHandler::handleForceSpeedChange(network::Packet& packet, const char* name,
                                               Opcode ackOpcode, float* speedStorage) {
     const bool fscTbcLike = isPreWotlk();
@@ -1132,11 +1155,7 @@ void MovementHandler::handleForceSpeedChange(network::Packet& packet, const char
         return;
     }
 
-    if (owner_.getSocket()) {
-        auto ack = buildForceAck(ackOpcode, counter);
-        ack.writeFloat(newSpeed);
-        owner_.getSocket()->send(ack);
-    }
+    sendForceAck({ackOpcode, counter, newSpeed});
 
     if (speedStorage) *speedStorage = newSpeed;
 }
@@ -1169,7 +1188,7 @@ void MovementHandler::handleForceMoveRootState(network::Packet& packet, bool roo
     if (!owner_.getSocket()) return;
     Opcode ackOp = rooted ? Opcode::CMSG_FORCE_MOVE_ROOT_ACK : Opcode::CMSG_FORCE_MOVE_UNROOT_ACK;
     if (wireOpcode(ackOp) == 0xFFFF) return;
-    owner_.getSocket()->send(buildForceAck(ackOp, counter));
+    sendForceAck({ackOp, counter, {}});
 }
 
 void MovementHandler::handleForceMoveFlagChange(network::Packet& packet, const char* name,
@@ -1195,7 +1214,7 @@ void MovementHandler::handleForceMoveFlagChange(network::Packet& packet, const c
 
     if (!owner_.getSocket()) return;
     if (wireOpcode(ackOpcode) == 0xFFFF) return;
-    owner_.getSocket()->send(buildForceAck(ackOpcode, counter));
+    sendForceAck({ackOpcode, counter, {}});
 }
 
 void MovementHandler::handleMoveSetCollisionHeight(network::Packet& packet) {
@@ -1213,11 +1232,7 @@ void MovementHandler::handleMoveSetCollisionHeight(network::Packet& packet) {
     if (!owner_.getSocket()) return;
 
     if (wireOpcode(Opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK) == 0xFFFF) return;
-    // buildForceAck now handles transport coordinate conversion, fixing the
-    // previous omission that caused desync when riding boats/zeppelins.
-    auto ack = buildForceAck(Opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK, counter);
-    ack.writeFloat(height);
-    owner_.getSocket()->send(ack);
+    sendForceAck({Opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK, counter, height});
 }
 
 void MovementHandler::handleMoveKnockBack(network::Packet& packet) {
@@ -1244,7 +1259,7 @@ void MovementHandler::handleMoveKnockBack(network::Packet& packet) {
 
     if (!owner_.getSocket()) return;
     if (wireOpcode(Opcode::CMSG_MOVE_KNOCK_BACK_ACK) == 0xFFFF) return;
-    owner_.getSocket()->send(buildForceAck(Opcode::CMSG_MOVE_KNOCK_BACK_ACK, counter));
+    sendForceAck({Opcode::CMSG_MOVE_KNOCK_BACK_ACK, counter, {}});
 }
 
 // ============================================================

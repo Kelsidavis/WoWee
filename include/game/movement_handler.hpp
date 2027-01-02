@@ -8,6 +8,7 @@
 #include <chrono>
 #include <deque>
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -214,6 +215,11 @@ public:
     void setFalling(bool falling) { isFalling_ = falling; }
     void setFallStartMs(uint32_t ms) { fallStartMs_ = ms; }
 
+    // Acks for movement changes the server sent before the character was in the
+    // world. They go out once the client has named its mover.
+    void sendHeldForceAcks();
+    void dropHeldForceAcks() { heldForceAcks_.clear(); }
+
     // Taxi state references for GameHandler update/processing
     bool& onTaxiFlightRef() { return onTaxiFlight_; }
     bool& taxiMountActiveRef() { return taxiMountActive_; }
@@ -250,7 +256,14 @@ private:
     void handleOtherPlayerMovement(network::Packet& packet);
     void handleMoveSetSpeed(network::Packet& packet);
     void handleForceRunSpeedChange(network::Packet& packet);
+    struct ForceAck {
+        Opcode opcode;
+        uint32_t counter;
+        std::optional<float> value;  // the speed or height being acknowledged
+    };
     network::Packet buildForceAck(Opcode ackOpcode, uint32_t counter);
+    void sendForceAck(const ForceAck& ack);
+    std::vector<ForceAck> heldForceAcks_;
     void handleForceSpeedChange(network::Packet& packet, const char* name, Opcode ackOpcode, float* speedStorage);
     void handleForceMoveRootState(network::Packet& packet, bool rooted);
     void handleMoveKnockBack(network::Packet& packet);
