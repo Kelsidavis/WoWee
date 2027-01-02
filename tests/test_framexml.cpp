@@ -1078,6 +1078,19 @@ TEST_CASE("A button's NormalFont reaches its label", "[framexml][emit]") {
     REQUIRE(has(r.lua, "SetNormalFontObject(\"GameFontNormal\")"));
 }
 
+TEST_CASE("A unit frame is not dragged like a window", "[framexml][emit][unitdrag]") {
+    const EmitResult r = emitFrameXml(parseOrFail(
+        "<Ui>"
+        "<Button name='PartyFrame' toplevel='true' movable='true' inherits='SecureUnitButtonTemplate'/>"
+        "</Ui>"));
+    INFO(r.lua);
+    CHECK_FALSE(has(r.lua, "RegisterForDrag"));
+
+    const EmitResult window = emitFrameXml(parseOrFail(
+        "<Ui><Frame name='SpellBook' toplevel='true' movable='true'/></Ui>"));
+    CHECK(has(window.lua, "RegisterForDrag"));
+}
+
 TEST_CASE("HitRectInsets become a SetHitRectInsets call", "[framexml][emit]") {
     XmlNode root = parseOrFail(
         "<Ui><Frame name=\"Panel\">"
