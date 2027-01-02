@@ -1348,32 +1348,6 @@ uint8_t TbcPacketParsers::readQuestGiverStatus(network::Packet& packet) {
 }
 
 // ============================================================================
-// TBC 2.4.3 channel join/leave
-// CMaNGOS TBC expects the same channelId/flags prefix shape as WotLK.
-// Without this, the server consumes the first bytes of the channel name as
-// metadata and joins channels named e.g. "l" instead of "General".
-// ============================================================================
-
-network::Packet TbcPacketParsers::buildJoinChannel(const std::string& channelName, const std::string& password) {
-    network::Packet packet(wireOpcode(Opcode::CMSG_JOIN_CHANNEL));
-    packet.writeUInt32(0);  // channelId (unused)
-    packet.writeUInt8(0);   // hasVoice
-    packet.writeUInt8(0);   // joinedByZone
-    packet.writeString(channelName);
-    packet.writeString(password);
-    LOG_DEBUG("[TBC] Built CMSG_JOIN_CHANNEL: channel=", channelName);
-    return packet;
-}
-
-network::Packet TbcPacketParsers::buildLeaveChannel(const std::string& channelName) {
-    network::Packet packet(wireOpcode(Opcode::CMSG_LEAVE_CHANNEL));
-    packet.writeUInt32(0);  // channelId (unused)
-    packet.writeString(channelName);
-    LOG_DEBUG("[TBC] Built CMSG_LEAVE_CHANNEL: channel=", channelName);
-    return packet;
-}
-
-// ============================================================================
 // TBC 2.4.3 SMSG_GAMEOBJECT_QUERY_RESPONSE
 // TBC has 2 extra strings after name[4] (iconName + castBarCaption).
 // WotLK has 3 (adds unk1). Classic has 0.

@@ -10,12 +10,14 @@
 #include "game/entity.hpp"
 #include "game/opcode_table.hpp"
 #include "network/world_socket.hpp"
+#include "pipeline/asset_manager.hpp"
+#include "pipeline/dbc_loader.hpp"
 #include "rendering/renderer.hpp"
 #include "rendering/animation_controller.hpp"
 #include "core/logger.hpp"
 #include "core/app_clock.hpp"
+#include "core/ignore_case.hpp"
 #include <algorithm>
-#include <array>
 #include <iterator>
 #include <string_view>
 #include <chrono>
@@ -835,9 +837,7 @@ void ChatHandler::deliverChatMessage(MessageChatData data, bool alreadyWaited) {
                 chatLineSenders_.pop_front();
         }
         const int channelNumber = getChannelIndex(data.channelName);
-        const size_t dash = data.channelName.find(" - ");
-        const std::string shortChannel = (dash == std::string::npos)
-            ? data.channelName : data.channelName.substr(0, dash);
+        const std::string shortChannel = shortChannelName(data.channelName);
         // arg5 is the *target*, not the sender. It was the sender's own name,
         // which is only read by CHANNEL_NOTICE_USER - and read as "there are
         // two names in this notice", so every kick and ban was formatted as
@@ -1035,13 +1035,192 @@ void ChatHandler::handleTextEmote(network::Packet& packet) {
     LOG_INFO("TEXT_EMOTE from ", senderName, " (emoteId=", data.textEmoteId, ")");
 }
 
-void ChatHandler::joinChannel(const std::string& channelName, const std::string& password) {
+const std::vector<ChatChannelDef>& ChatHandler::channelDefs() {
+    if (!channelDefs_.empty()) return channelDefs_;
+    static const std::vector<ChatChannelDef> defaults(defaultChatChannels().begin(),
+                                                      defaultChatChannels().end());
+    auto* assets = owner_.services().assetManager;
+    // Not kept: the file can be read once the assets are there.
+    if (!assets || !assets->isInitialized()) return defaults;
+    // ID, flags, faction, then the name in each language: the same in 1.12,
+    // 2.4.3 and 3.3.5.
+    if (const auto dbc = assets->loadDBC("ChatChannels.dbc");
+        dbc && dbc->isLoaded() && dbc->getFieldCount() > 3) {
+        for (uint32_t i = 0; i < dbc->getRecordCount(); ++i) {
+            ChatChannelDef def{dbc->getUInt32(i, 0), dbc->getUInt32(i, 1), dbc->getString(i, 3)};
+            if (!def.pattern.empty()) channelDefs_.push_back(std::move(def));
+        }
+    }
+    if (channelDefs_.empty()) {
+        LOG_WARNING("Chat: no ChatChannels.dbc, using the 3.3.5 channels");
+        channelDefs_ = defaults;
+    }
+    return channelDefs_;
+}
+
+const ChatChannelDef* ChatHandler::findChannelDef(const std::string& channelName) const {
+    const std::string wanted = shortChannelName(channelName);
+    const auto find = [&](const auto& defs) -> const ChatChannelDef* {
+        // Realms look channels up without regard to case.
+        for (const auto& def : defs)
+            if (core::sameIgnoringCase(shortChannelName(def.pattern), wanted)) return &def;
+        return nullptr;
+    };
+    return channelDefs_.empty() ? find(defaultChatChannels()) : find(channelDefs_);
+}
+
+uint32_t ChatHandler::getZoneChannelId(const std::string& channelName) {
+    channelDefs();
+    const ChatChannelDef* def = findChannelDef(channelName);
+    return def ? def->id : 0;
+}
+
+/// "General - Durotar" and "General - Orgrimmar" are one channel to the player.
+bool ChatHandler::sameChannel(const std::string& a, const std::string& b) const {
+    if (a.empty() || b.empty()) return false;
+    if (core::sameIgnoringCase(a, b)) return true;
+    const ChatChannelDef* def = findChannelDef(a);
+    return def && def == findChannelDef(b);
+}
+
+/// The lowest number nothing holds, which is the one a realm's own client gives.
+size_t ChatHandler::freeChannelSlot() const {
+    for (size_t slot = 0;; ++slot) {
+        const bool taken = slot < joinedChannels_.size() && !joinedChannels_[slot].empty();
+        const bool kept = std::any_of(zoneChannels_.begin(), zoneChannels_.end(),
+                                      [&](const ZoneChannel& c) { return c.slot == slot; });
+        if (!taken && !kept) return slot;
+    }
+}
+
+ChatHandler::ZoneChannel& ChatHandler::keepZoneChannel(const ChatChannelDef& def) {
+    for (auto& channel : zoneChannels_)
+        if (channel.id == def.id) return channel;
+    return zoneChannels_.emplace_back(ZoneChannel{def.id, freeChannelSlot()});
+}
+
+/// Put a channel the realm says the player is in under its number.
+void ChatHandler::channelJoined(const std::string& channelName) {
+    channelDefs();
+    size_t slot = 0;
+    if (const ChatChannelDef* def = findChannelDef(channelName)) {
+        slot = keepZoneChannel(*def).slot;
+    } else {
+        const auto it = std::find(joinedChannels_.begin(), joinedChannels_.end(), channelName);
+        slot = it != joinedChannels_.end()
+            ? static_cast<size_t>(it - joinedChannels_.begin()) : freeChannelSlot();
+    }
+    if (slot >= joinedChannels_.size()) joinedChannels_.resize(slot + 1);
+    if (joinedChannels_[slot] != channelName) channelRosters_.erase(joinedChannels_[slot]);
+    joinedChannels_[slot] = channelName;
+}
+
+void ChatHandler::sendJoinChannel(const std::string& channelName, const std::string& password,
+                                  uint32_t channelId, bool automatic) {
     if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket()) return;
     auto packet = owner_.getPacketParsers()
-        ? owner_.getPacketParsers()->buildJoinChannel(channelName, password)
-        : JoinChannelPacket::build(channelName, password);
+        ? owner_.getPacketParsers()->buildJoinChannel(channelName, password, channelId, automatic)
+        : JoinChannelPacket::build(channelName, password, channelId, automatic);
     owner_.getSocket()->send(packet);
-    LOG_INFO("Requesting to join channel: ", channelName);
+    LOG_INFO("Requesting to join channel: ", channelName, " id=", channelId);
+}
+
+void ChatHandler::sendLeaveChannel(const std::string& channelName, uint32_t channelId) {
+    if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket()) return;
+    auto packet = owner_.getPacketParsers()
+        ? owner_.getPacketParsers()->buildLeaveChannel(channelName, channelId)
+        : LeaveChannelPacket::build(channelName, channelId);
+    owner_.getSocket()->send(packet);
+    LOG_INFO("Requesting to leave channel: ", channelName, " id=", channelId);
+}
+
+void ChatHandler::joinChannel(const std::string& channelName, const std::string& password) {
+    channelDefs();
+    const ChatChannelDef* def = findChannelDef(channelName);
+    if (!def) {
+        sendJoinChannel(channelName, password, 0, /*automatic=*/false);
+        return;
+    }
+    keepZoneChannel(*def);
+    joinZoneChannel(*def, /*automatic=*/false);
+}
+
+void ChatHandler::leaveChannel(const std::string& channelName) {
+    channelDefs();
+    const ChatChannelDef* def = findChannelDef(channelName);
+    if (!def) {
+        sendLeaveChannel(channelName, 0);
+        return;
+    }
+    const uint32_t id = def->id;
+    zoneChannels_.erase(std::remove_if(zoneChannels_.begin(), zoneChannels_.end(),
+                                       [&](const ZoneChannel& c) { return c.id == id; }),
+                        zoneChannels_.end());
+    const int index = getChannelIndex(channelName);
+    sendLeaveChannel(index > 0 ? joinedChannels_[static_cast<size_t>(index) - 1] : channelName, id);
+}
+
+void ChatHandler::joinZoneChannel(const ChatChannelDef& def, bool automatic) {
+    // Joined when the realm says which zone this is.
+    if (channelZoneId_ == 0) return;
+    if (def.onlyInCities() && !owner_.isCityArea(channelZoneId_)) {
+        if (!automatic) {
+            addSystemChatMessage("You must be in the area to join '" +
+                                 shortChannelName(def.pattern) + "'.");
+        }
+        return;
+    }
+    std::string name = def.nameIn(owner_.getAreaName(channelZoneId_));
+    if (name.empty()) {
+        // From 2.4.3 on the id is enough for most realms to go by.
+        name = shortChannelName(def.pattern);
+        LOG_WARNING("Chat: no name for zone ", channelZoneId_, ", joining ", name, " without it");
+    }
+    sendJoinChannel(name, "", def.id, automatic);
+}
+
+void ChatHandler::noteZone(uint32_t zoneId) {
+    if (zoneId == 0 || zoneId == channelZoneId_) return;
+    const bool first = channelZoneId_ == 0;
+    channelZoneId_ = zoneId;
+    if (first) syncZoneChannels();
+    else       zoneChannelsDue_ = core::appTimeSeconds() + kZoneChannelWaitSeconds;
+}
+
+void ChatHandler::updateZoneChannels() {
+    if (zoneChannelsDue_ == 0.0 || core::appTimeSeconds() < zoneChannelsDue_) return;
+    syncZoneChannels();
+}
+
+/// Join what this zone has and leave what it does not.
+///
+/// CMaNGOS, TrinityCore and AzerothCore rename the zone's channels under the
+/// player as they cross into it. VMaNGOS, which Turtle comes from, leaves that
+/// to the client, as 1.12 did it.
+void ChatHandler::syncZoneChannels() {
+    zoneChannelsDue_ = 0.0;
+    const bool clientMoves = isClassicLikeExpansion();
+    const bool inCity = owner_.isCityArea(channelZoneId_);
+    const std::string zoneName = owner_.getAreaName(channelZoneId_);
+    for (const ChatChannelDef& def : channelDefs()) {
+        const auto kept = std::find_if(zoneChannels_.begin(), zoneChannels_.end(),
+                                       [&](const ZoneChannel& c) { return c.id == def.id; });
+        if (kept == zoneChannels_.end()) continue;
+        const std::string current =
+            kept->slot < joinedChannels_.size() ? joinedChannels_[kept->slot] : std::string{};
+        if (def.onlyInCities() && !inCity) {
+            if (!current.empty()) sendLeaveChannel(current, def.id);
+            continue;
+        }
+        if (!current.empty()) {
+            if (!clientMoves || !def.namedForZone() || zoneName.empty() ||
+                core::sameIgnoringCase(current, def.nameIn(zoneName))) {
+                continue;
+            }
+            sendLeaveChannel(current, def.id);
+        }
+        joinZoneChannel(def, /*automatic=*/true);
+    }
 }
 
 void ChatHandler::requestChannelList(const std::string& channelName) {
@@ -1055,15 +1234,6 @@ void ChatHandler::requestChannelList(const std::string& channelName) {
     LOG_INFO("Requesting member list for channel: ", channelName);
 }
 
-void ChatHandler::leaveChannel(const std::string& channelName) {
-    if (owner_.getState() != WorldState::IN_WORLD || !owner_.getSocket()) return;
-    auto packet = owner_.getPacketParsers()
-        ? owner_.getPacketParsers()->buildLeaveChannel(channelName)
-        : LeaveChannelPacket::build(channelName);
-    owner_.getSocket()->send(packet);
-    LOG_INFO("Requesting to leave channel: ", channelName);
-}
-
 std::string ChatHandler::getChannelByIndex(int index) const {
     if (index < 1 || index > static_cast<int>(joinedChannels_.size())) return "";
     return joinedChannels_[index - 1];
@@ -1071,7 +1241,10 @@ std::string ChatHandler::getChannelByIndex(int index) const {
 
 int ChatHandler::getChannelIndex(const std::string& channelName) const {
     for (int i = 0; i < static_cast<int>(joinedChannels_.size()); ++i) {
-        if (joinedChannels_[i] == channelName) return i + 1;
+        if (joinedChannels_[i] == channelName && !channelName.empty()) return i + 1;
+    }
+    for (int i = 0; i < static_cast<int>(joinedChannels_.size()); ++i) {
+        if (sameChannel(joinedChannels_[i], channelName)) return i + 1;
     }
     return 0;
 }
@@ -1085,12 +1258,14 @@ void ChatHandler::handleChannelNotify(network::Packet& packet) {
 
     switch (data.notifyType) {
         case ChannelNotifyType::YOU_JOINED: {
-            if (std::find(joinedChannels_.begin(), joinedChannels_.end(), data.channelName) == joinedChannels_.end()) {
-                joinedChannels_.push_back(data.channelName);
-            }
+            // The realm puts the player in the new zone's channel and says
+            // nothing about the old one, whose place it takes.
+            const int index = getChannelIndex(data.channelName);
+            const bool moved = index > 0 && getChannelByIndex(index) != data.channelName;
+            channelJoined(data.channelName);
             MessageChatData msg;
             msg.type = ChatType::SYSTEM;
-            msg.message = "Joined channel: " + data.channelName;
+            msg.message = (moved ? "Changed channel: " : "Joined channel: ") + data.channelName;
             addLocalChatMessage(msg);
             LOG_INFO("Joined channel: ", data.channelName);
             owner_.fireAddonEvent("CHANNEL_UI_UPDATE", {});
@@ -1098,9 +1273,13 @@ void ChatHandler::handleChannelNotify(network::Packet& packet) {
         }
         case ChannelNotifyType::YOU_LEFT: {
             ownedChannels_.erase(data.channelName);
-            joinedChannels_.erase(
-                std::remove(joinedChannels_.begin(), joinedChannels_.end(), data.channelName),
-                joinedChannels_.end());
+            channelRosters_.erase(data.channelName);
+            // Emptied rather than taken out, so the channels after it keep
+            // their numbers.
+            std::replace(joinedChannels_.begin(), joinedChannels_.end(),
+                         data.channelName, std::string{});
+            while (!joinedChannels_.empty() && joinedChannels_.back().empty())
+                joinedChannels_.pop_back();
             MessageChatData msg;
             msg.type = ChatType::SYSTEM;
             msg.message = "Left channel: " + data.channelName;
@@ -1113,7 +1292,7 @@ void ChatHandler::handleChannelNotify(network::Packet& packet) {
             // Server confirms we're in this channel but our local list doesn't have it yet -
             // can happen after reconnect or if the join notification was missed.
             if (std::find(joinedChannels_.begin(), joinedChannels_.end(), data.channelName) == joinedChannels_.end()) {
-                joinedChannels_.push_back(data.channelName);
+                channelJoined(data.channelName);
                 LOG_INFO("Already in channel: ", data.channelName);
             }
             break;
@@ -1219,11 +1398,31 @@ void ChatHandler::autoJoinDefaultChannels() {
     LOG_INFO("autoJoinDefaultChannels: general=", chatAutoJoin.general,
              " trade=", chatAutoJoin.trade, " localDefense=", chatAutoJoin.localDefense,
              " lfg=", chatAutoJoin.lfg, " local=", chatAutoJoin.local);
-    if (chatAutoJoin.general) joinChannel("General");
-    if (chatAutoJoin.trade) joinChannel("Trade");
-    if (chatAutoJoin.localDefense) joinChannel("LocalDefense");
-    if (chatAutoJoin.lfg) joinChannel("LookingForGroup");
-    if (chatAutoJoin.local) joinChannel("Local");
+
+    // A character starts in none, whatever the one before it was in.
+    joinedChannels_.clear();
+    zoneChannels_.clear();
+    channelRosters_.clear();
+    ownedChannels_.clear();
+    zoneChannelsDue_ = 0.0;
+    // The zone from the character list, which the realm confirms in a moment.
+    const Character* character = owner_.getActiveCharacter();
+    channelZoneId_ = character ? character->zoneId : 0;
+
+    const auto enter = [this](const char* name) {
+        channelDefs();
+        if (const ChatChannelDef* def = findChannelDef(name)) {
+            keepZoneChannel(*def);
+            joinZoneChannel(*def, /*automatic=*/true);
+        } else {
+            sendJoinChannel(name, "", 0, /*automatic=*/false);
+        }
+    };
+    if (chatAutoJoin.general) enter("General");
+    if (chatAutoJoin.trade) enter("Trade");
+    if (chatAutoJoin.localDefense) enter("LocalDefense");
+    if (chatAutoJoin.lfg) enter("LookingForGroup");
+    if (chatAutoJoin.local) enter("Local");
 
     // Guild Recruitment. Unlike the five above it has no switch of this
     // client's own - the interface's checkbox is its only control - so the
@@ -1233,7 +1432,7 @@ void ChatHandler::autoJoinDefaultChannels() {
     // applied here too, so a channel joined by ticking a box arrives on the
     // next login, and this behaves the same way rather than differently.
     if (addons::storedCVarValue("guildRecruitmentChannel", "0") != "0") {
-        joinChannel("GuildRecruitment");
+        enter("GuildRecruitment");
     }
 }
 
@@ -1289,7 +1488,7 @@ void ChatHandler::fireChatEvent(const MessageChatData& msg) {
         msg.message, shownName,
         owner_.getLanguageName(static_cast<uint32_t>(msg.language)),
         msg.channelName, msg.receiverName, "", "0", std::to_string(channelIndex),
-        msg.channelName, "0", "0", guidBuf
+        shortChannelName(msg.channelName), "0", "0", guidBuf
     });
 }
 
@@ -1437,14 +1636,6 @@ void ChatHandler::announceRoster(const std::string& channelName) {
 }
 
 std::vector<ChannelRow> ChatHandler::getChannelRows() const {
-    // The ones ChatChannels.dbc defines, under the name before the zone's.
-    static constexpr std::array<std::string_view, 6> kWorldChannels = {
-        "General", "Trade", "LocalDefense", "WorldDefense", "GuildRecruitment", "LookingForGroup"};
-    const auto isWorld = [](const std::string& name) {
-        const std::string_view base = std::string_view(name).substr(0, name.find(" - "));
-        return std::find(kWorldChannels.begin(), kWorldChannels.end(), base) != kWorldChannels.end();
-    };
-
     std::vector<ChannelRow> rows;
     for (const auto& [title, category] : {std::pair{"Group", "CHANNEL_CATEGORY_GROUP"},
                                           std::pair{"World", "CHANNEL_CATEGORY_WORLD"},
@@ -1453,7 +1644,8 @@ std::vector<ChannelRow> ChatHandler::getChannelRows() const {
         std::vector<ChannelRow> channels;
         // Group is for voice, which this client has none of.
         for (size_t i = 0; kind != "Group" && i < joinedChannels_.size(); ++i) {
-            if (isWorld(joinedChannels_[i]) != (kind == "World")) continue;
+            if (joinedChannels_[i].empty()) continue;
+            if ((findChannelDef(joinedChannels_[i]) != nullptr) != (kind == "World")) continue;
             ChannelRow row;
             row.name = joinedChannels_[i];
             row.category = category;
@@ -1478,7 +1670,7 @@ int ChatHandler::getChannelRowIndex(const std::string& channelName) const {
     if (channelName.empty()) return 0;
     const auto rows = getChannelRows();
     for (size_t i = 0; i < rows.size(); ++i) {
-        if (!rows[i].isHeader && rows[i].name == channelName) return static_cast<int>(i) + 1;
+        if (!rows[i].isHeader && sameChannel(rows[i].name, channelName)) return static_cast<int>(i) + 1;
     }
     return 0;
 }

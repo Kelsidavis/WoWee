@@ -1,6 +1,6 @@
 #include "ui/framexml_emitter.hpp"
-#include <cctype>
 
+#include "core/ignore_case.hpp"
 #include "ui/xml_parser.hpp"
 
 #include <algorithm>
@@ -1565,23 +1565,12 @@ const char* const kElementNames[] = {
     "maxResize", "minResize",
 };
 
-bool sameNameIgnoringCase(std::string_view a, std::string_view b) {
-    if (a.size() != b.size()) return false;
-    for (size_t i = 0; i < a.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(a[i])) !=
-            std::tolower(static_cast<unsigned char>(b[i]))) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /// Rewrite every element name to the schema's spelling, in place, before any
 /// of the emitter's comparisons run. Anything unrecognised is left exactly as
 /// written so it still reports itself as an unknown element type.
 void canonicaliseNames(XmlNode& node) {
     for (const char* known : kElementNames) {
-        if (node.name != known && sameNameIgnoringCase(node.name, known)) {
+        if (node.name != known && core::sameIgnoringCase(node.name, known)) {
             node.name = known;
             break;
         }

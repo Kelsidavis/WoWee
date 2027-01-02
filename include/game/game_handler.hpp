@@ -382,6 +382,7 @@ public:
     const std::vector<ChannelMember>& getChannelRoster(const std::string& channel) const;
     std::string getChannelByIndex(int index) const;
     int getChannelIndex(const std::string& channelName) const;
+    uint32_t getZoneChannelId(const std::string& channelName);
 
     // Chat auto-join settings (aliased from handler_types.hpp)
     using ChatAutoJoin = game::ChatAutoJoin;
@@ -4048,6 +4049,9 @@ public:
     std::string getAreaName(uint32_t areaId) const;
     /// The map an AreaTable row is on, or nothing for an area it does not list.
     std::optional<uint32_t> getAreaMapId(uint32_t areaId) const;
+    /// Whether a zone is a capital city, Shattrath or Dalaran, which is where
+    /// Trade can be joined.
+    bool isCityArea(uint32_t areaId) const;
 
     /// What GetZonePVPInfo answers for a zone: one of "sanctuary", "arena",
     /// "friendly", "hostile", "contested", or empty for a zone with no PvP
@@ -4969,6 +4973,7 @@ private:
     /// DBCStructure.h and DBCEnums.h rather than guessed.
     struct AreaPvpInfo { uint32_t flags = 0; uint32_t team = 0; };
     mutable std::unordered_map<uint32_t, AreaPvpInfo> areaPvpCache_;
+    mutable std::unordered_set<uint32_t> cityAreas_;
     mutable bool areaNameCacheLoaded_ = false;
     void loadAreaNameCache() const;
 

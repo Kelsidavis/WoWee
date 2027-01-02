@@ -2,6 +2,7 @@
 
 #include <deque>
 
+#include "game/chat_channels.hpp"
 #include "game/chat_filters.hpp"
 
 #include "game/world_packets.hpp"
@@ -36,13 +37,23 @@ public:
     void sendChatMessage(ChatType type, const std::string& message, const std::string& target = "");
     void sendAddonMessage(ChatType type, const std::string& message, const std::string& target = "");
     void sendTextEmote(uint32_t textEmoteId, uint64_t targetGuid = 0);
+    /// Both take one of the game's own channels by its short name as well, and
+    /// work out the full one for the zone the player is in.
     void joinChannel(const std::string& channelName, const std::string& password = "");
     void leaveChannel(const std::string& channelName);
+    /// The ChatChannels.dbc row a name belongs to, or zero for a custom channel.
+    [[nodiscard]] uint32_t getZoneChannelId(const std::string& channelName);
+    /// The realm said which zone the player is in.
+    void noteZone(uint32_t zoneId);
+    /// Once a tick: bring the channels in line with the zone when it is time to.
+    void updateZoneChannels();
     /// Ask the server for a channel's members; the answer arrives as
     /// SMSG_CHANNEL_LIST and fires CHANNEL_ROSTER_UPDATE.
     void requestChannelList(const std::string& channelName);
     [[nodiscard]] std::string getChannelByIndex(int index) const;
     [[nodiscard]] int getChannelIndex(const std::string& channelName) const;
+    /// In the order of their numbers. An empty name is a number not in use:
+    /// Trade keeps its own while the player is outside a city.
     [[nodiscard]] const std::vector<std::string>& getJoinedChannels() const { return joinedChannels_; }
     /// Whether the player owns this channel - the one who created it, or who
     /// it passed to. SMSG_CHANNEL_NOTIFY says so with OWNER_CHANGED, which
@@ -165,6 +176,32 @@ private:
     size_t maxChatHistory_ = 100;
     uint64_t chatUidCounter_ = 0;  // monotonic uid for MessageChatData::uid
     std::vector<std::string> joinedChannels_;
+
+    /// One of the game's channels the player is in, or is in whenever the zone
+    /// has it, and the place in joinedChannels_ kept for it.
+    struct ZoneChannel {
+        uint32_t id = 0;
+        size_t slot = 0;
+    };
+    std::vector<ZoneChannel> zoneChannels_;
+    std::vector<ChatChannelDef> channelDefs_;
+    uint32_t channelZoneId_ = 0;
+    double zoneChannelsDue_ = 0.0;   ///< when to call syncZoneChannels, or zero
+    /// Most realms move the player to the new zone's channels themselves. Long
+    /// enough to see whether this one does.
+    static constexpr double kZoneChannelWaitSeconds = 2.0;
+
+    const std::vector<ChatChannelDef>& channelDefs();
+    [[nodiscard]] const ChatChannelDef* findChannelDef(const std::string& channelName) const;
+    [[nodiscard]] bool sameChannel(const std::string& a, const std::string& b) const;
+    [[nodiscard]] size_t freeChannelSlot() const;
+    ZoneChannel& keepZoneChannel(const ChatChannelDef& def);
+    void channelJoined(const std::string& channelName);
+    void joinZoneChannel(const ChatChannelDef& def, bool automatic);
+    void syncZoneChannels();
+    void sendJoinChannel(const std::string& channelName, const std::string& password,
+                         uint32_t channelId, bool automatic);
+    void sendLeaveChannel(const std::string& channelName, uint32_t channelId);
     std::unordered_set<std::string> collapsedChannelCategories_;
     void announceRoster(const std::string& channelName);
     std::string channelMemberName(uint64_t guid);

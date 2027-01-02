@@ -894,7 +894,11 @@ public:
  */
 class JoinChannelPacket {
 public:
-    static network::Packet build(const std::string& channelName, const std::string& password = "");
+    /// channelId is the ChatChannels.dbc row, or zero for a custom channel.
+    /// automatic is a join the player did not ask for: AzerothCore reads it as
+    /// silent, and does not complain when the channel is not for this area.
+    static network::Packet build(const std::string& channelName, const std::string& password,
+                                 uint32_t channelId, bool automatic);
 };
 
 /**
@@ -902,7 +906,7 @@ public:
  */
 class LeaveChannelPacket {
 public:
-    static network::Packet build(const std::string& channelName);
+    static network::Packet build(const std::string& channelName, uint32_t channelId);
 };
 
 /**

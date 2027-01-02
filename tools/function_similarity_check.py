@@ -151,13 +151,6 @@ SETTLED = {
     "auth entry points": [
         ("AuthHandler::authenticate", "AuthHandler::authenticateWithHash"),
     ],
-    # The TBC channel join prefixes a channel id and two flags the vanilla
-    # builder does not send; the rest is the same string pair. Merging them
-    # would put the prefix behind a flag on a builder whose callers are
-    # already per-expansion.
-    "channel join": [
-        ("JoinChannelPacket::build", "TbcPacketParsers::buildJoinChannel"),
-    ],
 }
 
 # Member definitions and free functions alike, at column 0. Both are needed:

@@ -1692,6 +1692,10 @@ int GameHandler::getChannelIndex(const std::string& channelName) const {
     return chatHandler_ ? chatHandler_->getChannelIndex(channelName) : 0;
 }
 
+uint32_t GameHandler::getZoneChannelId(const std::string& channelName) {
+    return chatHandler_ ? chatHandler_->getZoneChannelId(channelName) : 0;
+}
+
 void GameHandler::autoJoinDefaultChannels() {
     if (chatHandler_) {
         chatHandler_->chatAutoJoin.general = chatAutoJoin.general;

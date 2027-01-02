@@ -337,22 +337,23 @@ bool TextEmoteParser::parse(network::Packet& packet, TextEmoteData& data, bool l
 // Channel System
 // ============================================================
 
-network::Packet JoinChannelPacket::build(const std::string& channelName, const std::string& password) {
+network::Packet JoinChannelPacket::build(const std::string& channelName, const std::string& password,
+                                         uint32_t channelId, bool automatic) {
     network::Packet packet(wireOpcode(Opcode::CMSG_JOIN_CHANNEL));
-    packet.writeUInt32(0);  // channelId (unused)
+    packet.writeUInt32(channelId);
+    packet.writeUInt8(automatic ? 1 : 0);
     packet.writeUInt8(0);   // hasVoice
-    packet.writeUInt8(0);   // joinedByZone
     packet.writeString(channelName);
     packet.writeString(password);
-    LOG_DEBUG("Built CMSG_JOIN_CHANNEL: channel=", channelName);
+    LOG_DEBUG("Built CMSG_JOIN_CHANNEL: channel=", channelName, " id=", channelId);
     return packet;
 }
 
-network::Packet LeaveChannelPacket::build(const std::string& channelName) {
+network::Packet LeaveChannelPacket::build(const std::string& channelName, uint32_t channelId) {
     network::Packet packet(wireOpcode(Opcode::CMSG_LEAVE_CHANNEL));
-    packet.writeUInt32(0);  // channelId (unused)
+    packet.writeUInt32(channelId);
     packet.writeString(channelName);
-    LOG_DEBUG("Built CMSG_LEAVE_CHANNEL: channel=", channelName);
+    LOG_DEBUG("Built CMSG_LEAVE_CHANNEL: channel=", channelName, " id=", channelId);
     return packet;
 }
 

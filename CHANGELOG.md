@@ -31,6 +31,10 @@
 ### Fixed
 - Leg armour with armoured thighs is drawn, on the player, on others and in previews. Ymirjar Lord's Legguards and some two hundred other pieces left the thighs out, and NPCs wore every kind of leg piece at once (#274)
 
+- General, Trade, LocalDefense and LookingForGroup are the realm's own channels, so other players' messages and names appear in them. They were asked for without the zone or the channel's id, which some realms refuse and others answer with an empty custom channel. Trade is joined in cities and keeps its number outside them, and the zone's channels follow the player on realms that leave that to the client (#290)
+
+- A custom channel joined from the chat panel or with `/join` is added to the chat window instead of being reported as an invalid name
+
 - A mount on the action bar goes grey where it cannot be used: indoors, and for a flying one where flight is not allowed. Trying anyway says "You can't use that here." (#275)
 
 - The achievement panel counts what can be earned, as the original does: 1058, without the other faction's, the statistics or the Feats of Strength. Dates on realms that wrote 2025 as 121 are right, statistics that add up several counters show their value, and the Statistics tab opens on its summary (#277)

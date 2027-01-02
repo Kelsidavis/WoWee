@@ -3,6 +3,7 @@
 #include <iterator>
 #include <vector>
 #include "addons/lua_api_helpers.hpp"
+#include "game/chat_channels.hpp"
 #include "game/reputation_standing.hpp"
 #include "game/stationery.hpp"
 #include "rendering/animation_controller.hpp"
@@ -163,11 +164,10 @@ static int lua_SendChatMessage(lua_State* L) {
     if (ct == game::ChatType::CHANNEL && lua_isnumber(L, 4)) {
         const int index = static_cast<int>(lua_tonumber(L, 4));
         const auto& joined = gh->getJoinedChannels();
-        if (index >= 1 && index <= static_cast<int>(joined.size())) {
-            targetStr = joined[static_cast<size_t>(index) - 1];
-        } else {
-            LOG_WARNING("SendChatMessage: channel index ", index,
-                        " is outside the ", joined.size(), " joined, not sending");
+        targetStr = gh->getChannelByIndex(index);
+        if (targetStr.empty()) {
+            LOG_WARNING("SendChatMessage: no channel ", index, " among the ",
+                        joined.size(), " numbers in use, not sending");
             return 0;
         }
     }
@@ -1974,17 +1974,18 @@ void registerSocialLuaAPI(lua_State* L) {
                 // channel should show in. The frame binding is handled entirely
                 // in FrameXML, so only the join happens here.
                 //
-                // The first value says whether this is one of the automatic
-                // zone channels; nothing joined by name is, so it is nil rather
-                // than a zero that would read as true.
+                // The first value is the zone channel's id, and zero for a
+                // custom channel. Nil is an invalid name: the interface says so
+                // and does not add the channel to the frame.
                 {"JoinPermanentChannel", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
             const char* name = luaL_optstring(L, 1, "");
             const char* pass = luaL_optstring(L, 2, "");
             if (!gh || !name || !*name) return luaReturnNil(L);
             gh->joinChannel(name, pass ? pass : "");
-            lua_pushnil(L);
-            lua_pushstring(L, name);
+            const uint32_t id = gh->getZoneChannelId(name);
+            lua_pushnumber(L, id);
+            lua_pushstring(L, id != 0 ? game::shortChannelName(name).c_str() : name);
             return 2;
         }},
                 // GetChannelList() → id, name per channel, and a disabled
@@ -2015,12 +2016,17 @@ void registerSocialLuaAPI(lua_State* L) {
                 !lua_checkstack(L, static_cast<int>(joined.size()) * per)) {
                 return 0;
             }
+            // The short names: the chat settings tick a channel by finding it in
+            // the frame's own list, which has no zones in it.
+            int count = 0;
             for (size_t i = 0; i < joined.size(); ++i) {
+                if (joined[i].empty()) continue;
                 lua_pushnumber(L, static_cast<lua_Number>(i + 1));
-                lua_pushstring(L, joined[i].c_str());
+                lua_pushstring(L, game::shortChannelName(joined[i]).c_str());
                 if (per == 3) lua_pushboolean(L, 0);   // disabled
+                ++count;
             }
-            return static_cast<int>(joined.size()) * per;
+            return count * per;
         }},
                 // Channel moderation is not modelled, so the player owns none.
                 // IsDisplayChannelOwner lives in lua_system_api.cpp, beside
@@ -3525,6 +3531,7 @@ void registerSocialLuaAPI(lua_State* L) {
                         return 0;
                     }
                     for (size_t i = 0; i < joined.size(); ++i) {
+                        if (joined[i].empty()) continue;
                         gh->addSystemChatMessage(
                             std::to_string(i + 1) + ". " + joined[i]);
                     }
@@ -3711,7 +3718,6 @@ void registerSocialLuaAPI(lua_State* L) {
                 {"GetChannelName", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
             if (!gh) { lua_pushnumber(L, 0); lua_pushnil(L); lua_pushnumber(L, 0); return 3; }
-            const auto& joined = gh->getJoinedChannels();
 
             int index = 0;
             if (lua_isnumber(L, 1)) {
@@ -3719,18 +3725,17 @@ void registerSocialLuaAPI(lua_State* L) {
             } else if (const char* wanted = lua_tostring(L, 1)) {
                 // Accepts a name as well as an index; chat's slash handlers
                 // pass whichever the player typed.
-                for (size_t i = 0; i < joined.size(); ++i) {
-                    if (joined[i] == wanted) { index = static_cast<int>(i) + 1; break; }
-                }
+                index = gh->getChannelIndex(wanted);
             }
-            if (index < 1 || index > static_cast<int>(joined.size())) {
+            const std::string name = gh->getChannelByIndex(index);
+            if (name.empty()) {
                 lua_pushnumber(L, 0);
                 lua_pushnil(L);
                 lua_pushnumber(L, 0);
                 return 3;
             }
             lua_pushnumber(L, index);
-            lua_pushstring(L, joined[static_cast<size_t>(index) - 1].c_str());
+            lua_pushstring(L, name.c_str());
             lua_pushnumber(L, 0);   // instanceID - one instance of each here
             return 3;
         }},

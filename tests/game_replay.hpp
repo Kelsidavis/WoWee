@@ -57,6 +57,11 @@ struct GameHandlerTestAccess {
         gh.areaNameCacheLoaded_ = true;
         gh.areaNameCache_[areaId] = name;
     }
+    // The same for AreaTable's flag for a city.
+    static void nameCity(GameHandler& gh, uint32_t areaId, const std::string& name) {
+        nameArea(gh, areaId, name);
+        gh.cityAreas_.insert(areaId);
+    }
     static void setAssets(GameHandler& gh, pipeline::AssetManager* assets) {
         gh.services_.assetManager = assets;
     }

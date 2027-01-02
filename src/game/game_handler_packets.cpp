@@ -1309,6 +1309,7 @@ void GameHandler::registerCoreOpcodes() {
             } else {
                 worldStateZoneId_ = newZoneId;
             }
+            if (chatHandler_) chatHandler_->noteZone(newZoneId);
         }
         // TBC added areaId in 2.1.0; WotLK kept it. Classic/Turtle use the shorter format.
         size_t remaining = packet.getRemainingSize();

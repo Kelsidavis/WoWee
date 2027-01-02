@@ -358,6 +358,7 @@ void GameHandler::updateNetworking() {
     // socket below would be a tick later than it needs to be; before it means
     // a line waits one extra tick at most.
     if (chatHandler_) chatHandler_->expireChatAwaitingName();
+    if (chatHandler_) chatHandler_->updateZoneChannels();
 
     // Update socket (processes incoming data and triggers callbacks)
     if (socket) {
@@ -3385,6 +3386,10 @@ void GameHandler::loadAreaNameCache() const {
             if (!name.empty()) {
                 areaNameCache_[areaId] = std::move(name);
             }
+            // Read apart from the PvP pair below, which 1.12's shorter file
+            // does not have. AREA_FLAG_SLAVE_CAPITAL on the realm's side.
+            constexpr uint32_t kCityFlag = 0x00000008;
+            if ((areaDbc->getUInt32(i, 4) & kCityFlag) != 0) cityAreas_.insert(areaId);
             // Field 4 is the flag word and field 28 the controlling team, which
             // together are the whole of what GetZonePVPInfo answers. Read while
             // the file is open rather than opening it twice.
@@ -3424,6 +3429,11 @@ std::string GameHandler::getAreaName(uint32_t areaId) const {
     loadAreaNameCache();
     auto it = areaNameCache_.find(areaId);
     return (it != areaNameCache_.end()) ? it->second : std::string{};
+}
+
+bool GameHandler::isCityArea(uint32_t areaId) const {
+    loadAreaNameCache();
+    return cityAreas_.count(areaId) != 0;
 }
 
 std::optional<uint32_t> GameHandler::getAreaMapId(uint32_t areaId) const {

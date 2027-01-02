@@ -1,5 +1,6 @@
 // lua_system_api.cpp - System, time, sound, locale, map, addons, instances, and utilities Lua API bindings.
 // Extracted from lua_engine.cpp as part of §5.1 (Tame LuaEngine).
+#include "game/chat_channels.hpp"
 #include "game/damage_meter.hpp"
 #include <array>
 #include <algorithm>
@@ -6469,7 +6470,7 @@ void registerSystemLuaAPI(lua_State* L) {
             const auto rows = gh->getChannelRows();
             if (index > static_cast<int>(rows.size())) { lua_pushnil(L); return 1; }
             const auto& row = rows[static_cast<size_t>(index) - 1];
-            lua_pushstring(L, row.name.c_str());
+            lua_pushstring(L, game::shortChannelName(row.name).c_str());
             lua_pushboolean(L, row.isHeader);
             lua_pushboolean(L, row.isCollapsed);
             if (row.isHeader) lua_pushnil(L);
