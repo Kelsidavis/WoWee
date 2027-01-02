@@ -438,6 +438,17 @@ bool threatStandingFor(game::GameHandler* gh, uint64_t unitGuid, uint64_t mobGui
     return true;  // the list exists and this unit is not on it
 }
 
+/// Whether a unit looking at somebody can mean it is fighting them.
+///
+/// Only a creature in combat. A party member targeting the player to heal them,
+/// or the player targeting themselves, read as being tanked: the target frame
+/// flashed red round a friend, with "100%" over it.
+bool mobMayHoldThreat(const game::Entity& mob) {
+    constexpr uint32_t kUnitFlagInCombat = 0x00080000;
+    return mob.getType() == game::ObjectType::UNIT &&
+           (mob.getField(game::fieldIndex(game::UF::UNIT_FIELD_FLAGS)) & kUnitFlagInCombat) != 0;
+}
+
 }  // namespace
 
 // UnitThreatSituation(unit, mobUnit) → 0=not tanking, 1=not tanking but threat, 2=insecurely tanking, 3=securely tanking
@@ -471,7 +482,8 @@ static int lua_UnitThreatSituation(lua_State* L) {
     if (mobGuid != 0) {
         auto mobEntity = gh->getEntityManager().getEntity(mobGuid);
         if (mobEntity) {
-            if (game::unitTargetGuid(*mobEntity) == playerUnitGuid) {
+            if (mobMayHoldThreat(*mobEntity) &&
+                game::unitTargetGuid(*mobEntity) == playerUnitGuid) {
                 lua_pushnumber(L, 3); // securely tanking
                 return 1;
             }
@@ -531,7 +543,8 @@ static int lua_UnitDetailedThreatSituation(lua_State* L) {
     int status = 0;
     if (unitGuid != 0 && mobGuid != 0) {
         auto mobEnt = gh->getEntityManager().getEntity(mobGuid);
-        if (mobEnt && game::unitTargetGuid(*mobEnt) == unitGuid) {
+        if (mobEnt && mobMayHoldThreat(*mobEnt) &&
+            game::unitTargetGuid(*mobEnt) == unitGuid) {
             isTanking = true;
             status = 3;
         }
