@@ -1162,7 +1162,10 @@ struct Emitter {
         // and the set includes the unit frames, which declare it so that addons
         // can reposition them. Giving those a body drag would turn a click that
         // slipped four units from "target this party member" into "move their
-        // frame". Pairing it with toplevel narrows it to the actual windows.
+        // frame". Pairing it with toplevel narrows it to the actual windows,
+        // and to four unit frames that declare both: the player's, the party
+        // members', a target's target and the arena enemies'. Those say what
+        // they are in the template they inherit.
         {
             bool ownDrag = false;
             bool titleRegion = false;
@@ -1175,7 +1178,9 @@ struct Emitter {
                     }
                 }
             }
-            const bool window = node.attrBool("toplevel") && node.attrBool("movable");
+            const bool unitFrame = node.attrOr("inherits", "").find("SecureUnitButtonTemplate") !=
+                                   std::string::npos;
+            const bool window = node.attrBool("toplevel") && node.attrBool("movable") && !unitFrame;
             if (titleRegion || window) {
                 line(var + ":SetMovable(true)");
                 if (!ownDrag) {
