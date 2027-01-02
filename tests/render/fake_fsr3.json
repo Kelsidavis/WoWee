@@ -1,0 +1,10 @@
+{
+  "about": "Drawn smaller and scaled up by FSR 3 from several frames.",
+  "world": "fake",
+  "map": 0,
+  "settings": {"upscaling_mode": 2, "fsr_quality": 1, "fsr_sharpness": 1.6},
+  "views": [
+    {"name": "village", "eye": [225, 250, 32], "facing": 15, "pitch": -8},
+    {"name": "pond", "eye": [300, 225, 27], "facing": 335, "pitch": -12}
+  ]
+}

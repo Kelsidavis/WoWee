@@ -114,6 +114,13 @@ static const UFNameEntry kUFNames[] = {
 };
 
 
+std::optional<UF> UpdateFieldTable::fieldByName(std::string_view name) {
+    for (const auto& entry : kUFNames) {
+        if (name == entry.name) return entry.field;
+    }
+    return std::nullopt;
+}
+
 bool UpdateFieldTable::loadFromJson(const std::string& path) {
     std::ifstream f(path);
     if (!f.is_open()) {
@@ -134,12 +141,9 @@ bool UpdateFieldTable::loadFromJson(const std::string& path) {
         if (!parseTableNumber(valStr, parsed)) return;
         const uint16_t idx = static_cast<uint16_t>(parsed);
 
-        for (auto entry : kUFNames) {
-            if (key == entry.name) {
-                fieldMap_[static_cast<uint16_t>(entry.field)] = idx;
-                ++loaded;
-                break;
-            }
+        if (const auto field = fieldByName(key)) {
+            fieldMap_[static_cast<uint16_t>(*field)] = idx;
+            ++loaded;
         }
     });
 

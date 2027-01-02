@@ -100,6 +100,10 @@ public:
      */
     [[nodiscard]] int getParticleCount() const;
 
+    /// Nothing in the air and the random numbers from their start; for picture
+    /// tests, see Renderer::restartSceneClocks.
+    void restart();
+
     /**
      * @brief Zone weather configuration
      * Provides default weather per zone for single-player mode.

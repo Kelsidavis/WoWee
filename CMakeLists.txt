@@ -566,6 +566,9 @@ function(compile_shaders TARGET_NAME)
     endforeach()
 
     add_custom_target(${TARGET_NAME}_shaders ALL DEPENDS ${SPV_OUTPUTS})
+    # The shaders are copied beside the client when it is linked. Without this, a
+    # change to nothing but a shader never gets there.
+    set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${SPV_OUTPUTS})
     add_dependencies(${TARGET_NAME} ${TARGET_NAME}_shaders)
 endfunction()
 
@@ -632,6 +635,9 @@ set(WOWEE_SOURCES
     src/core/logger.cpp
     src/core/memory_monitor.cpp
     src/core/app_clock.cpp
+    src/core/scene_file.cpp
+    src/core/scene_packets.cpp
+    src/core/scene_run.cpp
     src/core/config_paths.cpp
     src/core/frame_pacer.cpp
     src/core/https_get.cpp
@@ -2725,6 +2731,7 @@ add_executable(wowee_editor
     # Core
     src/core/window.cpp
     src/core/logger.cpp
+    src/core/app_clock.cpp
     src/core/memory_monitor.cpp
 
     # stb_image (needed by AssetManager for PNG overrides)

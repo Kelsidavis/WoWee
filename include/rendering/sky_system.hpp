@@ -81,6 +81,10 @@ public:
      */
     void update(float deltaTime);
 
+    /// Cloud drift, star twinkle, sun haze and moon phases back to the start,
+    /// so two runs draw the same sky. See core/scene_run.hpp.
+    void restartClocks();
+
     /**
      * Render complete sky.
      * @param cmd         Active Vulkan command buffer

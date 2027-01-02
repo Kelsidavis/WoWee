@@ -19,6 +19,7 @@
 #include <cstring>
 #include <limits>
 #include <array>
+#include <tuple>
 #include <unordered_map>
 
 namespace wowee {
@@ -1083,6 +1084,12 @@ void WaterRenderer::removeWMO(uint32_t wmoId) {
             ++it;
         }
     }
+}
+
+void WaterRenderer::sortSurfaces() {
+    std::ranges::stable_sort(surfaces, {}, [](const WaterSurface& s) {
+        return std::tie(s.origin.x, s.origin.y, s.origin.z, s.liquidType, s.width, s.height);
+    });
 }
 
 void WaterRenderer::clear() {

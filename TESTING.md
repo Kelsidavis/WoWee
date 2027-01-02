@@ -16,14 +16,15 @@ This document covers everything needed to build, run, lint, and extend the WoWee
    - [test.sh - the unified entry point](#testsh---the-unified-entry-point)
    - [Running directly with ctest](#running-directly-with-ctest)
    - [Interface sweeps (sweep_guard)](#interface-sweeps-sweep_guard)
-6. [Headless FrameXML runs (framexml_run)](#headless-framexml-runs-framexml_run)
-7. [Lint (clang-tidy)](#lint-clang-tidy)
+6. [Render tests (render_*)](#render-tests-render_)
+7. [Headless FrameXML runs (framexml_run)](#headless-framexml-runs-framexml_run)
+8. [Lint (clang-tidy)](#lint-clang-tidy)
    - [Running lint](#running-lint)
    - [Applying auto-fixes](#applying-auto-fixes)
    - [Configuration (.clang-tidy)](#configuration-clang-tidy)
-8. [ASAN / UBSan](#asan--ubsan)
-9. [Adding New Tests](#adding-new-tests)
-10. [CI Reference](#ci-reference)
+9. [ASAN / UBSan](#asan--ubsan)
+10. [Adding New Tests](#adding-new-tests)
+11. [CI Reference](#ci-reference)
 
 ---
 
@@ -132,6 +133,9 @@ tests/
 
   # Rendering
   test_pass_ablation.cpp                  - Phase walk and arithmetic of the WOWEE_PASS_ABLATION report
+  render/                                 - Pictures of the world (render_*, Linux only, see below)
+  test_render_fake_world.cpp              - The render tests' fake world, read with the client's loaders
+  test_scene_file.cpp                     - The scenes the render tests stand in
 
   # Transport & Spline
   test_spline.cpp                         - CatmullRomSpline math (interpolation, binary search, looping)
@@ -287,6 +291,103 @@ python3 tools/sweep_guard.py --list   # show the ceilings without running anythi
 ```
 
 Several sweeps read inputs the repository does not carry: the extracted interface at `Data/interface`, CSV DBCs at `Data/db`, a server source tree named by `WOWEE_SERVER_SRC`, or `build/bin/framexml_run`. A sweep whose input is missing is reported as skipped rather than passed, so a green run on a checkout without them covers less than a green run with them.
+
+---
+
+## Render tests (render_*)
+
+Each scene in `tests/render/` is a ctest of its own. The client itself draws it, so it must be built. It starts in a few seconds, without a window or a server, stands at the places the scene names, waits until everything there is loaded, lets happen what the scene says, and writes a picture of each. Mesa's software driver (lavapipe) does the drawing, so no graphics card is involved and the same build gives the same pictures every time.
+
+```bash
+ctest --test-dir build -L render --output-on-failure       # all of them
+ctest --test-dir build -R render_fake --output-on-failure  # those that need no game data
+WOWEE_RENDER_UPDATE=1 ctest --test-dir build -R render_fake_house   # take what is drawn now as right
+```
+
+Two things are checked:
+
+- **The picture looks as it should.** Its average colour in each cell of a 32 by 18 grid must be within 5 (of 255) of the numbers in `<scene>.expected.json`.
+- **Optimisations do not change it.** The scene is drawn a second time with the switches in `kSwitches` (`render_test.cpp`) set, each of which turns one optimisation off. If a view differs, each switch is tried alone to say which one it was.
+
+There are two kinds of scene:
+
+| Scenes | World | Shows |
+|---|---|---|
+| `fake_*` | Made up in `fake_world.cpp` and the files beside it, in the game's formats, and written to `build/render/<scene>/data` by the test | `land`: terrain and liquids. `models`: every blend mode, animation, particles and ribbons. `named`: what the client treats by its name, like lamps, torches, smoke, portals, reeds and boats. `people`: skins, hair, clothes, armour and mounts. `creatures`: how two textures join, mirrors, sliding textures, cards that turn to the viewer, riders and flight. `action`: spells, emotes, death, loot, level-up and quest marks. `player`: the player's own character moving, swimming, fighting, casting, riding, sneaking, drunk and as a ghost, with footprints, dust and rings on the water. `interface`: portraits, figures in windows, name plates, minimap and world map. `sky`, `weather`: by hour, place and weather. `house`, `cellar`: buildings, glass, doors, and rooms seen through doorways. `quality`: grass, mist, light shafts and multisampling. `fsr1`, `fsr3`: the upscalers. `traced`: ray traced light. `plain`: everything optional turned off |
+| `eastern_kingdoms`, `ragefire`, `barrens`, `outland`, `northrend` | The game's | That the client reads the game's own files right. The fake ones are written with the same understanding of the formats that the client has, so they cannot show where it is wrong. Also a few places that the client knows by name |
+
+They need lavapipe: `mesa-vulkan-drivers` on Ubuntu, Debian and Fedora, `vulkan-swrast` on Arch. The second kind also needs the extracted 3.3.5a data (wotlk) where the client looks for it: in the folder the asset builder used, in the per-user one, in `build/bin/Data`, or where `WOW_DATA_PATH` says. It is only read. Upgraded textures and models in `override/` are left out; `.png` or `.dds` files beside the extracted `.blp` ones are not, and change the numbers. So can the version of Mesa: these numbers are from 26.2, and 25.2 drew ground seen at a flat angle differently enough to fail. With another version, store your own from the unchanged code before comparing. What cannot run is skipped, so CI draws the fake world only. A sanitizer build does not register them.
+
+Pictures, logs and, after a failure, a picture of which pixels changed are in `build/render/<scene>/`; `last-good/` there keeps the pictures of the last run that passed, to compare by eye. Pictures of the game's world are its artwork, so only the numbers go in the repository.
+
+### What they do not show
+
+Found on 2026-12-29 by counting which code of the client the scenes run. A gap that can be closed is best closed with the next change to that code; take it off the list then.
+
+| Not shown | In detail |
+|---|---|
+| Things under way | Ships, zeppelins and lifts that move |
+| A long way | Ground loading ahead, light and fog easing into those of the next zone, what FSR 3 smears |
+| Some effects | Charging, lightning, insects over water plants |
+| What the client leaves out | Moons: `LightingManager` adds the light of a place to a bright default, so it gets dark only where thick clouds hide them. The light a map has for all places without their own: the client uses built-in colours there. Water and lava in a map that is one building, like the floor of `fake_cellar`. A creature's second texture that has coordinates of its own. The player's own character falling dead |
+| Some people | Dwarves, trolls and blood elves, the other sex of the other races, and guild crests |
+| Other data | Classic, TBC, Cataclysm and Turtle files, upgraded models in `override/`, and custom zones |
+| Some settings | 2x and 8x multisampling (the software driver has only 4x), multisampling or FXAA together with an upscaler, the other steps of FSR quality, grass and particles, and the presets |
+| What is off by default | AMD's own FSR 2 and 3 and frame generation (`WOWEE_ENABLE_AMD_*`), and leaving out rooms no doorway shows (`WOWEE_WMO_CULL`) |
+| The interface | The game's own windows, which the [FrameXML tests](#headless-framexml-runs-framexml_run) load without drawing; the party, the corpse, flight paths and other marks on the maps; the login, character and loading screens |
+| The computer | Speed, memory, vsync, a window that changes size, a graphics card that stops answering, real graphics cards at all, other systems than Linux, and recording videos |
+
+To look again, build with `-DCMAKE_CXX_FLAGS=--coverage`, run the scenes, and read the counts with `gcov`.
+
+### When you change the renderer
+
+This goes for people and coding agents alike, for every change to rendering, in the same commit.
+
+- **Add or change a view that shows it**, whether it is an effect, a setting or a special case, and check that the test fails without your change.
+- **Use the fake world**, where everybody and CI can run it: add the thing to `fake_world.cpp` or a file beside it, and a view of it to a `fake_*.json`. A scene with the game's data is only for what the fake world cannot show; say in its `about` why.
+- **A new optimisation gets a switch** that turns it off, and the switch goes into `kSwitches`.
+- **Keep the list above true.**
+- **Run them all**, with the game's data if you have it, and say in the pull request which ones ran.
+- **If pictures are meant to change**, look at the new ones first, then run with `WOWEE_RENDER_UPDATE=1` and commit the numbers with the change.
+
+### Scene files
+
+| Key | Meaning |
+|---|---|
+| `about` | What the scene shows, for people |
+| `map`, `hour` | Where and when. `hour` can also be said for one view |
+| `world` | `"fake"` for the fake world |
+| `settings` | More lines for the client's `settings.cfg` |
+| `interface` | `true` loads the interface and draws it over the world |
+| `creatures`, `players`, `objects` | Who and what is there: `at` and `facing`, a `display` id (`race`, `sex`, `look`, `gear` and `mount` for a player), and `name` to refer to it. Also `scale`, `dead`, `fields` (see below), a creature's `weapon` (an `Item` row) and an object's `type` as the server counts them (0, a door, if not said). They reach the client as the server's packets |
+| `player` | The player's own character, called `player` in the views. As in `players`, without a place. Only here a weapon's enchant shows: `"one_hand": {"display": 12, "enchant": 1}` |
+| `views` | One picture each, in order |
+
+The keys of a view. Places are as a server's `.gps` prints them, and angles in degrees:
+
+| Key | Meaning |
+|---|---|
+| `name` | Also the picture's file name |
+| `eye`, or `player` | Where the camera is, or where the player's character stands with the game's own camera behind |
+| `facing`, `pitch`, `fov` | 0 is north and 90 west; the angle above the horizon; the height of the picture |
+| `follows` | `true` stays where the view before was and lets time run on |
+| `seconds` | How much time passes before the picture, 3 if not said |
+| `weather`, `strength` | `rain`, `snow` or `storm`, up to 1 |
+| `open`, `target` | The objects that are open; who is selected |
+| `fields` | What the server changes as the time begins, by thing and by the names in `update_fields.json`: `{"beast": {"UNIT_FIELD_HEALTH": 0}}`. A field without a name goes by its number |
+| `packets` | What else it sends then: `["SMSG_EMOTE", 10, {"guid": "guard"}]`, field by field. A whole number takes four bytes, one with a point is a float; others are `{"u8": 1}`, `{"u16": 1}`, a text, and somebody's `{"guid": …}` or `{"packed": …}` |
+| `keys` | The keys held down meanwhile: `["W", "SPACE"]` |
+| `mouse`, `right_click` | Where it points in the picture, `[x, y]`, and whether it clicks there first. For the interface |
+
+`fields` and `packets` last: nothing takes them back for the next view.
+
+A new file also needs a line in `render_test.cpp` and one in `tests/CMakeLists.txt`.
+
+The client's side of this is `include/core/scene_run.hpp`. It can also be used alone, to take pictures of a place:
+
+```bash
+WOWEE_SCENE="$PWD/tests/render/outland.json" WOWEE_SCENE_OUT=/tmp ./build/bin/wowee
+```
 
 ---
 
@@ -473,7 +574,7 @@ What the GitHub workflows actually run:
 
 | Workflow / job | What it does |
 |---|---|
-| `Build` → Linux (x86-64, arm64) | Configures with `-DWOWEE_BUILD_TESTS=ON`, builds, builds `wowee_editor`, then `cd build && ctest --output-on-failure` |
+| `Build` → Linux (x86-64, arm64) | Configures with `-DWOWEE_BUILD_TESTS=ON`, builds, builds `wowee_editor`, then `cd build && ctest --output-on-failure`; on x86-64 with the render tests of the fake world |
 | `Build` → macOS (arm64, x86-64) | Configures with `-DWOWEE_BUILD_TESTS=ON`, builds, then `cd build && ctest --output-on-failure` |
 | `Build` → Windows (x86-64, arm64) | Builds the client and the tests (tests are on by default); does not run them |
 | `Build` → Android (arm64) | Builds the APK; no tests |

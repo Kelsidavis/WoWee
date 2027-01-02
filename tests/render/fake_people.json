@@ -1,0 +1,35 @@
+{
+  "about": "People in clothes: skins and faces put together from several pictures, hair and beards, armour that swaps parts of the body, things in hands, on heads and on backs, a rider, somebody dead and a herd too big for one thread.",
+  "world": "fake",
+  "map": 0,
+  "player": {"race": 1, "look": [0, 0, 1, 1, 1], "gear": {"chest": 1, "legs": 3, "feet": 4, "two_hand": 14}},
+  "creatures": [
+    {"display": 1, "at": [118, 444, 24], "facing": 10}, {"display": 1, "at": [118, 448, 24], "facing": 30}, {"display": 2, "at": [118, 452, 24], "facing": 50},
+    {"display": 1, "at": [114, 443, 24], "facing": 70}, {"display": 2, "at": [114, 447, 24], "facing": 20}, {"display": 1, "at": [114, 451, 24], "facing": 40},
+    {"display": 2, "at": [110, 442, 24], "facing": 60}, {"display": 1, "at": [110, 446, 24], "facing": 80}, {"display": 1, "at": [110, 450, 24], "facing": 0},
+    {"display": 1, "at": [122, 442, 24], "facing": 25}, {"display": 1, "at": [122, 446, 24], "facing": 45}, {"display": 1, "at": [122, 450, 24], "facing": 65}
+  ],
+  "players": [
+    {"name": "bare",    "at": [112, 408, 24], "race": 1},
+    {"name": "dark",    "at": [112, 411, 24], "race": 1, "sex": 1, "look": [1, 0, 1, 1, 0]},
+    {"name": "soldier", "at": [112, 414, 24], "race": 1, "look": [0, 0, 1, 0, 0],
+     "gear": {"head": 9, "shoulders": 11, "chest": 1, "legs": 3, "feet": 4, "hands": 5, "waist": 6, "one_hand": 12, "shield": 13}},
+    {"name": "mage",    "at": [112, 417, 24], "race": 1, "sex": 1, "look": [0, 0, 2, 1, 0],
+     "gear": {"robe": 2, "waist": 6, "two_hand": 14, "back": 7, "head": 10}},
+    {"name": "beard",   "at": [112, 420, 24], "race": 1, "look": [1, 0, 2, 1, 1],
+     "gear": {"shirt": 15, "tabard": 8, "legs": 3, "wrists": 16}},
+    {"name": "away",    "at": [112, 423, 24], "facing": 180, "race": 1, "sex": 1, "look": [0, 0, 2, 0, 0],
+     "gear": {"shirt": 15, "legs": 3, "back": 7, "shoulders": 11, "one_hand": 12, "shield": 13}},
+    {"name": "rider",   "at": [112, 427, 24], "facing": 40, "race": 1, "look": [0, 0, 1, 1, 1], "mount": 1,
+     "gear": {"chest": 1, "legs": 3, "feet": 4, "back": 7, "one_hand": 12}},
+    {"name": "dead",    "at": [112, 431, 24], "race": 1, "dead": true, "gear": {"shirt": 15, "legs": 3}}
+  ],
+  "views": [
+    {"name": "row-left", "eye": [120, 412.5, 26], "facing": 180, "pitch": -5, "fov": 60},
+    {"name": "row-right", "eye": [120, 426, 26], "facing": 180, "pitch": -5, "fov": 60},
+    {"name": "close", "eye": [115, 415.5, 25.6], "facing": 180, "pitch": -5, "fov": 60},
+    {"name": "backs", "eye": [108.5, 415.5, 25.6], "facing": 0, "pitch": -5, "fov": 60},
+    {"name": "herd", "eye": [132, 447, 29], "facing": 180, "pitch": -15, "fov": 60},
+    {"name": "staff-on-the-back", "player": [120, 404, 24], "facing": 90, "pitch": -15, "fov": 60, "seconds": 1.2, "keys": ["Z", "W"]}
+  ]
+}

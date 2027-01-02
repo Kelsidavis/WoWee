@@ -178,6 +178,13 @@ struct FinalizingTile {
     std::unordered_set<uint32_t> uploadedM2ModelIds;
 };
 
+/// How far the ground around a camera has arrived.
+enum class StreamState {
+    Loading,
+    Complete,  ///< every tile the map has within the load radius is up
+    Failed,    ///< a tile the map has cannot be read
+};
+
 /**
  * Terrain manager for multi-tile terrain streaming
  *
@@ -222,6 +229,11 @@ public:
      * @param y Tile Y coordinate
      */
     void unloadTile(int x, int y);
+
+    /// Unload every tile; the ones around the camera load again. For picture
+    /// tests: what stays from another place varies, because a model on the edge
+    /// of two tiles goes with the one that was loaded first.
+    void reload();
 
     void stopWorkers();  // Stop worker threads without restarting (for shutdown)
     void softReset();  // Clear tile data without stopping worker threads (non-blocking)
@@ -354,6 +366,11 @@ public:
     [[nodiscard]] int getRemainingTileCount() const { return static_cast<int>(pendingTiles.size() + readyQueue.size() + finalizingTiles_.size()); }
     [[nodiscard]] TileCoord getCurrentTile() const { return currentTile; }
 
+    [[nodiscard]] StreamState getStreamState(const glm::vec3& cameraPos) const;
+
+    /// Whether any tile is being read, waiting or being put together.
+    [[nodiscard]] bool hasTilesOnTheWay() const;
+
     /** Process one ready tile (for loading screens with per-tile progress updates) */
     void processOneReadyTile();
 
@@ -402,6 +419,7 @@ private:
     void workerLoop();
 
     void ensureGroundEffectTablesLoaded();
+    void loadGroundEffectTables();
     void generateGroundClutterPlacements(std::shared_ptr<PendingTile>& pending,
                                          std::unordered_set<uint32_t>& preparedModelIds);
 
@@ -456,7 +474,7 @@ private:
     // THREAD-SAFE: guards loadQueue, readyQueue, and pendingTiles.
     // Workers wait on queueCV; main thread signals when new tiles are enqueued
     // or when readyQueue drains below maxReadyQueueSize_.
-    std::mutex queueMutex;
+    mutable std::mutex queueMutex;
     std::condition_variable queueCV;
     std::deque<TileCoord> loadQueue;              // THREAD-SAFE: protected by queueMutex
     std::queue<std::shared_ptr<PendingTile>> readyQueue; // THREAD-SAFE: protected by queueMutex
@@ -484,6 +502,9 @@ private:
 
     // Track tiles currently queued or being processed to avoid duplicates
     std::unordered_map<TileCoord, bool, TileCoord::Hash> pendingTiles; // THREAD-SAFE: protected by queueMutex
+    // Tiles a worker could not read at its last try. Streaming keeps asking for
+    // them, but getStreamState may not wait forever.
+    std::unordered_set<TileCoord, TileCoord::Hash> unreadableTiles_; // THREAD-SAFE: protected by queueMutex
     // Tiles a worker has taken and not yet handed to readyQueue. Protected by queueMutex.
     int preparingTiles_ = 0;
     // Whether the workers are waiting on memory, so the wait is reported once
@@ -539,7 +560,8 @@ private:
         std::array<uint32_t, 4> weights{{0, 0, 0, 0}};
         uint32_t density = 0;
     };
-    bool groundEffectsLoaded_ = false;
+    // Every worker asks for the tables, and the first to ask fills them.
+    std::once_flag groundEffectsLoaded_;
     std::unordered_map<uint32_t, GroundEffectEntry> groundEffectById_; // effectId -> config
     std::unordered_map<uint32_t, std::string> groundDoodadModelById_;  // doodadId -> model path
     float groundClutterDensityScale_ = 1.0f;

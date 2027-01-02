@@ -1,0 +1,10 @@
+{
+  "about": "Shadows, corners and light off the walls by tracing rays.",
+  "world": "fake",
+  "map": 0,
+  "settings": {"ray_traced_lighting": 3},
+  "views": [
+    {"name": "village", "eye": [225, 250, 32], "facing": 15, "pitch": -8},
+    {"name": "house", "eye": [285, 229, 26], "facing": 80, "pitch": -4}
+  ]
+}

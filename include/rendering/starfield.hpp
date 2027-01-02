@@ -40,6 +40,7 @@ public:
      * Update star twinkle animation
      */
     void update(float deltaTime);
+    void restartClock() { twinkleTime = 0.0f; }
 
     /**
      * Enable/disable star rendering

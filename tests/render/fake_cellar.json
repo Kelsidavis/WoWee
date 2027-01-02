@@ -1,0 +1,11 @@
+{
+  "about": "A map that is one building: rooms seen through the openings between them, light from the corners' colours, and lava.",
+  "world": "fake",
+  "map": 1,
+  "views": [
+    {"name": "first-room", "eye": [2, 8, 2.5], "facing": 0},
+    {"name": "round-the-corner", "eye": [20, 3, 3], "facing": 45, "pitch": -4},
+    {"name": "lava", "eye": [38, 19, 4], "facing": 115, "pitch": -14},
+    {"name": "back", "eye": [38, 8, 3], "facing": 180}
+  ]
+}

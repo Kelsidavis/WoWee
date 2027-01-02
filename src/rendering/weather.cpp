@@ -320,6 +320,12 @@ void Weather::setIntensity(float intensity) {
     this->intensity = glm::clamp(intensity, 0.0f, 1.0f);
 }
 
+void Weather::restart() {
+    weatherRng().seed(1);
+    particles.clear();
+    particlePositions.clear();
+}
+
 int Weather::getParticleCount() const {
     return static_cast<int>(particles.size());
 }

@@ -29,6 +29,9 @@ public:
     void spawnDust(const glm::vec3& position, const glm::vec3& velocity, bool isMoving);
 
     void update(float deltaTime);
+    /// Start without any, from the same dice every time. See
+    /// Renderer::restartSceneClocks.
+    void restart();
     void render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet);
 
 private:

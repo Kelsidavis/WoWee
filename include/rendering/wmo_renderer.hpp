@@ -258,6 +258,13 @@ public:
     size_t getLoadedModelCount() const { return loadedModels.size(); }
 
     /**
+     * Put the instances in an order that does not depend on which was loaded
+     * first. It decides what is seen where two of them meet, and glass blends
+     * in it. For picture tests; see Renderer::restartSceneClocks.
+     */
+    void sortInstances();
+
+    /**
      * Remove models that have no instances referencing them
      * Call periodically to free GPU memory
      */

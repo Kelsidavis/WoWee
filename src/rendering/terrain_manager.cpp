@@ -1423,11 +1423,11 @@ void TerrainManager::workerLoop() {
             --preparingTiles_;
             if (pending) {
                 readyQueue.push(pending);
+                unreadableTiles_.erase(coord);
             } else {
-                // Mark as failed so we don't re-enqueue
-                // We'll set failedTiles on the main thread in processReadyTiles
-                // For now, just remove from pending tracking
+                // No longer pending, so streaming asks for it again.
                 pendingTiles.erase(coord);
+                unreadableTiles_.insert(coord);
             }
         }
     }
@@ -1696,6 +1696,13 @@ void TerrainManager::unloadTile(int x, int y) {
     loadedTiles.erase(it);
 }
 
+void TerrainManager::reload() {
+    std::vector<TileCoord> coords;
+    for (const auto& [coord, tile] : loadedTiles) coords.push_back(coord);
+    for (const TileCoord& coord : coords) unloadTile(coord.x, coord.y);
+    lastStreamTile = {.x = -1, .y = -1};
+}
+
 void TerrainManager::stopWorkers() {
     if (!workerRunning.load()) {
         LOG_DEBUG("stopWorkers: already stopped");
@@ -1725,6 +1732,7 @@ void TerrainManager::softReset() {
         std::lock_guard<std::mutex> lock(queueMutex);
         loadQueue.clear();
         while (!readyQueue.empty()) readyQueue.pop();
+        unreadableTiles_.clear();
     }
     pendingTiles.clear();
     finalizingTiles_.clear();
@@ -1795,9 +1803,13 @@ std::string TerrainManager::getADTPath(const TileCoord& coord) const {
 }
 
 void TerrainManager::ensureGroundEffectTablesLoaded() {
-    if (groundEffectsLoaded_ || !assetManager) return;
-    groundEffectsLoaded_ = true;
+    if (!assetManager) return;
+    // The other workers wait here until the tables are filled; without them
+    // their tiles would get no clutter.
+    std::call_once(groundEffectsLoaded_, [this] { loadGroundEffectTables(); });
+}
 
+void TerrainManager::loadGroundEffectTables() {
     auto groundEffectTex = assetManager->loadDBC("GroundEffectTexture.dbc");
     auto groundEffectDoodad = assetManager->loadDBC("GroundEffectDoodad.dbc");
     if (!groundEffectTex || !groundEffectDoodad) {
@@ -1924,6 +1936,7 @@ void TerrainManager::generateGroundClutterPlacements(std::shared_ptr<PendingTile
     size_t attemptsTotal = 0;
     size_t alphaRejected = 0;
     size_t roadRejected = 0;
+    size_t bareRejected = 0;
     size_t noEffectMatch = 0;
     size_t textureIdFallbackMatch = 0;
     size_t noDoodadModel = 0;
@@ -1975,6 +1988,12 @@ void TerrainManager::generateGroundClutterPlacements(std::shared_ptr<PendingTile
             if (w >= 24) return true;
         }
         return false;
+    };
+
+    // The map's own "nothing grows here", as on the floor of a house.
+    auto isBareAt = [](const pipeline::MapChunk& chunk, float fracX, float fracY) -> bool {
+        return chunk.isEffectDisabled(std::min(static_cast<int>(fracY), 7),
+                                      std::min(static_cast<int>(fracX), 7));
     };
 
     for (int cy = 0; cy < 16; ++cy) {
@@ -2040,6 +2059,10 @@ void TerrainManager::generateGroundClutterPlacements(std::shared_ptr<PendingTile
                         }
                     }
 
+                    if (isBareAt(chunk, fracX, fracY)) {
+                        bareRejected++;
+                        continue;
+                    }
                     if (hasRoadLikeTextureAt(chunk, fracX, fracY)) {
                         roadRejected++;
                         continue;
@@ -2126,6 +2149,10 @@ void TerrainManager::generateGroundClutterPlacements(std::shared_ptr<PendingTile
 
                         float fracX = (nextRand() & 0xFFFFu) / kRand16Max * 8.0f;
                         float fracY = (nextRand() & 0xFFFFu) / kRand16Max * 8.0f;
+                        if (isBareAt(chunk, fracX, fracY)) {
+                            bareRejected++;
+                            continue;
+                        }
                         if (hasRoadLikeTextureAt(chunk, fracX, fracY)) {
                             roadRejected++;
                             continue;
@@ -2171,7 +2198,8 @@ void TerrainManager::generateGroundClutterPlacements(std::shared_ptr<PendingTile
                      " proxyFallback=", proxyFallbackUsed,
                      " fallbackAdded=", fallbackAdded,
                      " baselineAdded=", baselineAdded,
-                     " roadRejected=", roadRejected);
+                     " roadRejected=", roadRejected,
+                     " bareRejected=", bareRejected);
             clutterLogCount++;
         }
     } else {
@@ -2181,6 +2209,7 @@ void TerrainManager::generateGroundClutterPlacements(std::shared_ptr<PendingTile
                      "] added=0 attempts=", attemptsTotal,
                      " alphaRejected=", alphaRejected,
                      " roadRejected=", roadRejected,
+                     " bareRejected=", bareRejected,
                      " noEffect=", noEffectMatch,
                      " textureFallback=", textureIdFallbackMatch,
                      " noDoodadModel=", noDoodadModel,
@@ -2442,6 +2471,37 @@ std::optional<std::string> TerrainManager::getDominantTextureAt(float glX, float
     const uint32_t texId = chunk->layers[bestLayer].textureId;
     if (texId >= tile->terrain.textures.size()) return std::nullopt;
     return tile->terrain.textures[texId];
+}
+
+StreamState TerrainManager::getStreamState(const glm::vec3& cameraPos) const {
+    // A dungeon is one building with no tiles to stream.
+    if (!streamingEnabled || !assetManager) return StreamState::Complete;
+    // The camera has moved and streaming has not noticed yet.
+    const TileCoord here = worldToTile(cameraPos.x, cameraPos.y);
+    if (here.x != currentTile.x || here.y != currentTile.y) return StreamState::Loading;
+
+    std::lock_guard<std::mutex> lock(queueMutex);
+    bool loading = getRemainingTileCount() > 0;
+    for (int dy = -loadRadius; dy <= loadRadius; dy++) {
+        for (int dx = -loadRadius; dx <= loadRadius; dx++) {
+            if (dx * dx + dy * dy > loadRadius * loadRadius) continue;
+            const TileCoord coord{.x = here.x + dx, .y = here.y + dy};
+            if (coord.x < 0 || coord.x > 63 || coord.y < 0 || coord.y > 63) continue;
+            if (loadedTiles.contains(coord)) continue;
+            if (unreadableTiles_.contains(coord)) return StreamState::Failed;
+            if (!failedTiles.contains(coord)) {
+                loading = true;
+            } else if (assetManager->fileExists(getADTPath(coord))) {
+                return StreamState::Failed;
+            }  // else sea, which has no tile and is listed as failed too
+        }
+    }
+    return loading ? StreamState::Loading : StreamState::Complete;
+}
+
+bool TerrainManager::hasTilesOnTheWay() const {
+    std::lock_guard<std::mutex> lock(queueMutex);
+    return getRemainingTileCount() > 0;
 }
 
 void TerrainManager::streamTiles() {

@@ -1,0 +1,42 @@
+{
+  "about": "The game's own people of several races, clothes, animals, doors and other things.",
+  "map": 1, "hour": 11,
+  "creatures": [
+    {"name": "guard", "display": 3167, "at": [-884, -2741, 91.9], "weapon": 1899},
+    {"name": "fire", "display": 1070, "at": [-884, -2744, 92.0]},
+    {"name": "void", "display": 1130, "at": [-884, -2747, 92.2]},
+    {"name": "infernal", "display": 169, "at": [-884, -2751, 92.5]},
+    {"name": "gryphon", "display": 1147, "at": [-884, -2756, 92.9]},
+    {"name": "ghoul", "display": 137, "at": [-880, -2747, 91.9], "dead": true},
+    {"name": "healer", "display": 5233, "at": [-886, -2738, 91.9]}
+  ],
+  "players": [
+    {"name": "human", "race": 1, "sex": 0, "look": [1, 2, 3, 4, 5], "at": [-904, -2740, 92.4],
+     "gear": {"head": 45888, "shoulders": 34258, "chest": 33635, "legs": 33637, "feet": 33639, "hands": 33636, "waist": 33633, "wrists": 33634, "two_hand": 35097}},
+    {"name": "orc", "race": 2, "sex": 1, "look": [2, 3, 4, 1, 0], "at": [-904, -2742.5, 92.6],
+     "gear": {"chest": 33635, "legs": 33637, "feet": 33639, "one_hand": 30606, "shield": 31852, "back": 28891, "tabard": 59981}},
+    {"name": "elf", "race": 4, "sex": 1, "look": [3, 1, 2, 5, 3], "at": [-904, -2745, 92.8],
+     "gear": {"robe": 35523, "shoulders": 35326, "two_hand": 35632}},
+    {"name": "undead", "race": 5, "sex": 0, "look": [1, 4, 5, 2, 6], "at": [-904, -2747.5, 93.1]},
+    {"name": "tauren", "race": 6, "sex": 0, "look": [4, 1, 3, 1, 2], "at": [-904, -2750.5, 93.4]},
+    {"name": "gnome", "race": 7, "sex": 1, "look": [1, 1, 2, 3, 1], "at": [-904, -2753, 93.6]},
+    {"name": "rider", "race": 11, "sex": 0, "look": [2, 2, 3, 2, 4], "mount": 2404, "at": [-904, -2757, 94.0], "facing": 40}
+  ],
+  "objects": [
+    {"name": "portcullis", "display": 411, "type": 0, "at": [-930, -2740, 93.2]},
+    {"name": "door", "display": 394, "type": 0, "at": [-930, -2748, 93.7]},
+    {"name": "chest", "display": 10, "type": 3, "at": [-924, -2744, 93.3]},
+    {"name": "herb", "display": 269, "type": 3, "at": [-924, -2746, 93.5]},
+    {"name": "campfire", "display": 192, "type": 5, "at": [-924, -2749, 93.8]},
+    {"name": "portal", "display": 4393, "type": 5, "at": [-930, -2755, 93.8]},
+    {"name": "ship", "display": 3015, "type": 5, "at": [-1000, -2750, 91.8]}
+  ],
+  "views": [
+    {"name": "creatures", "eye": [-873, -2747.5, 93.9], "facing": 180, "pitch": -4, "target": "infernal"},
+    {"name": "players", "eye": [-895, -2748, 95.2], "facing": 180, "pitch": -4},
+    {"name": "armour", "eye": [-899, -2742.5, 94.4], "facing": 180, "pitch": -4},
+    {"name": "from-behind", "eye": [-908, -2743, 94.6], "facing": 0, "pitch": -4},
+    {"name": "doors-shut", "eye": [-914, -2747, 95.5], "facing": 180, "pitch": -4},
+    {"name": "doors-open", "eye": [-914, -2747, 95.5], "facing": 180, "pitch": -4, "open": ["portcullis", "door"]}
+  ]
+}

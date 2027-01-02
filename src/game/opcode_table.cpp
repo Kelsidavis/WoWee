@@ -177,6 +177,12 @@ const char* OpcodeTable::logicalToName(LogicalOpcode op) {
     return "UNKNOWN";
 }
 
+std::optional<LogicalOpcode> OpcodeTable::nameToLogical(std::string_view name) {
+    const auto index = resolveLogicalOpcodeIndex(name);
+    if (!index) return std::nullopt;
+    return static_cast<LogicalOpcode>(*index);
+}
+
 bool OpcodeTable::loadFromJson(const std::string& path) {
     // Resolved JSON inheritance is the single source of truth for opcode mappings.
     // Load into a scratch map (the recursive loader supports add/remove via

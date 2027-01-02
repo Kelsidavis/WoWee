@@ -1,3 +1,4 @@
+#include "core/app_clock.hpp"
 #include "core/local_time.hpp"
 #include "rendering/lighting_manager.hpp"
 #include "rendering/light_coords.hpp"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <utility>
 
 namespace wowee {
 namespace rendering {
@@ -319,14 +321,14 @@ void LightingManager::update(const glm::vec3& playerPos, uint32_t mapId, uint32_
     // Smoothing by real time. This assumed sixty frames a second, so on a
     // display running at a hundred and twenty every blend below ran twice as
     // fast, and at thirty half as fast.
-    const auto now = std::chrono::steady_clock::now();
+    const double now = core::appTimeSeconds();
     float deltaTime = 0.016f;
-    if (lastUpdate_.time_since_epoch().count() != 0) {
-        deltaTime = std::clamp(std::chrono::duration<float>(now - lastUpdate_).count(),
-                               0.0f, 0.25f);
+    if (lastUpdate_ >= 0.0) {
+        deltaTime = std::clamp(static_cast<float>(now - lastUpdate_), 0.0f, 0.25f);
     }
     lastUpdate_ = now;
-    const float blendFactor = 1.0f - std::exp(-deltaTime * 5.0f);
+    const float blendFactor = std::exchange(easingSkipped_, false)
+                                  ? 1.0f : 1.0f - std::exp(-deltaTime * 5.0f);
 
     // Which sky models are overhead, and how much of each.
     //

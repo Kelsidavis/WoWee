@@ -1,0 +1,11 @@
+{
+  "about": "As on a slow computer: shadows, bumps and depth in walls, bent light in water and the sun in the lens are off, FXAA smooths the edges, and the picture is turned brighter.",
+  "world": "fake",
+  "map": 0,
+  "settings": {"fxaa": 1, "brightness": 65, "shadows": 0, "normal_mapping": 0, "pom": 0, "water_refraction": 0, "sun_shafts": 0, "lens_flare": 0},
+  "views": [
+    {"name": "village", "eye": [225, 250, 32], "facing": 15, "pitch": -8},
+    {"name": "pond", "eye": [300, 225, 27], "facing": 335, "pitch": -12},
+    {"name": "into-the-sun", "eye": [225, 250, 30], "facing": 270, "pitch": 6, "hour": 6.5}
+  ]
+}

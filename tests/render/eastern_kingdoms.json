@@ -1,0 +1,16 @@
+{
+  "about": "The game's own towns, trees and liquids of the first version of its formats, and places the client knows by name: Stormwind's windows and cathedral, the canal it lowers, Darkshire's long night.",
+  "map": 0,
+  "hour": 12.4,
+  "views": [
+    {"name": "inn-room", "eye": [-8867, 674, 108], "facing": 0},
+    {"name": "street", "eye": [-8840, 648, 100], "facing": 90, "pitch": 14},
+    {"name": "canal", "eye": [-8800, 740, 104], "facing": 120, "pitch": -8},
+    {"name": "cathedral", "eye": [-8560, 830, 112], "facing": 40, "pitch": 4},
+    {"name": "smithy", "eye": [-9464, 62, 58], "facing": 120, "pitch": 4},
+    {"name": "darkshire", "eye": [-10567, -1170, 31], "facing": 180},
+    {"name": "harbour", "eye": [-14297, 531, 11], "facing": 200},
+    {"name": "forge", "eye": [-4795, -1105, 503], "facing": 60, "pitch": -4},
+    {"name": "slime", "eye": [1565, 250, -50], "facing": 225, "pitch": -20}
+  ]
+}

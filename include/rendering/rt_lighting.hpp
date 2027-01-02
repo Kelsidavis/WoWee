@@ -59,6 +59,13 @@ public:
     /// views changed and the per-frame sets must be written again.
     bool prepare(VkExtent2D sceneExtent);
 
+    /// Forget the frames before, and begin the pattern of the rays again.
+    void resetHistory() {
+        havePrev_ = false;
+        resultFrame_ = 0;
+        frameCounter_ = 0;
+    }
+
     /// The immutable sampler for per-frame bindings 3 and 4.
     [[nodiscard]] VkSampler sampler() const { return linearSampler_; }
     /// What per-frame set `slot` binds at 3 (sun, AO, distance) and 4 (bounce).

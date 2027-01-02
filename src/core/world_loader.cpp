@@ -12,6 +12,7 @@
 #include "core/coordinates.hpp"
 #include "core/config_paths.hpp"
 #include "core/logger.hpp"
+#include "core/scene_run.hpp"
 #include "rendering/renderer.hpp"
 #include "rendering/animation_controller.hpp"
 #include "rendering/vk_context.hpp"
@@ -591,8 +592,8 @@ void WorldLoader::loadMapGeometry(uint32_t mapId, const std::string& mapName,
             // Use a small radius for the initial load (just immediate tiles),
             // then restore the full radius after entering the game.
             // This matches WoW's behavior: load quickly, stream the rest in-game.
-            const int savedLoadRadius = 6;
-            terrainMgr->setLoadRadius(4);   // 9x9=81 tiles - prevents hitches on spawn
+            // 9x9=81 tiles at most - prevents hitches on spawn
+            terrainMgr->setLoadRadius(std::min(4, renderer_->getTerrainLoadRadius()));
             terrainMgr->setUnloadRadius(9);
 
             // Trigger tile streaming for surrounding area
@@ -691,7 +692,7 @@ void WorldLoader::loadMapGeometry(uint32_t mapId, const std::string& mapName,
             LOG_INFO("Online terrain streaming complete: ", terrainMgr->getLoadedTileCount(), " tiles loaded");
 
             // Restore full load radius - remaining tiles stream in-game
-            terrainMgr->setLoadRadius(savedLoadRadius);
+            terrainMgr->setLoadRadius(renderer_->getTerrainLoadRadius());
 
             // Load/precompute collision cache
             if (renderer_->getWMORenderer()) {
@@ -1053,7 +1054,8 @@ void WorldLoader::loadOnlineWorldTerrain(uint32_t mapId, float x, float y, float
     // are fully drained. This ensures the player sees a fully populated world
     // (character clothed, NPCs placed, game objects loaded) when the screen drops.
     {
-        const float kMinWarmupSeconds = 2.0f;   // minimum time to drain network packets
+        // Minimum time to drain network packets, of which a scene has none.
+        const float kMinWarmupSeconds = app_.sceneRun_ ? 0.0f : 2.0f;
         const float kMaxWarmupSeconds = 25.0f;  // hard cap to avoid infinite stall
         const auto warmupStart = std::chrono::high_resolution_clock::now();
         // Track consecutive idle iterations (all queues empty) to detect convergence
@@ -1234,6 +1236,9 @@ void WorldLoader::loadOnlineWorldTerrain(uint32_t mapId, float x, float y, float
 
     // Only enter IN_GAME when this is the final map (no deferred entry pending).
     app_.setState(AppState::IN_GAME);
+
+    // Pictures of the world alone: the interface would only cost time.
+    if (app_.sceneRun_ && !app_.sceneRun_->wantsInterface()) return;
 
     // Load addons once per session on first world entry
     if (addonManager_ && !app_.addonsLoaded_) {

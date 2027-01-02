@@ -1,0 +1,40 @@
+{
+  "about": "Things that happen: a spell gathered, let go, flying and landing, a beast that dies and can be looted, a dance, a wave, somebody who passes by and then sneaks, the light of a new level and marks over quest givers.",
+  "world": "fake",
+  "map": 0,
+  "creatures": [
+    {"name": "beast",   "display": 1, "at": [112, 416, 24], "facing": 270},
+    {"name": "passer",  "display": 2, "at": [118, 423, 24], "facing": 90},
+    {"name": "guard",   "display": 3, "at": [112, 427, 24], "facing": 180},
+    {"name": "giver",   "display": 4, "at": [112, 434, 24], "facing": 180},
+    {"name": "waiting", "display": 4, "at": [112, 436, 24], "facing": 180}
+  ],
+  "players": [
+    {"name": "mage", "at": [112, 409, 24], "facing": 90, "race": 1, "sex": 1, "look": [0, 0, 2, 1, 0], "gear": {"robe": 2, "waist": 6}},
+    {"name": "dancer", "at": [112, 423, 24], "facing": 180, "race": 1, "sex": 1, "look": [1, 0, 1, 1, 0], "gear": {"shirt": 15, "legs": 3}},
+    {"name": "hero", "at": [112, 431.4, 24], "facing": 180, "race": 1, "look": [0, 0, 1, 1, 1], "gear": {"chest": 1, "legs": 3, "feet": 4}}
+  ],
+  "views": [
+    {"name": "gathering", "eye": [120, 412.5, 30], "facing": 180, "pitch": -32, "fov": 60, "seconds": 1.2,
+     "packets": [["SMSG_SPELL_START", {"packed": "mage"}, {"packed": "mage"}, {"u8": 1}, 1, 0, 3000, 2, {"packed": "beast"}]]},
+    {"name": "flying", "follows": true, "facing": 180, "pitch": -32, "fov": 60, "seconds": 0.45,
+     "packets": [["SMSG_SPELL_GO", {"packed": "mage"}, {"packed": "mage"}, {"u8": 1}, 1, 0, 0, {"u8": 1}, {"guid": "beast"}, {"u8": 0}, 2, {"packed": "beast"}]]},
+    {"name": "landing", "follows": true, "facing": 180, "pitch": -32, "fov": 60, "seconds": 0.6,
+     "fields": {"beast": {"UNIT_FIELD_HEALTH": 0}}},
+    {"name": "lootable", "follows": true, "facing": 180, "pitch": -32, "fov": 60, "seconds": 2,
+     "fields": {"beast": {"UNIT_DYNAMIC_FLAGS": 1}}},
+    {"name": "busy", "eye": [104, 429.5, 30], "facing": 0, "pitch": -32, "fov": 60, "seconds": 0.4,
+     "fields": {"hero": {"UNIT_FIELD_LEVEL": 2}},
+     "packets": [
+       ["SMSG_EMOTE", 10, {"guid": "dancer"}],
+       ["SMSG_EMOTE", 3, {"guid": "guard"}],
+       ["SMSG_MONSTER_MOVE", {"packed": "passer"}, {"u8": 0}, 118.0, 423.0, 24.0, 1, {"u8": 0}, 0, 4000, 1, 118.0, 437.0, 24.0],
+       ["SMSG_QUESTGIVER_STATUS", {"guid": "giver"}, {"u8": 8}],
+       ["SMSG_QUESTGIVER_STATUS", {"guid": "waiting"}, {"u8": 5}]]},
+    {"name": "busier", "follows": true, "facing": 0, "pitch": -32, "fov": 60, "seconds": 0.8,
+     "fields": {"passer": {"UNIT_FIELD_BYTES_1": 131072}},
+     "packets": [
+       ["SMSG_PLAY_SPELL_VISUAL", {"guid": "dancer"}, 2],
+       ["SMSG_QUESTGIVER_STATUS", {"guid": "waiting"}, {"u8": 10}]]}
+  ]
+}

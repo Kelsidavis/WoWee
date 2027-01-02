@@ -31,7 +31,9 @@ see the build options table in BUILD_INSTRUCTIONS.md.
 2. Keep commits focused -- one logical change per commit.
 3. Describe *what* changed and *why* in the PR description.
 4. Ensure the project compiles cleanly (warnings are errors) and `./test.sh --test` passes before submitting.
-5. Manual testing against a WoW 3.3.5a server (e.g. AzerothCore/ChromieCraft) is expected
+5. A change to rendering, by a person or a coding agent, extends and updates the
+   [render tests](TESTING.md#when-you-change-the-renderer).
+6. Manual testing against a WoW 3.3.5a server (e.g. AzerothCore/ChromieCraft) is expected
    for gameplay-affecting changes.
 
 ## Architecture Overview

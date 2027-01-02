@@ -13,12 +13,14 @@
 #include <chrono>
 #include "core/window.hpp"
 #include "core/application.hpp"
+#include "core/app_clock.hpp"
 #include "core/logger.hpp"
 #include "core/text_input.hpp"
 #include "auth/auth_handler.hpp"
 #include "game/game_handler.hpp"
 #include "rendering/vk_context.hpp"
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_vulkan.h>
 
@@ -442,7 +444,7 @@ void UIManager::shutdown() {
     LOG_INFO("UI manager shutdown");
 }
 
-void UIManager::update([[maybe_unused]] float deltaTime) {
+void UIManager::update(float deltaTime) {
     if (!imguiInitialized) return;
 
     // Start ImGui frame
@@ -462,6 +464,12 @@ void UIManager::update([[maybe_unused]] float deltaTime) {
         }
         if (_io.DisplayFramebufferScale.x <= 0.0f) _io.DisplayFramebufferScale.x = 1.0f;
         if (_io.DisplayFramebufferScale.y <= 0.0f) _io.DisplayFramebufferScale.y = 1.0f;
+    }
+    if (core::isTestClockStopped()) {
+        // Picture tests: the interface goes by their clock. ImGui wants a frame
+        // to take some time.
+        _io.DeltaTime = std::max(deltaTime, 1e-6f);
+        ImGui::GetCurrentContext()->Time = core::appTimeSeconds();
     }
     ImGui::NewFrame();
 }

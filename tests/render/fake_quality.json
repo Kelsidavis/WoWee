@@ -1,0 +1,12 @@
+{
+  "about": "What costs more: 4x multisampling, grass, mist with light shafts, and finer depth in walls.",
+  "world": "fake",
+  "map": 0,
+  "settings": {"antialiasing": 2, "grass_enabled": 1, "light_shafts": 3, "pom_quality": 2, "shadow_distance": 500},
+  "views": [
+    {"name": "village", "eye": [225, 250, 32], "facing": 15, "pitch": -8},
+    {"name": "meadow", "eye": [200, 205, 25], "facing": 60, "pitch": -8},
+    {"name": "evening", "eye": [300, 225, 27], "facing": 60, "pitch": 4, "hour": 18},
+    {"name": "lantern-in-mist", "eye": [260, 250, 25], "facing": 40, "pitch": -4, "hour": 0.5}
+  ]
+}

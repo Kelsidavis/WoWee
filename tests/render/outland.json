@@ -1,0 +1,10 @@
+{
+  "about": "The game's skies that are models, with their layers of stars and planets, and Zangarmarsh's glowing plants.",
+  "map": 530,
+  "hour": 12,
+  "views": [
+    {"name": "hellfire", "eye": [-248, 922, 87], "facing": 90, "pitch": 6},
+    {"name": "zangarmarsh", "eye": [-220, 5400, 26], "facing": 90},
+    {"name": "netherstorm", "eye": [3037, 3559, 146], "facing": 45, "pitch": 8}
+  ]
+}

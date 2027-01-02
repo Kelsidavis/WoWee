@@ -21,6 +21,7 @@
 #include "rendering/m2_view_distance.hpp"
 #include "pipeline/asset_manager.hpp"
 #include "pipeline/blp_loader.hpp"
+#include "core/app_clock.hpp"
 #include "core/logger.hpp"
 #include "core/profiler.hpp"
 #include "core/coordinates.hpp"
@@ -832,10 +833,7 @@ M2Renderer::CullInstanceGPU M2Renderer::makeCullRecord(const M2Instance& inst,
 }
 
 void M2Renderer::easeRenderDistance() {
-    const float target = viewDistanceScale_ *
-        ((instances.size() > 2000) ? 300.0f
-         : (instances.size() > 1000) ? 500.0f
-                                     : 1000.0f);
+    const float target = targetRenderDistance();
     const float shrinkRate = 0.005f;
     const float growRate   = 0.05f;
     // The last half yard in one step: easing alone keeps changing the distance
@@ -1085,8 +1083,7 @@ void M2Renderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const 
     glowSprites_.clear();
 
     lastDrawCallCount = 0;
-    const float lavaAnimSeconds = std::chrono::duration<float>(
-        std::chrono::steady_clock::now() - kLavaAnimStart).count();
+    const float lavaAnimSeconds = static_cast<float>(core::appTimeSeconds());
 
     // GPU cull results - dispatchCullCompute() already updated smoothedRenderDist_.
     // Use the cached value (set by dispatchCullCompute or fallback below).
@@ -2031,7 +2028,6 @@ void M2Renderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const 
             currentModel = instance.cachedModel;
             if (!currentModel) continue;
             if (currentModel->isInstancePortal) continue;
-            if (!currentModel->hasTransparentBatches && !currentModel->isSpellEffect) continue;
             if (!currentModel->vertexBuffer || !currentModel->indexBuffer) continue;
             currentModelValid = true;
             VkDeviceSize vbOff = 0;

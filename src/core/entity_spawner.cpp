@@ -223,7 +223,8 @@ bool EntitySpawner::hasWorkPending() const {
     return !pendingCreatureSpawns_.empty() || !asyncCreatureLoads_.empty() ||
            !asyncNpcCompositeLoads_.empty() || !pendingPlayerSpawns_.empty() ||
            !asyncEquipmentLoads_.empty() || !deferredEquipmentQueue_.empty() ||
-           !pendingGameObjectSpawns_.empty() || !asyncGameObjectLoads_.empty();
+           !pendingGameObjectSpawns_.empty() || !asyncGameObjectLoads_.empty() ||
+           !pendingWmoUploads_.empty() || !pendingTransportDoodadBatches_.empty();
 }
 
 void EntitySpawner::clearMountState() {

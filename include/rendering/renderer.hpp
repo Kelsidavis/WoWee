@@ -3,6 +3,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <cstdint>
 #include <vector>
@@ -38,6 +39,7 @@ class Camera;
 class CameraController;
 class TerrainRenderer;
 class TerrainManager;
+enum class StreamState;
 class PerformanceHUD;
 class WaterRenderer;
 class Skybox;
@@ -196,6 +198,31 @@ public:
     // Screenshot capture - copies swapchain image to PNG file
     bool captureScreenshot(const std::string& outputPath);
 
+    // Pictures taken by a test - see core/scene_run.hpp.
+
+    /// A camera put in place rather than steered.
+    struct FixedView {
+        glm::vec3 eye{0.0f};  ///< render space
+        float yawDeg = 0.0f;
+        float pitchDeg = 0.0f;
+        float fovDeg = 70.0f;
+        /// The player's camera stays in charge, and only `fovDeg` counts.
+        bool thirdPerson = false;
+        /// The interface and the minimap are in the picture.
+        bool withInterface = false;
+    };
+    /// Look from here until told otherwise. The player shows in third person
+    /// only.
+    void setFixedView(const FixedView& view) { fixedView_ = view; }
+
+    /// Whether everything around the fixed view is loaded.
+    [[nodiscard]] StreamState getSceneState() const;
+    /// How many models and buildings stand in the world, for seeing it settle.
+    [[nodiscard]] size_t getSceneInstanceCount() const;
+    /// Put every clock, random start and drawing order in the scene back to the
+    /// same values.
+    void restartSceneClocks();
+
     /// Start writing the screen, interface included, and what the client
     /// plays to a video file. False, with the reason in error, when it cannot.
     bool startRecording(const std::string& path, std::string& error);
@@ -242,6 +269,9 @@ public:
 
 private:
     std::function<void(VkCommandBuffer)> afterInterface_;
+
+    std::optional<FixedView> fixedView_;
+    void applyFixedView();
 
     // True when water is drawn in the scene continuation pass rather than in
     // the scene pass itself (see renderWorld).

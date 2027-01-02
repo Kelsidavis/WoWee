@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <vector>
 #include <map>
 #include <memory>
@@ -193,6 +192,10 @@ public:
                 float gameTime = -1.0f,
                 bool isRaining = false, bool isUnderwater = false);
 
+    /// Have the next update take the light of the place at once instead of
+    /// easing toward it from whatever it was before.
+    void skipEasing() { easingSkipped_ = true; skyboxLayers_.clear(); }
+
     /**
      * Get current lighting parameters
      */
@@ -315,7 +318,9 @@ private:
     float visualTimeOfDayHours_ = 12.0f;
     std::vector<SkyboxLayer> skyboxLayers_;
     /// When update last ran, for smoothing by real time rather than by frame.
-    std::chrono::steady_clock::time_point lastUpdate_{};
+    /// On core::appTimeSeconds; negative until the first update.
+    double lastUpdate_ = -1.0;
+    bool easingSkipped_ = false;
     bool isIndoors_ = false;
     float fogSkyBlend_ = 0.7f;
     float fogStrength_ = 0.4f;

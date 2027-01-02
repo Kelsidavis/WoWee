@@ -40,6 +40,7 @@
 #include "pipeline/blp_loader.hpp"
 #include "core/env_flag.hpp"
 #include "core/geoset_rules.hpp"
+#include "core/app_clock.hpp"
 #include "core/logger.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -54,7 +55,6 @@
 #include <functional>
 #include <unordered_map>
 #include <unordered_set>
-#include <chrono>
 #include <cstdlib>
 #include <limits>
 #include <cstring>
@@ -983,6 +983,13 @@ void CharacterRenderer::processPendingNormalMaps(int budget) {
         vkCtx_->endUploadBatch();
         it->second.normalMapPending = false;
     }
+}
+
+bool CharacterRenderer::hasPendingNormalMaps() {
+    // The count first: a thread hands in its result before it leaves the count.
+    if (pendingNormalMapCount_.load(std::memory_order_acquire) > 0) return true;
+    std::lock_guard<std::mutex> lock(normalMapResultsMutex_);
+    return !completedNormalMaps_.empty();
 }
 
 // Alpha-blend overlay onto composite at (dstX, dstY)
@@ -2117,6 +2124,19 @@ void CharacterRenderer::playAnimation(uint32_t instanceId, uint32_t animationId,
     }
 }
 
+void CharacterRenderer::restartAnimations() {
+    for (auto& [id, inst] : instances) {
+        // Whoever is lying dead stays on the last frame of it.
+        const bool ended = !inst.animationLoop && inst.currentAnimationId == anim::DEATH;
+        if (!ended) inst.animationTime = 0.0f;
+        inst.globalSequenceTime = 0.0f;
+        inst.boneUpdateCounter = 0;
+        // As in createInstance. Not empty: nobody works out the bones of what
+        // is held in a hand.
+        std::ranges::fill(inst.boneMatrices, glm::mat4(1.0f));
+    }
+}
+
 void CharacterRenderer::update(float deltaTime, const glm::vec3& cameraPos) {
     cameraPos_ = cameraPos;
     // Distance culling for animation updates in dense areas.
@@ -2639,6 +2659,28 @@ void CharacterRenderer::prepareRender(uint32_t frameIndex) {
     }
 }
 
+void CharacterRenderer::sortForDrawing(const glm::vec3& camPos) {
+    drawOrder_.clear();
+    const auto addHeld = [&](float distSq, uint32_t id) {
+        if (auto it = instances.find(id); it != instances.end()) {
+            drawOrder_.emplace_back(distSq, &it->second);
+        }
+    };
+    for (auto& [id, inst] : instances) {
+        if (inst.hasOverrideModelMatrix) continue;  // comes with whoever holds it
+        // A backdrop is behind everybody, wherever its origin lies.
+        const float distSq = inst.isSceneModel ? std::numeric_limits<float>::max()
+                                               : glm::distance2(inst.position, camPos);
+        drawOrder_.emplace_back(distSq, &inst);
+        for (const auto& weapon : inst.weaponAttachments) {
+            addHeld(distSq, weapon.weaponInstanceId);
+            for (const auto& fx : weapon.effects) addHeld(distSq, fx.effectInstanceId);
+        }
+    }
+    std::ranges::stable_sort(drawOrder_, std::ranges::greater{},
+                             &std::pair<float, CharacterInstance*>::first);
+}
+
 void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet, const Camera& camera) {
     if (instances.empty() || !opaquePipeline_) {
         return;
@@ -2649,8 +2691,7 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
     // 4.0 covers Tauren, mounted characters, and most creature models.
     constexpr float kDefaultCharacterCullRadius = 4.0f;
     const glm::vec3 camPos = camera.getPosition();
-    const float frameTimeSeconds = std::chrono::duration<float>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const float frameTimeSeconds = static_cast<float>(core::appTimeSeconds());
 
     // Extract frustum planes for per-instance visibility testing
     Frustum frustum;
@@ -2739,17 +2780,15 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
     VkPipeline currentPipeline = opaquePipeline_;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, currentPipeline);
 
-    for (auto& pair : instances) {
-        auto& instance = pair.second;
+    sortForDrawing(camPos);
+    for (const auto& [distSq, drawn] : drawOrder_) {
+        auto& instance = *drawn;
 
         // Skip invisible instances (e.g., player in first-person mode)
         if (!instance.visible) continue;
 
         // Character instance culling: test both distance and frustum visibility
         if (!instance.hasOverrideModelMatrix && !instance.isSceneModel) {
-            glm::vec3 toInst = instance.position - camPos;
-            float distSq = glm::dot(toInst, toInst);
-
             // Distance cull: skip if beyond render radius
             if (distSq > renderRadiusSq) continue;
 
@@ -2915,7 +2954,7 @@ void CharacterRenderer::render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet,
                     // white texture, and they resolve to a texture. Twenty-four
                     // of them a session is noise in a log read for faults.
                     core::Logger::getInstance().debug(
-                        "Head batch: instance=", pair.first, " model=", instance.modelId,
+                        "Head batch: instance=", instance.id, " model=", instance.modelId,
                         " geoset=", batch.submeshId, " firstSlotType=", chosenType,
                         " resolved=", (rt == whiteTexture_.get() ? "WHITE"
                                        : (rt == nullptr ? "null" : "texture")),

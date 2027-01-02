@@ -26,12 +26,11 @@
 #include "game/opcode_table.hpp"
 #include "game/packet_parsers.hpp"
 #include "game/update_field_table.hpp"
+#include "game/update_object_writer.hpp"
 #include "network/packet.hpp"
 #include "network/world_socket.hpp"
 
-#include <array>
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -79,89 +78,7 @@ namespace replay {
 
 using wowee::game::Opcode;
 using wowee::game::UF;
-
-// SMSG_UPDATE_OBJECT, one block per call, in WotLK's layout. Fields are keyed by name and
-// resolved through the loaded update field table, so a test states which field
-// it sets rather than which index that is this expansion.
-class UpdateObject {
-public:
-    using Fields = std::map<UF, uint32_t>;
-
-    // An object appearing, laid out as Object::BuildCreateUpdateBlockForPlayer
-    // writes it, but with the movement part cut down to a stationary position
-    // (UPDATEFLAG_STATIONARY_POSITION). `at` is x, y, z and orientation, which
-    // matter to few tests. `self` is UPDATEFLAG_SELF, the mark on the receiving
-    // player's own block, which adds nothing to the payload.
-    UpdateObject& create(uint64_t guid, wowee::game::ObjectType type, const Fields& fields,
-                         bool self = false, const std::array<float, 4>& at = {}) {
-        ++blocks_;
-        body_.writeUInt8(static_cast<uint8_t>(wowee::game::UpdateType::CREATE_OBJECT2));
-        body_.writePackedGuid(guid);
-        body_.writeUInt8(static_cast<uint8_t>(type));
-        body_.writeUInt16(static_cast<uint16_t>(kStationaryPosition | (self ? kSelf : 0)));
-        for (const float value : at) body_.writeFloat(value);
-        writeFields(fields);
-        return *this;
-    }
-
-    // A ship or a lift: a game object marked UPDATEFLAG_TRANSPORT, which adds
-    // the time along its path.
-    UpdateObject& createTransport(uint64_t guid) {
-        ++blocks_;
-        body_.writeUInt8(static_cast<uint8_t>(wowee::game::UpdateType::CREATE_OBJECT2));
-        body_.writePackedGuid(guid);
-        body_.writeUInt8(static_cast<uint8_t>(wowee::game::ObjectType::GAMEOBJECT));
-        body_.writeUInt16(kStationaryPosition | kTransport);
-        for (int i = 0; i < 4; ++i) body_.writeFloat(0.0f);
-        body_.writeUInt32(0);
-        writeFields({});
-        return *this;
-    }
-
-    // Fields changing on something already there.
-    UpdateObject& values(uint64_t guid, const Fields& fields) {
-        ++blocks_;
-        body_.writeUInt8(static_cast<uint8_t>(wowee::game::UpdateType::VALUES));
-        body_.writePackedGuid(guid);
-        writeFields(fields);
-        return *this;
-    }
-
-    [[nodiscard]] wowee::network::Packet packet() const {
-        wowee::network::Packet p(wowee::game::wireOpcode(Opcode::SMSG_UPDATE_OBJECT));
-        p.writeUInt32(blocks_);
-        const auto& body = body_.getData();
-        p.writeBytes(body.data(), body.size());
-        return p;
-    }
-
-private:
-    static constexpr uint16_t kSelf = 0x0001;
-    static constexpr uint16_t kTransport = 0x0002;
-    static constexpr uint16_t kStationaryPosition = 0x0040;
-
-    void writeFields(const Fields& fields) {
-        std::map<uint16_t, uint32_t> byIndex;
-        for (const auto& [field, value] : fields) {
-            const uint16_t index = wowee::game::fieldIndex(field);
-            REQUIRE(index != 0xFFFF);
-            byIndex[index] = value;
-        }
-        const uint8_t maskBlocks =
-            byIndex.empty() ? 0 : static_cast<uint8_t>(byIndex.rbegin()->first / 32 + 1);
-        body_.writeUInt8(maskBlocks);
-        for (uint8_t b = 0; b < maskBlocks; ++b) {
-            uint32_t mask = 0;
-            for (const auto& entry : byIndex)
-                if (entry.first / 32 == b) mask |= 1u << (entry.first % 32);
-            body_.writeUInt32(mask);
-        }
-        for (const auto& entry : byIndex) body_.writeUInt32(entry.second);
-    }
-
-    uint32_t blocks_ = 0;
-    wowee::network::Packet body_;
-};
+using UpdateObject = wowee::game::UpdateObjectWriter;
 
 // What a game object is, as AzerothCore's QueryHandler writes it.
 inline wowee::network::Packet gameObjectInfo(uint32_t entry, uint32_t type,

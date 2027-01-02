@@ -1,0 +1,11 @@
+{
+  "about": "Rain, snow and a storm at night, from high above: against the dark ground and through a wide lens the small drops show best.",
+  "world": "fake",
+  "map": 0,
+  "settings": {"resolution_width": 640, "resolution_height": 480},
+  "views": [
+    {"name": "rain", "eye": [270, 200, 95], "facing": 80, "pitch": -40, "fov": 115, "hour": 0, "weather": "rain"},
+    {"name": "snow", "eye": [270, 200, 95], "facing": 80, "pitch": -40, "fov": 115, "hour": 0, "weather": "snow"},
+    {"name": "storm", "eye": [270, 200, 95], "facing": 80, "pitch": -40, "fov": 115, "hour": 0, "weather": "storm"}
+  ]
+}

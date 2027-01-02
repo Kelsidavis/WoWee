@@ -28,6 +28,12 @@ static float randFloat(float lo, float hi) {
 MountDust::MountDust() = default;
 MountDust::~MountDust() { shutdown(); }
 
+void MountDust::restart() {
+    rng().seed(1);
+    particles.clear();
+    spawnAccum = 0.0f;
+}
+
 /// Builds the one pipeline this effect draws with, vertex layout and all.
 ///
 /// initialize() and recreatePipelines() described it identically.

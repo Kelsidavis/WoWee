@@ -65,6 +65,7 @@ public:
      * Update celestial bodies (moon phase cycling, haze timer).
      */
     void update(float deltaTime);
+    void restartClocks() { sunHazeTimer_ = moonPhaseTimer_ = 0.0f; }
 
     // --- Enable / disable ---
     void setEnabled(bool enabled) { renderingEnabled_ = enabled; }

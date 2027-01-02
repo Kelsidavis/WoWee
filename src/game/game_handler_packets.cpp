@@ -1,4 +1,5 @@
 #include "ui/framexml_takeover.hpp"
+#include "core/app_clock.hpp"
 #include "core/env_flag.hpp"
 #include "game/game_handler.hpp"
 #include "game/achievement_criteria.hpp"
@@ -45,6 +46,7 @@
 #include <cmath>
 #include <cctype>
 #include <ctime>
+#include <limits>
 #include <random>
 #include <zlib.h>
 #include <chrono>
@@ -94,6 +96,8 @@ int incomingPacketsBudgetPerUpdate(WorldState state) {
 }
 
 float incomingPacketBudgetMs(WorldState state) {
+    // Picture tests: a slow computer must handle a packet in the same frame.
+    if (core::isTestClockStopped()) return std::numeric_limits<float>::max();
     static const int inWorldBudgetMs =
         core::envIntClamped("WOWEE_NET_MAX_GAMEHANDLER_PACKET_MS", 2, 1, 50);
     static const int loginBudgetMs =

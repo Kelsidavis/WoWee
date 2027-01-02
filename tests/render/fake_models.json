@@ -1,0 +1,14 @@
+{
+  "about": "Models with one thing each to show: ways of blending, edges of textures, colours and textures that move, bones, mirrors, sparks, trails, fire and falling water.",
+  "world": "fake",
+  "map": 0,
+  "views": [
+    {"name": "blends-left", "eye": [162, 411, 27], "facing": 180, "pitch": -2, "fov": 57},
+    {"name": "blends-right", "eye": [162, 435, 27], "facing": 180, "pitch": -2, "fov": 57},
+    {"name": "moving-left", "eye": [181, 412, 27], "facing": 180, "pitch": -2, "fov": 60},
+    {"name": "moving-right", "eye": [181, 432, 27], "facing": 180, "pitch": -2, "fov": 60},
+    {"name": "sparks-left", "eye": [141, 409, 27], "facing": 180, "pitch": -2, "fov": 60},
+    {"name": "sparks-right", "eye": [141, 429, 27], "facing": 180, "pitch": -2, "fov": 60},
+    {"name": "sparks-later", "follows": true, "facing": 180, "pitch": -2, "fov": 60}
+  ]
+}

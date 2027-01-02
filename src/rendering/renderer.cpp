@@ -1502,7 +1502,7 @@ void Renderer::endFrame() {
 
         // ImGui's pipelines are built against the overlay pass, so it always
         // records inline here rather than into a scene-pass secondary buffer.
-        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), currentCmd);
+        if (!fixedView_ || fixedView_->withInterface) ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), currentCmd);
         vkCmdEndRenderPass(currentCmd);
         if (vkCtx) vkCtx->gpuMark(currentCmd, "interface");
     } else {
@@ -1714,6 +1714,8 @@ bool Renderer::captureScreenshot(const std::string& outputPath) {
     auto* pixels = static_cast<uint8_t*>(mapped);
     for (uint32_t i = 0; i < w * h; ++i) {
         std::swap(pixels[i * 4 + 0], pixels[i * 4 + 2]); // B ↔ R
+        // Whatever blending left there; a viewer would show holes.
+        pixels[i * 4 + 3] = 255;
     }
 
     // Ensure output directory exists. The error_code overload: a screenshot
@@ -1737,6 +1739,65 @@ bool Renderer::captureScreenshot(const std::string& outputPath) {
         LOG_WARNING("Screenshot: stbi_write_png failed for ", outputPath);
     }
     return ok != 0;
+}
+
+void Renderer::applyFixedView() {
+    if (!fixedView_ || !camera) return;
+    camera->setFov(fixedView_->fovDeg);
+    if (fixedView_->thirdPerson) return;
+    camera->setPosition(fixedView_->eye);
+    camera->setRotation(fixedView_->yawDeg, fixedView_->pitchDeg);
+    // Light, fog and shadows are worked out for where the player stands.
+    constexpr float kEyeHeight = 2.0f;
+    characterPosition = fixedView_->eye - glm::vec3(0.0f, 0.0f, kEyeHeight);
+}
+
+StreamState Renderer::getSceneState() const {
+    if (!camera || !terrainManager) return StreamState::Loading;
+    if (deferredWorldInitPending_) return StreamState::Loading;
+    // Characters' normal maps are made on other threads, and a picture taken too
+    // early lacks them.
+    if (characterRenderer && characterRenderer->hasPendingNormalMaps()) return StreamState::Loading;
+    return terrainManager->getStreamState(camera->getPosition());
+}
+
+size_t Renderer::getSceneInstanceCount() const {
+    size_t count = 0;
+    if (m2Renderer) count += m2Renderer->getInstanceCount();
+    if (wmoRenderer) count += wmoRenderer->getInstanceCount();
+    if (skyboxModelRenderer_) count += skyboxModelRenderer_->getInstanceCount();
+    if (characterRenderer) count += characterRenderer->getInstanceCount();
+    return count;
+}
+
+void Renderer::restartSceneClocks() {
+    globalTime = 0.0f;
+    sunOcclusion_ = 0.0f;
+    playerMotionTracked_ = false;
+    playerSpeed_ = 0.0f;
+    if (lightingManager) lightingManager->skipEasing();
+    if (skySystem) skySystem->restartClocks();
+    if (m2Renderer) m2Renderer->restartAnimations();
+    if (skyboxModelRenderer_) skyboxModelRenderer_->restartAnimations();
+    if (characterRenderer) characterRenderer->restartAnimations();
+    if (swimEffects) swimEffects->restart();
+    if (mountDust) mountDust->restart();
+    if (footprintRenderer) footprintRenderer->clear();
+    if (spellVisualSystem_) spellVisualSystem_->reset();
+    if (weather) weather->restart();
+    if (wmoRenderer) wmoRenderer->sortInstances();
+    if (waterRenderer) waterRenderer->sortSurfaces();
+    if (volumetricFog_) volumetricFog_->resetHistory();
+    fogExtinction_ = -1.0f;
+    fogLayerBaseValid_ = false;
+    if (rtLighting_) rtLighting_->resetHistory();
+    if (postProcessPipeline_) postProcessPipeline_->resetHistory();
+
+    // Grass grows a slice per drawn frame, around where the player was when it
+    // began. Here all of it at once, around this place.
+    grassWindowValid_ = false;
+    grassBuilder_ = pipeline::GrassPopulationBuilder{};
+    do updateGrassPopulation(); while (grassBuilder_.active());
 }
 
 void Renderer::resetCombatVisualState() {
@@ -1987,6 +2048,7 @@ void Renderer::update(float deltaTime) {
     if (cameraController) {
         auto cameraStart = std::chrono::steady_clock::now();
         cameraController->update(deltaTime);
+        applyFixedView();
         auto cameraEnd = std::chrono::steady_clock::now();
         lastCameraUpdateMs = std::chrono::duration<double, std::milli>(cameraEnd - cameraStart).count();
         if (lastCameraUpdateMs > 50.0) {
@@ -2015,7 +2077,11 @@ void Renderer::update(float deltaTime) {
 
     // Visibility hardening: ensure player instance cannot stay hidden after
     // taxi/camera transitions, but preserve first-person self-hide.
-    if (characterRenderer && characterInstanceId > 0 && cameraController) {
+    if (fixedView_ && !fixedView_->thirdPerson) {
+        if (characterRenderer && characterInstanceId > 0) {
+            characterRenderer->setInstanceVisible(characterInstanceId, false);
+        }
+    } else if (characterRenderer && characterInstanceId > 0 && cameraController) {
         if ((cameraController->isThirdPerson() && !cameraController->isFirstPersonView()) || (animationController_ && animationController_->isTaxiFlight())) {
             characterRenderer->setInstanceVisible(characterInstanceId, true);
         }
@@ -2348,16 +2414,23 @@ void Renderer::update(float deltaTime) {
     }
 
     // Periodic cache hygiene: drop model GPU data no longer referenced by active instances.
-    static float modelCleanupTimer = 0.0f;
-    modelCleanupTimer += deltaTime;
-    if (modelCleanupTimer >= 5.0f) {
+    //
+    // Not while tiles are on their way: they place a model some frames after
+    // uploading it, and do not bring one that was here when they set out. Freed
+    // in between, it was missing until the tile loaded again. After two minutes
+    // regardless, because on a long flight some tile always is.
+    static auto lastModelCleanup = std::chrono::steady_clock::now();
+    const auto sinceModelCleanup = std::chrono::steady_clock::now() - lastModelCleanup;
+    if (sinceModelCleanup >= std::chrono::seconds(5) &&
+        (sinceModelCleanup >= std::chrono::minutes(2) ||
+         !(terrainManager && terrainManager->hasTilesOnTheWay()))) {
         if (wmoRenderer) {
             wmoRenderer->cleanupUnusedModels();
         }
         if (m2Renderer) {
             m2Renderer->cleanupUnusedModels();
         }
-        modelCleanupTimer = 0.0f;
+        lastModelCleanup = std::chrono::steady_clock::now();
     }
 
     auto updateEnd = std::chrono::steady_clock::now();
@@ -3615,7 +3688,8 @@ void Renderer::renderPostSceneOverlays(VkCommandBuffer cmd,
 /// The minimap disc, over whatever has been drawn so far.
 void Renderer::renderMinimapOverlay(VkCommandBuffer cmd,
                                     game::GameHandler* gameHandler) {
-    if (minimap && minimap->isEnabled() && camera && window) {
+    if (minimap && minimap->isEnabled() && camera && window &&
+        (!fixedView_ || fixedView_->withInterface)) {
         glm::vec3 minimapCenter = camera->getPosition();
         if (cameraController && cameraController->isThirdPerson())
             minimapCenter = characterPosition;

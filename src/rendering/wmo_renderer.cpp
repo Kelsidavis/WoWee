@@ -34,6 +34,7 @@
 #include <future>
 #include <limits>
 #include <thread>
+#include <tuple>
 #include <unordered_set>
 
 namespace wowee {
@@ -1012,6 +1013,12 @@ WMORenderer::ModelLoadResult WMORenderer::loadModelIncremental(
 
             groupRes.mergedBatches.push_back(std::move(mb));
         }
+        // In the file's order. The map's is by texture address and differs from
+        // start to start, and the order decides which of two surfaces at the same
+        // depth is seen.
+        std::ranges::sort(groupRes.mergedBatches, {}, [](const GroupResources::MergedBatch& b) {
+            return b.draws.front().firstIndex;
+        });
         groupRes.allUntextured = !anyTextured && !groupRes.mergedBatches.empty();
         // wmo.vert sways cloth by at most 0.05 * drop per axis weight, and the
         // weights (0.95, 0.8, 0.12) make a vector no longer than 1.25, so no
@@ -1660,6 +1667,14 @@ void WMORenderer::precomputeFloorCache() {
     size_t newEntries = precomputedFloorGrid.size() - startSize;
     core::Logger::getInstance().info("Floor cache precompute complete: ", samplesChecked, " samples checked, ",
                                      newEntries, " new entries, total ", precomputedFloorGrid.size());
+}
+
+void WMORenderer::sortInstances() {
+    std::ranges::stable_sort(instances, {}, [](const WMOInstance& i) {
+        return std::tie(i.modelId, i.position.x, i.position.y, i.position.z,
+                        i.rotation.x, i.rotation.y, i.rotation.z);
+    });
+    rebuildSpatialIndex();
 }
 
 void WMORenderer::rebuildSpatialIndex() {

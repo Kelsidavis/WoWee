@@ -52,6 +52,9 @@ public:
     void render(VkCommandBuffer cmd, VkDescriptorSet perFrameSet);
     void spawnFootSplash(const glm::vec3& footPos, float waterH);
     void setM2Renderer(M2Renderer* renderer) { m2Renderer = renderer; }
+    /// Nothing in the air and the random numbers from their start; for picture
+    /// tests, see Renderer::restartSceneClocks.
+    void restart();
 
 private:
     struct Particle {

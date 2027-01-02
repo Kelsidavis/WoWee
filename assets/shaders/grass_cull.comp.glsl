@@ -78,9 +78,11 @@ void main() {
     // Frustum cull. The bounding sphere is centred at half height and sized to
     // cover the blade at full bend, so a blade leaning out of its upright
     // bounds under wind is still tested against the volume it can reach.
+    // grass.vert.glsl makes the ones gone to seed 1.6 times as tall.
     // Z is up: WoWee is Z-up in both canonical and render space.
-    float radius = max(height, blade.facingWidthPhase.y) * 0.75;
-    vec3 center = root + vec3(0.0, 0.0, height * 0.5);
+    float tall = height * 1.6;
+    float radius = max(tall, blade.facingWidthPhase.y);
+    vec3 center = root + vec3(0.0, 0.0, tall * 0.5);
     if ((debugFlags & 1u) == 0u) {
         for (int i = 0; i < 6; i++) {
             float d = dot(frustumPlanes[i].xyz, center) + frustumPlanes[i].w;

@@ -11,6 +11,7 @@
 #include "core/coordinates.hpp"
 #include "ui/minimap_projection.hpp"
 #include "core/profiler.hpp"
+#include "core/scene_run.hpp"
 #include "core/npc_interaction_callback_handler.hpp"
 #include "core/audio_callback_handler.hpp"
 #include "core/entity_spawn_callback_handler.hpp"
@@ -284,6 +285,7 @@ Application::~Application() {
 
 bool Application::initialize() {
     LOG_INFO("Initializing Wowee Native Client");
+    sceneRun_ = SceneRun::fromEnvironment();
 
     // Initialize memory monitoring for dynamic cache sizing
     core::MemoryMonitor::getInstance().initialize();
@@ -1419,6 +1421,7 @@ void Application::run() {
     // Mouse events carry no modifier mask. Track the queue position rather
     // than asking SDL for the final state after it has pumped all events.
     SDL_Keymod queuedModifiers = SDL_GetModState();
+    if (sceneRun_) sceneRun_->begin(*this);
     while (running && !window->shouldClose()) {
         const auto frameStart = std::chrono::steady_clock::now();
         beatWatchdog();
@@ -1459,7 +1462,8 @@ void Application::run() {
         // Capped, so a stall - a breakpoint, a swapchain rebuild, a machine
         // coming back from sleep - does not teleport everything that
         // integrates over it.
-        const float deltaTime = FramePacer::toSeconds(deltaNs);
+        const float deltaTime = sceneRun_ ? sceneRun_->beginFrame()
+                                          : FramePacer::toSeconds(deltaNs);
 
         if (renderer && renderer->getCameraController() && ImGui::GetIO().WantCaptureMouse) {
             renderer->getCameraController()->releaseMouseCapture();
@@ -1472,6 +1476,7 @@ void Application::run() {
         // the draw, further down this same iteration, is the only reader.
         ui::clearInterfaceConsumedKeys();
         ui::KeybindingManager::getInstance().beginInputFrame();
+        if (sceneRun_) sceneRun_->giveInput();
         ui::ageChatSlashEcho();
 
         // Text input is up only while something is actually typing, and is
@@ -2103,6 +2108,12 @@ void Application::run() {
             window->setShouldClose(true);
         }
 
+        // Nobody is watching these frames, so there is nothing to pace.
+        if (sceneRun_) {
+            if (!sceneRun_->endFrame(*this)) break;
+            continue;
+        }
+
         // Pace from the start of the frame we just completed. Using deltaTime
         // here measured the previous frame, and relying only on FIFO present
         // still allowed the main thread to saturate a core on high-refresh or
@@ -2119,6 +2130,10 @@ void Application::run() {
     }
 
     LOG_INFO("Main loop ended");
+}
+
+int Application::exitCode() const {
+    return sceneRun_ && !sceneRun_->succeeded() ? 1 : 0;
 }
 
 void Application::namePadKeysForInterface() {
@@ -4306,20 +4321,20 @@ void Application::beatWatchdog() {
         std::memory_order_release);
 }
 
+/// update() has opened an ImGui frame by the time render() runs, and ImGui wants
+/// every frame closed before the next is opened: returning without doing so
+/// aborts on the following NewFrame. EndFrame closes it without drawing it.
+static void closeUndrawnImGuiFrame() {
+    if (ImGui::GetCurrentContext() && ImGui::GetFrameCount() > 0) ImGui::EndFrame();
+}
+
 void Application::render() {
 #if defined(__ANDROID__) || defined(WOWEE_IOS)
     // Nothing to draw to between the activity leaving the foreground and coming
     // back. Acquiring an image from a destroyed swapchain is undefined, and the
     // frame would be thrown away regardless.
-    //
-    // update() has already opened an ImGui frame by this point, and ImGui wants
-    // every frame closed before the next is opened - returning without doing so
-    // aborted on the following NewFrame rather than on anything to do with the
-    // surface. EndFrame closes it without drawing it.
     if (window && window->getVkContext() && window->getVkContext()->isSurfaceLost()) {
-        if (ImGui::GetCurrentContext() && ImGui::GetFrameCount() > 0) {
-            ImGui::EndFrame();
-        }
+        closeUndrawnImGuiFrame();
         // The loop still runs, to keep reading the socket. It does not need to
         // run at frame rate to do that, and a phone in someone's pocket should
         // not be spending a core on it.
@@ -4329,6 +4344,11 @@ void Application::render() {
 #endif
 
     if (!renderer) {
+        return;
+    }
+
+    if (sceneRun_ && !sceneRun_->wantsDrawing()) {
+        closeUndrawnImGuiFrame();
         return;
     }
 
