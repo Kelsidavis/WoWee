@@ -889,22 +889,19 @@ bool CharacterPreview::applyEquipment(const std::vector<game::EquipmentItem>& eq
     uint16_t geosetGloves = pickGeoset(core::kGeosetBareForearms, core::kGeosetBareForearms);
     uint16_t geosetBoots = pickGeoset(core::kGeosetBareShins, lowestInGroup(5));
     uint16_t geosetSleeves = pickGeoset(core::kGeosetBareSleeves, core::kGeosetBareSleeves);
-    uint16_t geosetPants = pickGeoset(core::kGeosetBarePants, core::kGeosetBarePants);
+    const auto legArmour = [&](std::initializer_list<uint8_t> types) {
+        const uint32_t did = findDisplayId(types);
+        return core::LegArmour{.pants = getGeosetGroup(did, geosetGroup1Field),
+                               .kilt = getGeosetGroup(did, geosetGroup3Field)};
+    };
+    const core::LegGeosets legs =
+        core::legGeosets(legArmour({7}), legArmour({4, 5, 20}), modelGeosets);
 
     // Chest/Shirt/Robe → group 8 (sleeves)
     {
         uint32_t did = findDisplayId({4, 5, 20});
         uint32_t gg = getGeosetGroup(did, geosetGroup1Field);
         if (gg > 0) geosetSleeves = pickGeoset(core::equippedGeoset(core::equipment::kChestBare, gg), core::kGeosetBareSleeves);
-        // Robe kilt legs
-        uint32_t gg3 = getGeosetGroup(did, geosetGroup3Field);
-        if (gg3 > 0) geosetPants = pickGeoset(core::equippedGeoset(core::equipment::kRobeKiltBare, gg3), core::kGeosetBarePants);
-    }
-    // Legs → group 13 (trousers)
-    {
-        uint32_t did = findDisplayId({7});
-        uint32_t gg = getGeosetGroup(did, geosetGroup1Field);
-        if (gg > 0) geosetPants = pickGeoset(core::equippedGeoset(core::equipment::kLegsBare, gg), core::kGeosetBarePants);
     }
     // Boots → group 5 (shins)
     {
@@ -940,13 +937,14 @@ bool CharacterPreview::applyEquipment(const std::vector<game::EquipmentItem>& eq
     eraseGroup(4);
     eraseGroup(5);
     eraseGroup(8);
+    eraseGroup(11);
     eraseGroup(13);
     eraseGroup(15);
     eraseGroup(18);
     if (geosetGloves != 0) geosets.insert(geosetGloves);
     if (geosetBoots != 0) geosets.insert(geosetBoots);
     if (geosetSleeves != 0) geosets.insert(geosetSleeves);
-    if (geosetPants != 0) geosets.insert(geosetPants);
+    for (uint16_t g : {legs.legs, legs.over}) if (g != 0) geosets.insert(g);
     if (geosetBelt != 0) geosets.insert(geosetBelt);
     uint32_t capeGG = getGeosetGroup(findDisplayId({16}), geosetGroup1Field);
     uint16_t geosetCape = pickGeoset(

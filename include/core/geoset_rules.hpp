@@ -218,18 +218,45 @@ constexpr uint16_t cloakGeoset(uint32_t geosetGroupValue) {
 /// thing. What matters is that "a chest changes the sleeves" is written once.
 namespace equipment {
 constexpr uint16_t kChestBare  = kGeosetBareSleeves;   ///< group 8
-constexpr uint16_t kLegsBare   = kGeosetBarePants;     ///< group 13
 constexpr uint16_t kBootsBare  = kGeosetBareShins;     ///< group 5
 constexpr uint16_t kGlovesBare = kGeosetBareForearms;  ///< group 4
 constexpr uint16_t kWristBare  = kGeosetBareSleeves;   ///< group 8, same as chest
 constexpr uint16_t kBeltBase   = 1801;                 ///< group 18, the buckle
 constexpr uint16_t kTabardBase = 1200;                 ///< group 12
 
-/// A robe's chest piece also names the kilt over the legs, in its second geoset
-/// column rather than its first. Reading only the first is why an NPC in a robe
-/// wore trousers under it while a player in the same robe did not.
-constexpr uint16_t kRobeKiltBare = kGeosetBarePants;   ///< group 13
 }  // namespace equipment
+
+/// What an item asks for on the legs: ItemDisplayInfo's first and third geoset
+/// columns. Leg armour fills either, a robe's chest piece only the third.
+struct LegArmour {
+    uint32_t pants = 0;  ///< group 11: 1 a short skirt, 3 armoured thighs
+    uint32_t kilt = 0;   ///< group 13: 1 a full skirt
+};
+
+/// The geosets a character's legs are drawn with, either zero for none.
+struct LegGeosets {
+    uint16_t legs = 0;   ///< the legs themselves, or what stands in for them
+    uint16_t over = 0;   ///< a short skirt worn over them
+};
+
+/// A robe's kilt covers whatever is under it. Armoured thighs (1104) replace
+/// the plain ones (1301), both running from the knee to the waist, where the
+/// short skirt (1102) goes over them. Asking group 13 for the armoured ones
+/// finds nothing there, and a character with no thighs is the result.
+inline LegGeosets legGeosets(const LegArmour& legs, const LegArmour& chest,
+                             const std::unordered_set<uint16_t>& available) {
+    constexpr uint16_t kNoPants = 1101;
+    constexpr uint32_t kArmouredThighs = 3;
+    const uint32_t kilt = chest.kilt > 0 ? chest.kilt : legs.kilt;
+    if (kilt > 0) return {.legs = resolveGeoset(equippedGeoset(kGeosetBarePants, kilt), available)};
+
+    LegGeosets out{.legs = resolveGeoset(kGeosetBarePants, available)};
+    const uint16_t pants = equippedGeoset(kNoPants, legs.pants);
+    if (legs.pants > 0 && (available.empty() || available.count(pants) > 0)) {
+        (legs.pants == kArmouredThighs ? out.legs : out.over) = pants;
+    }
+    return out;
+}
 
 }  // namespace core
 }  // namespace wowee

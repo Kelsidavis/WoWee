@@ -244,3 +244,32 @@ TEST_CASE("the belt's base variant is the waist, not nothing", "[geoset]") {
     // a buckle on both asset sets.
     CHECK(equippedGeoset(wowee::core::equipment::kBeltBase, 1) == 1802);
 }
+
+TEST_CASE("leg armour picks its thighs from the group they are in", "[geoset]") {
+    using wowee::core::legGeosets;
+    // What every stock playable model carries.
+    const std::unordered_set<uint16_t> model = {501, 505, 902, 903, 1102, 1104, 1301, 1302};
+
+    // Ymirjar Lord's Legguards, display 64568: 3 in the first column.
+    const auto plate = legGeosets({.pants = 3}, {}, model);
+    CHECK(plate.legs == 1104);
+    CHECK(plate.over == 0);
+
+    const auto bare = legGeosets({}, {}, model);
+    CHECK(bare.legs == 1301);
+    CHECK(bare.over == 0);
+
+    // A short skirt goes over the legs rather than in place of them.
+    const auto skirt = legGeosets({.pants = 1}, {}, model);
+    CHECK(skirt.legs == 1301);
+    CHECK(skirt.over == 1102);
+
+    // A kilt, from the leg armour or from a robe, covers all of it.
+    CHECK(legGeosets({.kilt = 1}, {}, model).legs == 1302);
+    const auto robe = legGeosets({.pants = 3}, {.kilt = 1}, model);
+    CHECK(robe.legs == 1302);
+    CHECK(robe.over == 0);
+
+    // A variant the model lacks leaves the plain legs, never none.
+    CHECK(legGeosets({.pants = 2}, {}, model).legs == 1301);
+}

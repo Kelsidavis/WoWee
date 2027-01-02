@@ -476,23 +476,18 @@ void EntitySpawner::setOnlinePlayerEquipment(uint64_t guid,
     uint16_t geosetGloves  = pickGeoset(kGeosetBareForearms, kGeosetBareForearms);
     uint16_t geosetBoots   = pickGeoset(kGeosetBareShins, lowestInGroup(5));
     uint16_t geosetSleeves = pickGeoset(kGeosetBareSleeves, kGeosetBareSleeves);
-    uint16_t geosetPants   = pickGeoset(kGeosetBarePants, kGeosetBarePants);
+    const auto legArmour = [&](std::initializer_list<uint8_t> types) {
+        const uint32_t did = findDisplayIdByInvType(types);
+        return LegArmour{.pants = getGeosetGroup(did, geosetGroup1Field),
+                         .kilt = getGeosetGroup(did, geosetGroup3Field)};
+    };
+    const LegGeosets legs = legGeosets(legArmour({7}), legArmour({4, 5, 20}), modelGeosets);
 
     // Chest/Shirt/Robe (invType 4,5,20) → wrist/sleeve group 8
     {
         uint32_t did = findDisplayIdByInvType({4, 5, 20});
         uint32_t gg1 = getGeosetGroup(did, geosetGroup1Field);
         if (gg1 > 0) geosetSleeves = pickGeoset(equippedGeoset(equipment::kChestBare, gg1), kGeosetBareSleeves);
-        // Robe kilt → leg group 13
-        uint32_t gg3 = getGeosetGroup(did, geosetGroup3Field);
-        if (gg3 > 0) geosetPants = pickGeoset(equippedGeoset(equipment::kRobeKiltBare, gg3), kGeosetBarePants);
-    }
-
-    // Legs (invType 7) → leg group 13
-    {
-        uint32_t did = findDisplayIdByInvType({7});
-        uint32_t gg1 = getGeosetGroup(did, geosetGroup1Field);
-        if (gg1 > 0) geosetPants = pickGeoset(equippedGeoset(equipment::kLegsBare, gg1), kGeosetBarePants);
     }
 
     // Feet/Boots (invType 8) → shin group 5
@@ -536,13 +531,14 @@ void EntitySpawner::setOnlinePlayerEquipment(uint64_t guid,
     eraseGroup(4);
     eraseGroup(5);
     eraseGroup(8);
+    eraseGroup(11);
     eraseGroup(13);
     eraseGroup(15);
     eraseGroup(18);
     if (geosetGloves != 0) geosets.insert(geosetGloves);
     if (geosetBoots != 0) geosets.insert(geosetBoots);
     if (geosetSleeves != 0) geosets.insert(geosetSleeves);
-    if (geosetPants != 0) geosets.insert(geosetPants);
+    for (uint16_t g : {legs.legs, legs.over}) if (g != 0) geosets.insert(g);
     if (geosetBelt != 0) geosets.insert(geosetBelt);
     // Back/Cloak (invType 16)
     uint32_t capeGG = getGeosetGroup(findDisplayIdByInvType({16}), geosetGroup1Field);

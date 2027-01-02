@@ -192,6 +192,7 @@ void GameScreen::updateCharacterGeosets(game::Inventory& inventory) {
     eraseGroup(4);
     eraseGroup(5);
     eraseGroup(8);
+    eraseGroup(11);
     eraseGroup(13);
     eraseGroup(15);
     eraseGroup(12);
@@ -201,7 +202,8 @@ void GameScreen::updateCharacterGeosets(game::Inventory& inventory) {
     //   Group 5 (501+) = BOOTS  (shin area, Z~0.1-0.6)
     //   Group 8 (801+) = WRISTBANDS/SLEEVES (controlled by chest armor)
     //   Group 9 (901+) = KNEEPADS
-    //   Group 13 (1301+) = TROUSERS/PANTS
+    //   Group 11 (1101+) = PANTS (short skirt, armoured thighs)
+    //   Group 13 (1301+) = LEGS and full skirts
     //   Group 15 (1501+) = CAPE/CLOAK
     //   Group 20 (2002) = FEET
 
@@ -224,16 +226,11 @@ void GameScreen::updateCharacterGeosets(game::Inventory& inventory) {
 
     // Chest/Shirt: inventoryType 4 (shirt), 5 (chest), 20 (robe)
     // Controls group 8 (wristbands/sleeve length): 801=bare wrists, 802+=sleeve styles
-    // Also controls group 13 (trousers) via GeosetGroup[2] for robes
     {
         uint32_t did = findEquippedDisplayId({4, 5, 20});
         uint32_t gg = getGeosetGroup(did, geosetGroup1Field);
         geosets.insert(gg > 0 ? core::equippedGeoset(core::equipment::kChestBare, gg)
                               : core::kGeosetBareSleeves);
-        uint32_t gg3 = getGeosetGroup(did, geosetGroup3Field);
-        if (gg3 > 0) {
-            geosets.insert(core::equippedGeoset(core::equipment::kRobeKiltBare, gg3));
-        }
     }
 
     // Kneepads: group 9 is not worn bare. 902 is a kneepad mesh - on the human
@@ -241,24 +238,16 @@ void GameScreen::updateCharacterGeosets(game::Inventory& inventory) {
     // and on a character with no leg armour it reads as the top of a boot. The
     // knee is already carried by the bare pants (1301) and shins (501).
 
-    // Legs/Pants: inventoryType 7 → group 13 (trousers/thighs)
-    // 1301=bare legs, 1302+=pant/kilt styles
+    // Legs: inventoryType 7, and the chest for a robe's kilt → groups 11 and 13
     {
-        uint32_t did = findEquippedDisplayId({7});
-        uint32_t gg = getGeosetGroup(did, geosetGroup1Field);
-        // Only add if robe hasn't already set a kilt geoset
-        // Only when the robe above has not already put a kilt on the legs.
-        // 1302 and 1303 are the first two kilt variants; anything in group 13
-        // beyond the bare one means something is already covering them.
-        const bool kiltAlreadySet = std::any_of(
-            geosets.begin(), geosets.end(), [](uint16_t g) {
-                return core::geosetGroup(g) == core::geosetGroup(core::kGeosetBarePants) &&
-                       !core::geosetMeansNone(g);
-            });
-        if (!kiltAlreadySet) {
-            geosets.insert(gg > 0 ? core::equippedGeoset(core::equipment::kLegsBare, gg)
-                                  : core::kGeosetBarePants);
-        }
+        const auto legArmour = [&](std::initializer_list<uint8_t> types) {
+            const uint32_t did = findEquippedDisplayId(types);
+            return core::LegArmour{.pants = getGeosetGroup(did, geosetGroup1Field),
+                                   .kilt = getGeosetGroup(did, geosetGroup3Field)};
+        };
+        const core::LegGeosets legs =
+            core::legGeosets(legArmour({7}), legArmour({4, 5, 20}), modelGeosets);
+        for (uint16_t g : {legs.legs, legs.over}) if (g != 0) geosets.insert(g);
     }
 
     // Whether a helm and a cloak are *shown*, which is not the same question as

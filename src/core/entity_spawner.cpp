@@ -1394,7 +1394,8 @@ if (const auto* md = charRenderer->getModelData(modelId)) {
         uint16_t selectedFacial100 = 100;
         uint16_t selectedFacial200 = 200;
         uint16_t selectedFacial300 = 300;
-        uint32_t equipChestGG = 0, equipLegsGG = 0, equipFeetGG = 0, equipGlovesGG = 0, equipCapeGG = 0;
+        uint32_t equipChestGG = 0, equipFeetGG = 0, equipGlovesGG = 0, equipCapeGG = 0;
+        LegArmour equipLegs, equipChest;
         if (itDisplayData != displayDataMap_.end() &&
             itDisplayData->second.extraDisplayId != 0) {
             auto itExtra = humanoidExtraMap_.find(itDisplayData->second.extraDisplayId);
@@ -1473,7 +1474,16 @@ if (const auto* md = charRenderer->getModelData(modelId)) {
                     };
                     equipChestGG = readGG(itExtra->second.equipDisplayId[3]);
                     if (equipChestGG == 0) equipChestGG = readGG(itExtra->second.equipDisplayId[2]); // shirt fallback
-                    equipLegsGG = readGG(itExtra->second.equipDisplayId[5]);
+                    const uint32_t fGG3 = idiL ? (*idiL)["GeosetGroup3"] : 9;
+                    const auto legArmour = [&](uint32_t did) {
+                        const int32_t idx = did ? itemDisplayDbc->findRecordById(did) : -1;
+                        if (idx < 0) return LegArmour{};
+                        return LegArmour{
+                            .pants = itemDisplayDbc->getUInt32(static_cast<uint32_t>(idx), fGG1),
+                            .kilt = itemDisplayDbc->getUInt32(static_cast<uint32_t>(idx), fGG3)};
+                    };
+                    equipLegs = legArmour(itExtra->second.equipDisplayId[5]);
+                    equipChest = legArmour(itExtra->second.equipDisplayId[3]);
                     equipFeetGG = readGG(itExtra->second.equipDisplayId[6]);
                     equipGlovesGG = readGG(itExtra->second.equipDisplayId[8]);
                     equipCapeGG = readGG(itExtra->second.equipDisplayId[10]);
@@ -1484,7 +1494,7 @@ if (const auto* md = charRenderer->getModelData(modelId)) {
         std::unordered_set<uint16_t> normalizedGeosets;
         for (uint16_t sid : allGeosets) {
             const uint16_t group = static_cast<uint16_t>(sid / 100);
-            if (group == 3 || group == 4 || group == 8 || group == 12 || group == 13 || group == 15) continue;
+            if (group == 3 || group == 4 || group == 8 || group == 11 || group == 12 || group == 13 || group == 15) continue;
             // Group 17 = eye glow (DK/Night Elf "shining eyes" overlay), group 18 = related
             // glow geosets. NPCs are never DK/NE players opting into eye glow, so strip
             // these groups so creatures don't get unwanted glowing blue night-elf eyes.
@@ -1607,13 +1617,9 @@ if (const auto* md = charRenderer->getModelData(modelId)) {
             if (eyeGlowSid != 0) normalizedGeosets.insert(eyeGlowSid);
         }
 
-        // Prefer trousers geoset; use covered variant when legs armor exists.
         if (hasGroup13) {
-            uint16_t wantPants = (equipLegsGG > 0)
-                ? equippedGeoset(equipment::kLegsBare, equipLegsGG)
-                : kGeosetBarePants;
-            uint16_t pantsSid = resolveGeoset(wantPants, allGeosets);
-            if (pantsSid != 0) normalizedGeosets.insert(pantsSid);
+            const LegGeosets legs = legGeosets(equipLegs, equipChest, allGeosets);
+            for (uint16_t g : {legs.legs, legs.over}) if (g != 0) normalizedGeosets.insert(g);
         }
 
         // Group 15: cloak mesh. Use "with cape" when equipped, otherwise
