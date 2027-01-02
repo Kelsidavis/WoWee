@@ -66,24 +66,36 @@ void WidgetRenderer::initialize(pipeline::AssetManager* assets,
     vkCtx_ = vkCtx;
 }
 
-// Additive art is uploaded as its own image, because the same file can be
-// asked for both ways and the two differ in their alpha channel.
-static std::string cacheKey(const std::string& path, bool add) {
-    return add ? path + "|add" : path;
+// Additive and greyed art is uploaded as its own image, because the same file
+// can be asked for each way and the pixels differ.
+static std::string cacheKey(const std::string& path, ArtStyle style) {
+    switch (style) {
+        case ArtStyle::Additive: return path + "|add";
+        case ArtStyle::Grey:     return path + "|grey";
+        case ArtStyle::Plain:    break;
+    }
+    return path;
+}
+
+// A glow that is also greyed stays a glow.
+static ArtStyle styleOf(const Widget& w) {
+    if (w.blendAdd) return ArtStyle::Additive;
+    return w.desaturated ? ArtStyle::Grey : ArtStyle::Plain;
 }
 
 const VkDescriptorSet* WidgetRenderer::cachedTexture(const std::string& path,
-                                                     bool add) const {
-    // The suffixed key is only built for additive art, which is a handful of
+                                                     ArtStyle style) const {
+    // The suffixed key is only built for restyled art, which is a handful of
     // frames rather than the whole screen. Everything else looks the path up
     // as it stands and allocates nothing.
-    auto it = add ? textures_.find(cacheKey(path, true)) : textures_.find(path);
+    auto it = style == ArtStyle::Plain ? textures_.find(path)
+                                       : textures_.find(cacheKey(path, style));
     return (it == textures_.end()) ? nullptr : &it->second;
 }
 
-VkDescriptorSet WidgetRenderer::resident(const std::string& path, bool add) const {
+VkDescriptorSet WidgetRenderer::resident(const std::string& path, ArtStyle style) const {
     if (path.empty()) return kMissing;
-    const VkDescriptorSet* set = cachedTexture(path, add);
+    const VkDescriptorSet* set = cachedTexture(path, style);
     return set ? *set : kMissing;
 }
 
@@ -140,8 +152,8 @@ std::vector<uint8_t> WidgetRenderer::readTextureFile(const std::string& path,
     return data;
 }
 
-VkDescriptorSet WidgetRenderer::texture(const std::string& path, bool add) {
-    const std::string key = cacheKey(path, add);
+VkDescriptorSet WidgetRenderer::texture(const std::string& path, ArtStyle style) {
+    const std::string key = cacheKey(path, style);
     auto it = textures_.find(key);
     if (it != textures_.end()) return it->second;
     if (!assets_ || !vkCtx_ || path.empty()) return kMissing;
@@ -159,7 +171,7 @@ VkDescriptorSet WidgetRenderer::texture(const std::string& path, bool add) {
         textures_[key] = kMissing;
         return kMissing;
     }
-    if (add) {
+    if (style == ArtStyle::Additive) {
         // Additive blending is not something a single ImGui draw list can be
         // asked for - it has one pipeline and one blend state. But the art it
         // is used for is a glow on black, with no alpha channel of its own, and
@@ -170,6 +182,13 @@ VkDescriptorSet WidgetRenderer::texture(const std::string& path, bool add) {
             const uint8_t lum = std::max({image.data[i], image.data[i + 1],
                                           image.data[i + 2]});
             image.data[i + 3] = static_cast<uint8_t>((image.data[i + 3] * lum) / 255);
+        }
+    } else if (style == ArtStyle::Grey) {
+        for (size_t i = 0; i + 3 < image.data.size(); i += 4) {
+            const int grey = (image.data[i] * 77 + image.data[i + 1] * 150 +
+                              image.data[i + 2] * 29) >> 8;
+            image.data[i] = image.data[i + 1] = image.data[i + 2] =
+                static_cast<uint8_t>(grey);
         }
     }
     VkDescriptorSet set = vkCtx_->uploadImGuiTexture(image.data.data(),
@@ -1940,7 +1959,7 @@ void WidgetRenderer::reportWidgetDiagnostics(WidgetTree& tree,
                     w->rectW <= 0.0f || w->rectH <= 0.0f || offscreen ||
                     (w->visible && w->kind == WidgetKind::Texture &&
                      w->externalTexture == 0 && !w->texturePath.empty() &&
-                     resident(w->texturePath, w->blendAdd) == kMissing);
+                     resident(w->texturePath, styleOf(*w)) == kMissing);
                 if (!askedFor && !troubled) { ++quiet; continue; }
                 report("  ", name,
                             (w->visible ? " shown" : " HIDDEN"), mouse, kindName, anchors,
@@ -1962,7 +1981,7 @@ void WidgetRenderer::reportWidgetDiagnostics(WidgetTree& tree,
                             // a .blp that was on disk all along.
                             (w->visible && w->kind == WidgetKind::Texture &&
                              w->externalTexture == 0 && !w->texturePath.empty() &&
-                             resident(w->texturePath, w->blendAdd) == kMissing
+                             resident(w->texturePath, styleOf(*w)) == kMissing
                                  ? " NOTRESIDENT" : ""),
                             (w->texturePath.empty() ? "" : " tex="), w->texturePath);
             }
@@ -1992,7 +2011,7 @@ void WidgetRenderer::reportWidgetDiagnostics(WidgetTree& tree,
                         // draws nothing at all, and looks identical in a list
                         // of what was "drawn" to one that worked.
                         (w->kind == WidgetKind::Texture && !w->solidColor
-                             ? (resident(w->texturePath, w->blendAdd) == kMissing
+                             ? (resident(w->texturePath, styleOf(*w)) == kMissing
                                     ? " NOTRESIDENT" : "")
                              : ""),
                         // The vertex colour multiplies the image, so a zero
@@ -2171,13 +2190,13 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
     // appearing a frame or two later, which is invisible, and shortens each
     // stall to something that cannot sit across a driver's patience.
     constexpr int kUploadsPerFrame = 3;
-    std::vector<std::pair<const std::string*, bool>> wanted;
+    std::vector<std::pair<const std::string*, ArtStyle>> wanted;
     wanted.reserve(kUploadsPerFrame);
-    auto want = [&](const std::string& path, bool add = false) {
+    auto want = [&](const std::string& path, ArtStyle style = ArtStyle::Plain) {
         if (static_cast<int>(wanted.size()) >= kUploadsPerFrame || path.empty()) return;
-        if (cachedTexture(path, add)) return;
-        for (const auto& p : wanted) if (*p.first == path && p.second == add) return;
-        wanted.emplace_back(&path, add);
+        if (cachedTexture(path, style)) return;
+        for (const auto& p : wanted) if (*p.first == path && p.second == style) return;
+        wanted.emplace_back(&path, style);
     };
     // An inline texture is named inside the text rather than in a field of
     // its own, so this pass never saw one: |TInterface\MoneyFrame\UI-GoldIcon|t
@@ -2195,7 +2214,7 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
         for (const auto& run : parseMarkup(text)) {
             if (run.texture.empty()) continue;
             if (static_cast<int>(wanted.size()) >= kUploadsPerFrame) return;
-            if (cachedTexture(run.texture, false)) continue;
+            if (cachedTexture(run.texture, ArtStyle::Plain)) continue;
             markupPaths.push_back(run.texture);
             want(markupPaths.back());
         }
@@ -2204,7 +2223,7 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
     for (const Widget* w : order) {
         if (static_cast<int>(wanted.size()) >= kUploadsPerFrame) break;
         if (w->kind == WidgetKind::Texture && !w->solidColor)
-            want(w->texturePath, w->blendAdd);
+            want(w->texturePath, styleOf(*w));
         if (!w->text.empty()) wantMarkup(w->text);
         for (const auto& line : w->tooltipLines) {
             wantMarkup(line.left);
@@ -2217,7 +2236,7 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
             for (const HtmlBlock& b : parseSimpleHtml(w->text)) {
                 if (b.kind != HtmlBlock::Kind::Image) continue;
                 if (static_cast<int>(wanted.size()) >= kUploadsPerFrame) break;
-                if (cachedTexture(b.src, false)) continue;
+                if (cachedTexture(b.src, ArtStyle::Plain)) continue;
                 markupPaths.push_back(b.src);
                 want(markupPaths.back());
             }
@@ -2804,7 +2823,7 @@ void WidgetRenderer::draw(WidgetTree& tree, float screenW, float screenH) {
                 // Only what is already resident. Anything still queued draws on
                 // a later frame rather than forcing an upload here.
                 const VkDescriptorSet* set =
-                    cachedTexture(w->texturePath, w->blendAdd);
+                    cachedTexture(w->texturePath, styleOf(*w));
                 if (!set || *set == kMissing) continue;
                 tex = *set;
             }

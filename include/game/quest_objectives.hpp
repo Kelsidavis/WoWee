@@ -3,7 +3,8 @@
 // A quest's objective lines, the way the log and the tracker write them.
 //
 // "Warmaul Reaver slain: 2/5", "Muck-ridden Core: 3/5" - one per kill or
-// object objective and one per item, kills first. The interface's quest log
+// object objective and one per item, kills first, then any reputation the quest
+// asks for, "Brood of Nozdormu: Honored / Exalted". The interface's quest log
 // asks for these one at a time through GetQuestLogLeaderBoard, and the map
 // window's own quest list asks for them all at once; one builder serves both,
 // so the two cannot word an objective differently.
@@ -18,7 +19,8 @@ namespace game {
 
 struct QuestObjective {
     std::string text;
-    /// "monster", "object" or "item": what GetQuestLogLeaderBoard answers.
+    /// "monster", "object", "item" or "reputation": what
+    /// GetQuestLogLeaderBoard answers.
     const char* type = "monster";
     bool finished = false;
 };
@@ -39,6 +41,9 @@ inline int questObjectiveCount(const GameHandler::QuestLogEntry& q) {
     }
     for (const auto& item : q.itemObjectives) {
         if (isQuestObjective(static_cast<int32_t>(item.itemId), item.required)) ++count;
+    }
+    for (const auto& rep : q.reputationObjectives) {
+        if (rep.factionId != 0) ++count;
     }
     return count;
 }

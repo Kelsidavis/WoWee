@@ -15,6 +15,9 @@
 #include "core/logger.hpp"
 #include "core/app_clock.hpp"
 #include <algorithm>
+#include <array>
+#include <iterator>
+#include <string_view>
 #include <chrono>
 #include <cctype>
 #include <cstdlib>
@@ -1090,6 +1093,7 @@ void ChatHandler::handleChannelNotify(network::Packet& packet) {
             msg.message = "Joined channel: " + data.channelName;
             addLocalChatMessage(msg);
             LOG_INFO("Joined channel: ", data.channelName);
+            owner_.fireAddonEvent("CHANNEL_UI_UPDATE", {});
             break;
         }
         case ChannelNotifyType::YOU_LEFT: {
@@ -1102,6 +1106,7 @@ void ChatHandler::handleChannelNotify(network::Packet& packet) {
             msg.message = "Left channel: " + data.channelName;
             addLocalChatMessage(msg);
             LOG_INFO("Left channel: ", data.channelName);
+            owner_.fireAddonEvent("CHANNEL_UI_UPDATE", {});
             break;
         }
         case ChannelNotifyType::PLAYER_ALREADY_MEMBER: {
@@ -1404,7 +1409,6 @@ void ChatHandler::handleChannelList(network::Packet& packet) {
 
     std::vector<ChannelMember> roster;
     roster.reserve(memberCount);
-    addSystemChatMessage(chanName + " has " + std::to_string(memberCount) + " member(s):");
     for (uint32_t i = 0; i < memberCount; ++i) {
         if (!packet.hasRemaining(9)) break;
         ChannelMember m;
@@ -1413,39 +1417,93 @@ void ChatHandler::handleChannelList(network::Packet& packet) {
         m.owner     = (memberFlags & kOwner) != 0;
         m.moderator = (memberFlags & kModerator) != 0;
         m.muted     = (memberFlags & kMuted) != 0;
-
-        auto entity = owner_.getEntityManager().getEntity(m.guid);
-        if (entity) {
-            auto player = std::dynamic_pointer_cast<Player>(entity);
-            if (player && !player->getName().empty()) m.name = player->getName();
-        }
-        if (m.name.empty()) m.name = owner_.lookupName(m.guid);
-        if (m.name.empty()) m.name = "(unknown)";
-
-        std::string entry = "  " + m.name;
-        if (m.owner)     entry += " [Owner]";
-        if (m.moderator) entry += " [Moderator]";
-        if (m.muted)     entry += " [Muted]";
-        addSystemChatMessage(entry);
+        m.name = channelMemberName(m.guid);
         roster.push_back(std::move(m));
     }
 
     channelRosters_[chanName] = std::move(roster);
-    // Both, because the panel redraws its member list on the first and its
-    // member count on the second, and it registers for each separately.
-    //
-    // By display index, not by name. ChannelRoster_Update and
-    // ChannelList_CountUpdate both take a position in the channel list -
-    // _G["ChannelButton"..id] is how the second finds its row, and the first is
-    // called elsewhere with GetSelectedDisplayChannel(), which is an index. A
-    // name built "ChannelButtonGeneral", which is nothing, so neither the
-    // roster nor the count ever redrew.
-    const int displayIndex = getChannelIndex(chanName);
-    if (displayIndex > 0) {
-        const std::string idx = std::to_string(displayIndex);
-        owner_.fireAddonEvent("CHANNEL_ROSTER_UPDATE", {idx});
-        owner_.fireAddonEvent("CHANNEL_COUNT_UPDATE",
-                              {idx, std::to_string(channelRosters_[chanName].size())});
+    announceRoster(chanName);
+}
+
+// By row, not by name: ChannelRoster_Update and ChannelList_CountUpdate both
+// take a position in the panel's list.
+void ChatHandler::announceRoster(const std::string& channelName) {
+    const int row = getChannelRowIndex(channelName);
+    if (row == 0) return;
+    const std::string index = std::to_string(row);
+    owner_.fireAddonEvent("CHANNEL_ROSTER_UPDATE", {index});
+    owner_.fireAddonEvent("CHANNEL_COUNT_UPDATE",
+                          {index, std::to_string(getChannelRoster(channelName).size())});
+}
+
+std::vector<ChannelRow> ChatHandler::getChannelRows() const {
+    // The ones ChatChannels.dbc defines, under the name before the zone's.
+    static constexpr std::array<std::string_view, 6> kWorldChannels = {
+        "General", "Trade", "LocalDefense", "WorldDefense", "GuildRecruitment", "LookingForGroup"};
+    const auto isWorld = [](const std::string& name) {
+        const std::string_view base = std::string_view(name).substr(0, name.find(" - "));
+        return std::find(kWorldChannels.begin(), kWorldChannels.end(), base) != kWorldChannels.end();
+    };
+
+    std::vector<ChannelRow> rows;
+    for (const auto& [title, category] : {std::pair{"Group", "CHANNEL_CATEGORY_GROUP"},
+                                          std::pair{"World", "CHANNEL_CATEGORY_WORLD"},
+                                          std::pair{"Custom", "CHANNEL_CATEGORY_CUSTOM"}}) {
+        const std::string_view kind = title;
+        std::vector<ChannelRow> channels;
+        // Group is for voice, which this client has none of.
+        for (size_t i = 0; kind != "Group" && i < joinedChannels_.size(); ++i) {
+            if (isWorld(joinedChannels_[i]) != (kind == "World")) continue;
+            ChannelRow row;
+            row.name = joinedChannels_[i];
+            row.category = category;
+            row.number = static_cast<int>(i) + 1;
+            row.count = static_cast<uint32_t>(getChannelRoster(row.name).size());
+            channels.push_back(std::move(row));
+        }
+        ChannelRow header;
+        header.name = title;
+        header.category = category;
+        header.isHeader = true;
+        header.isCollapsed = collapsedChannelCategories_.count(category) > 0;
+        header.count = static_cast<uint32_t>(channels.size());
+        const bool open = !header.isCollapsed;
+        rows.push_back(std::move(header));
+        if (open) std::move(channels.begin(), channels.end(), std::back_inserter(rows));
+    }
+    return rows;
+}
+
+int ChatHandler::getChannelRowIndex(const std::string& channelName) const {
+    if (channelName.empty()) return 0;
+    const auto rows = getChannelRows();
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (!rows[i].isHeader && rows[i].name == channelName) return static_cast<int>(i) + 1;
+    }
+    return 0;
+}
+
+/// A member's name, empty while it is being asked for.
+std::string ChatHandler::channelMemberName(uint64_t guid) {
+    if (const auto player =
+            std::dynamic_pointer_cast<Player>(owner_.getEntityManager().getEntity(guid));
+        player && !player->getName().empty()) {
+        return player->getName();
+    }
+    std::string name = owner_.lookupName(guid);
+    if (name.empty()) owner_.queryPlayerName(guid);
+    return name;
+}
+
+void ChatHandler::noteChannelMemberName(uint64_t guid, const std::string& name) {
+    for (auto& [channel, roster] : channelRosters_) {
+        bool filled = false;
+        for (auto& member : roster) {
+            if (member.guid != guid || !member.name.empty()) continue;
+            member.name = name;
+            filled = true;
+        }
+        if (filled) announceRoster(channel);
     }
 }
 
@@ -1480,8 +1538,7 @@ void ChatHandler::applyUserlistChange(const std::string& chanName, uint64_t guid
         if (it == roster.end()) {
             ChannelMember m;
             m.guid = guid;
-            m.name = owner_.lookupName(guid);
-            if (m.name.empty()) m.name = "(unknown)";
+            m.name = channelMemberName(guid);
             roster.push_back(std::move(m));
             it = roster.end() - 1;
         }
@@ -1490,15 +1547,7 @@ void ChatHandler::applyUserlistChange(const std::string& chanName, uint64_t guid
         it->muted     = (memberFlags & kMuted) != 0;
     }
 
-    // By display index, for the reason spelled out in handleChannelList: both
-    // of these take a position in the channel list, not a name.
-    const int displayIndex = getChannelIndex(chanName);
-    if (displayIndex > 0) {
-        const std::string idx = std::to_string(displayIndex);
-        owner_.fireAddonEvent("CHANNEL_ROSTER_UPDATE", {idx});
-        owner_.fireAddonEvent("CHANNEL_COUNT_UPDATE",
-                              {idx, std::to_string(roster.size())});
-    }
+    announceRoster(chanName);
 }
 
 void ChatHandler::handleUserlistAdd(network::Packet& packet) {

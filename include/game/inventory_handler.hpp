@@ -767,6 +767,9 @@ private:
     /// written the items the bank frame reads. Announcing earlier redraws the
     /// slot from what it held before the move.
     std::vector<int> pendingBankSlotEvents_;
+    /// What the currency slots held when the currency tab was last told.
+    std::map<uint32_t, uint32_t> lastCurrencyCounts_;
+    bool currencyChanged_ = false;
     int effectiveBankSlots_ = 28;
     int effectiveBankBagSlots_ = 7;
 

@@ -121,6 +121,14 @@ public:
         uint32_t rewardTitleId = 0;  // CharTitles.dbc id of an awarded title, 0 = none
         struct FactionReward { uint32_t factionId = 0; int32_t valueId = 0; int32_t override = 0; };
         std::array<FactionReward, 5> factionRewards{};
+        uint32_t questInfoId = 0;       // QuestInfo.dbc: Group, Dungeon, Raid, PvP...
+        uint32_t suggestedPlayers = 0;
+        uint32_t flags = 0;             // QUEST_FLAGS_*
+        [[nodiscard]] bool isShareable() const { return (flags & 0x8) != 0; }
+        [[nodiscard]] bool isDaily() const { return (flags & 0x1000) != 0; }
+        /// Reputation the quest asks for, which is an objective of it.
+        struct ReputationObjective { uint32_t factionId = 0; int32_t value = 0; };
+        std::array<ReputationObjective, 2> reputationObjectives{};
         int32_t level = 0;   // quest level from query response; 0 = unknown, -1 = player-scaling
         // ZoneOrSort from query response: >0 = AreaTable zone id, <0 = QuestSort.dbc
         // category (negated), 0 = unknown
@@ -175,6 +183,8 @@ public:
     // QuestSort.dbc name ("Seasonal", class/profession sorts, ...) for negative
     // ZoneOrSort values; empty if unknown
     const std::string& getQuestSortName(uint32_t sortId);
+    /// QuestInfo.dbc name - "Group", "Dungeon", "Raid (25)" - or empty.
+    const std::string& getQuestInfoName(uint32_t questInfoId);
 
     /// The reward experience a quest shows: QuestXP.dbc read at the quest's
     /// level, in the column its XP-difficulty index selects. Zero when the
@@ -316,6 +326,8 @@ private:
     // QuestSort.dbc names, loaded lazily
     std::unordered_map<uint32_t, std::string> questSortNames_;
     bool questSortDbcLoaded_ = false;
+    std::unordered_map<uint32_t, std::string> questInfoNames_;
+    bool questInfoDbcLoaded_ = false;
     // QuestXP.dbc, keyed by level; each row is the ten difficulty columns.
     std::unordered_map<int32_t, std::array<uint32_t, 10>> questXpByLevel_;
     bool questXpDbcLoaded_ = false;

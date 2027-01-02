@@ -835,6 +835,9 @@ bool Application::initialize() {
         luaSvc.barberApply = [uim = uiManager.get(), gh = gameHandler.get()]() {
             if (uim && gh) uim->getGameScreen().windowManager().barberApplySelection(*gh);
         };
+        luaSvc.isFlightAllowedHere = [r = renderer.get()]() -> bool {
+            return r && r->isFlightAllowedHere();
+        };
         luaSvc.isPlayerIndoors = [r = renderer.get()]() -> bool {
             return r && r->isPlayerIndoors();
         };
@@ -4648,17 +4651,21 @@ void Application::render() {
                 for (const CreatureModel& cm : kCreatureModels) {
                     ui::Widget* frame = widgets.findByName(cm.name, *cm.widgetId);
                     bool shown = false;
-                    if (frame && frame->visible && frame->modelDisplayId != 0 &&
-                        entitySpawner_) {
+                    uint32_t displayId = 0;
+                    if (frame && frame->visible) {
+                        displayId = frame->modelCreatureId != 0
+                            ? gameHandler->getCreatureDisplayIdForEntry(frame->modelCreatureId)
+                            : frame->modelDisplayId;
+                    }
+                    if (displayId != 0 && entitySpawner_) {
                         const std::string modelPath =
-                            entitySpawner_->getModelPathForDisplayId(frame->modelDisplayId);
+                            entitySpawner_->getModelPathForDisplayId(displayId);
                         if (!modelPath.empty()) {
                             sizeFor(*cm.model, frame);
                             cm.model->setFraming(ui::UnitPortrait::Framing::FullBody);
                             shown = cm.model->updateCreature(
                                 modelPath,
-                                entitySpawner_->getCreatureSkinPaths(
-                                    frame->modelDisplayId, modelPath),
+                                entitySpawner_->getCreatureSkinPaths(displayId, modelPath),
                                 assetManager.get(), renderer.get(), io.DeltaTime);
                         }
                     }

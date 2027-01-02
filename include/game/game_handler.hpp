@@ -61,6 +61,10 @@ namespace audio { enum class PlayerErrorSpeech : uint8_t; }
 
 namespace game {
 
+// SkillLine.dbc rows that exist so that a collected spell has a skill.
+inline constexpr uint32_t kSkillMounts = 777;
+inline constexpr uint32_t kSkillCompanions = 778;
+
 struct PlayerSkill {
     uint32_t skillId = 0;
     uint16_t value = 0;        // base + permanent item bonuses
@@ -360,6 +364,9 @@ public:
     /// Announce a rune's type and readiness to the interface.
     void fireRuneUpdate(uint32_t index);
     const std::vector<std::string>& getJoinedChannels() const;
+    std::vector<ChannelRow> getChannelRows() const;
+    int getChannelRowIndex(const std::string& channelName) const;
+    void setChannelCategoryCollapsed(const std::string& category, bool collapsed);
     /// Whether the player owns this chat channel. See ChatHandler.
     bool ownsChatChannel(const std::string& name) const;
     /// Who sent the chat line with this id, or zero. See ChatHandler.
@@ -488,6 +495,11 @@ public:
 
     // PvP currency (TBC/WotLK only)
     uint32_t getHonorPoints() const { return playerHonorPoints_; }
+
+    /// Where a spell can be cast, for the ones that care: a mount outdoors, a
+    /// flying one where flight is allowed.
+    struct SpellPlace { bool outdoorsOnly = false; bool flyingAreasOnly = false; };
+    SpellPlace getSpellPlace(uint32_t spellId) const;
     uint32_t getArenaPoints() const { return playerArenaPoints_; }
 
     // Server-authoritative armor (UNIT_FIELD_RESISTANCES[0])
@@ -1516,6 +1528,12 @@ public:
     }
     void setSkillCategoryCollapsed(uint32_t categoryId, bool collapsed);
     uint32_t getSkillCategory(uint32_t skillId) const;
+    /// Whether a skill is known or not known, with no rank: the talent lines
+    /// and the racials.
+    bool isSkillRankless(uint32_t skillId) const;
+    /// Whether a skill is one of a class's own lines, Arms or Shadow Magic.
+    /// Lockpicking and Runeforging share their category and are not.
+    bool isClassSpecSkill(uint32_t skillId) const;
     bool isProfessionSpell(uint32_t spellId) const;
 
     // World entry callback (online mode - triggered when entering world)
@@ -2482,6 +2500,8 @@ public:
     /// GetFactionInfo indexes, so every binding taking a "faction index" must
     /// resolve it through here rather than through the flat list.
     const std::vector<ReputationRow>& getReputationRows() const;
+    /// The Inactive heading's factionId, which no faction has.
+    static constexpr uint32_t kInactiveFactionsId = 0xFFFFFFFEu;
     bool isFactionCollapsed(uint32_t factionId) const {
         return collapsedFactionIds_.count(factionId) > 0;
     }
@@ -2746,6 +2766,7 @@ public:
         uint32_t    id = 0;
         std::string name;
         uint32_t    maxGroupSize = 0;
+        uint32_t    holidayWorldState = 0;  ///< 1 in this one while its holiday is on
         uint32_t    minLevel = 0;
         uint32_t    maxLevel = 0;
         /// 3 = battleground, 4 = arena. The two share this table and the
@@ -2782,12 +2803,48 @@ public:
 
     // ---- Currencies (CurrencyTypes.dbc) ----
     // In 3.3.5a a currency is a row pointing at an item, and the amount held is
-    // that item's stack count in the bags - there is no separate store to read.
+    // that item's stack count in the currency slots - except honor and arena
+    // points, whose items only stand for a number kept on the player.
     struct CurrencyType {
         uint32_t id = 0;
         uint32_t itemId = 0;
+        uint32_t categoryId = 0;
+        uint32_t bitIndex = 0;
     };
     const std::vector<CurrencyType>& getCurrencyTypes();
+
+    /// A row of the currency tab: a category, or a currency under one.
+    struct CurrencyRow {
+        std::string name;
+        bool isHeader = false;
+        bool isExpanded = false;
+        bool isUnused = false;
+        bool isWatched = false;
+        uint32_t id = 0;        ///< CurrencyCategory.dbc or CurrencyTypes.dbc id
+        uint32_t itemId = 0;
+        uint32_t count = 0;
+        uint32_t extraType = 0; ///< 1 arena points, 2 honor points
+    };
+    /// Every currency the character has ever held, under its category, with
+    /// those marked unused last.
+    std::vector<CurrencyRow> getCurrencyRows();
+    /// The ones shown under the backpack, in the order they were picked.
+    std::vector<CurrencyRow> getWatchedCurrencies();
+    void setCurrencyCategoryCollapsed(uint32_t categoryId, bool collapsed);
+    void setCurrencyUnused(uint32_t currencyId, bool unused);
+    void setCurrencyWatched(uint32_t currencyId, bool watched);
+    /// Whether an item stands for a currency.
+    bool isCurrencyItem(uint32_t itemId);
+
+    /// One of the player's own update fields, zero when this expansion has no
+    /// such field or the player has not arrived. `offset` reads past the first.
+    uint32_t getPlayerField(UF field, uint16_t offset = 0) const;
+
+    /// Honorable kills and the honor they earned.
+    struct PvpTotals { uint32_t kills = 0; uint32_t honor = 0; };
+    PvpTotals getPvpToday() const;
+    PvpTotals getPvpYesterday() const;
+    uint32_t getLifetimeHonorableKills() const;
 
     // ---- Achievement categories and criteria (Achievement_Category.dbc,
     // Achievement_Criteria.dbc). The panel is a tree of categories, so it needs
@@ -2806,6 +2863,11 @@ public:
         auto it = glyphSpellCache_.find(glyphPropertiesId);
         return it != glyphSpellCache_.end() ? it->second : 0u;
     }
+    /// The rune a glyph shows in its socket, as a SpellIcon.dbc id.
+    uint32_t getGlyphIconId(uint32_t glyphPropertiesId) const {
+        auto it = glyphIconCache_.find(glyphPropertiesId);
+        return it != glyphIconCache_.end() ? it->second : 0u;
+    }
     void ensureAchievementCriteriaLoaded();
     /// Category ids in the order the panel shows them. The two tabs are
     /// disjoint sets, not one list filtered at the call site: GetCategoryList
@@ -2818,11 +2880,17 @@ public:
         auto it = achievementCategoryInfo_.find(categoryId);
         return it != achievementCategoryInfo_.end() ? &it->second : nullptr;
     }
-    const std::vector<uint32_t>& getCategoryAchievements(uint32_t categoryId) const {
-        auto it = categoryAchievements_.find(categoryId);
-        static const std::vector<uint32_t> kEmpty;
-        return it != categoryAchievements_.end() ? it->second : kEmpty;
-    }
+    /// A category's achievements in the order the panel lists them, without
+    /// the other faction's. kSummaryStatistics answers the statistics the
+    /// Statistics tab opens on.
+    static constexpr uint32_t kSummaryStatistics = 0xFFFFFFFEu;  // -2 to the interface
+    const std::vector<uint32_t>& getCategoryAchievements(uint32_t categoryId) const;
+    /// How many achievements there are to earn and how many are earned. Feats
+    /// of Strength are neither: the original's total leaves them out.
+    std::pair<uint32_t, uint32_t> getAchievementTotals();
+    /// What the Statistics tab shows for a statistic, "--" when nothing has
+    /// been counted for it.
+    std::string getStatisticText(uint32_t achievementId);
     uint32_t getAchievementCategory(uint32_t achievementId) const {
         auto it = achievementCategoryCache_.find(achievementId);
         return it != achievementCategoryCache_.end() ? it->second : 0u;
@@ -3586,6 +3654,7 @@ public:
     auto& backpackSlotGuidsRef() { return backpackSlotGuids_; }
     auto& equipSlotGuidsRef() { return equipSlotGuids_; }
     auto& keyringSlotGuidsRef() { return keyringSlotGuids_; }
+    auto& currencySlotGuidsRef() { return currencySlotGuids_; }
     auto& containerContentsRef() { return containerContents_; }
     auto& invSlotBaseRef() { return invSlotBase_; }
     auto& packSlotBaseRef() { return packSlotBase_; }
@@ -3643,6 +3712,7 @@ public:
     auto& playerSkillsRef() { return playerSkills_; }
     auto& skillLineAbilityLoadedRef() { return skillLineAbilityLoaded_; }
     auto& skillLineCategoriesRef() { return skillLineCategories_; }
+    auto& ranklessSkillsRef() { return ranklessSkills_; }
     auto& skillCategoryNamesRef() { return skillCategoryNames_; }
     auto& skillCategorySortRef() { return skillCategorySort_; }
     auto& skillLineIconsRef() { return skillLineIcons_; }
@@ -3884,11 +3954,6 @@ public:
     /// summons with SummonProperties 41. Rebuilt when the spellbook changes,
     /// because that is the only thing that can change the answer.
     const std::vector<Companion>& getCompanions(bool mounts) const;
-    /// "MOUNT", "CRITTER", or empty for a creature that is neither. Both kinds
-    /// hold a creature template entry and both need a display id looked up, so
-    /// both wait on a query coming back - and the tab is told which list to
-    /// re-read, because COMPANION_UPDATE carries the kind.
-    std::string companionKindForCreature(uint32_t entry) const;
     /// Fire COMPANION_UPDATE if a mount or critter has come out or gone away.
     ///
     /// Called from every place the player's auras change, and it has to filter:
@@ -3933,6 +3998,7 @@ public:
         uint32_t schoolMask = 0; uint8_t dispelType = 0; uint32_t attrEx = 0;
         /// Spell.dbc Attributes, the base word. Bit 6 (0x40) is passive.
         uint32_t attr = 0;
+        uint32_t attrEx4 = 0;
         // Spell.dbc Targets bitmask (SpellCastTargetFlags) - 0x10 = TARGET_FLAG_ITEM
         uint32_t targetFlags = 0;
         // Spell.dbc RangeIndex resolved against SpellRange.dbc. A max range of 0
@@ -4368,6 +4434,7 @@ private:
     std::array<uint64_t, 23> equipSlotGuids_{};
     std::array<uint64_t, 16> backpackSlotGuids_{};
     std::array<uint64_t, 32> keyringSlotGuids_{};
+    std::array<uint64_t, 32> currencySlotGuids_{};
     // Container (bag) contents: containerGuid -> array of item GUIDs per slot
     struct ContainerInfo {
         uint32_t numSlots = 0;
@@ -4832,6 +4899,13 @@ private:
     int selectedGuildRank_ = 1;
     PendingGuildRank pendingGuildRank_;
     std::vector<CurrencyType> currencyTypes_;
+    struct CurrencyCategory { uint32_t id = 0; std::string name; };
+    static constexpr uint32_t kUnusedCurrencies = 3;  // CurrencyCategory.dbc
+    std::vector<CurrencyCategory> currencyCategories_;
+    std::unordered_set<uint32_t> collapsedCurrencyCategories_;
+    std::unordered_set<uint32_t> unusedCurrencies_;
+    std::vector<uint32_t> watchedCurrencies_;
+    CurrencyRow makeCurrencyRow(const CurrencyType& type);
     bool currencyTypesLoaded_ = false;
     std::unordered_map<uint32_t, BattlemasterEntry> battlemasterList_;
     std::vector<BattlemasterEntry> battlegroundTypes_;  // arenas filtered out, id-ordered
@@ -4839,7 +4913,12 @@ private:
     std::unordered_map<uint32_t, uint32_t>    achievementCategoryCache_;  // achievementId → Achievement_Category.dbc ID
     // Achievement ids per category, in the DBC's own order - the panel lists a
     // category by index, so the order has to be stable across calls.
-    std::unordered_map<uint32_t, std::vector<uint32_t>> categoryAchievements_;
+    /// By faction: what the Horde is shown, then what the Alliance is.
+    std::array<std::unordered_map<uint32_t, std::vector<uint32_t>>, 2> categoryAchievements_;
+    /// Achievements that count by another's criteria, from Achievement.dbc.
+    std::unordered_map<uint32_t, uint32_t> achievementSharesCriteria_;
+    /// Seconds since a criteria began counting, for the per-day averages.
+    std::unordered_map<uint32_t, uint32_t> criteriaElapsed_;
     std::unordered_map<uint32_t, AchievementCategoryInfo> achievementCategoryInfo_;
     std::vector<uint32_t> achievementCategoryOrder_;
     std::vector<uint32_t> statisticCategoryOrder_;
@@ -4847,6 +4926,7 @@ private:
     std::unordered_map<uint32_t, uint32_t> achievementSupercededBy_;
     bool achievementCategoriesLoaded_ = false;
     bool glyphPropertiesLoaded_ = false;
+    std::unordered_map<uint32_t, uint32_t> glyphIconCache_;
     std::unordered_map<uint32_t, uint32_t> glyphSpellCache_;
     std::unordered_map<uint32_t, std::vector<AchievementCriterion>> achievementCriteria_;
     std::unordered_map<uint32_t, AchievementCriterionIndex> achievementCriterionById_;
@@ -4964,6 +5044,8 @@ private:
     std::unordered_map<uint32_t, PlayerSkill> playerSkills_;
     std::unordered_map<uint32_t, std::string> skillLineNames_;
     std::unordered_map<uint32_t, uint32_t> skillLineCategories_;
+    /// Skills that have no rank to show, from SkillRaceClassInfo.dbc.
+    std::unordered_set<uint32_t> ranklessSkills_;
     /// The headings the skills tab groups under, from SkillLineCategory.dbc,
     /// with the display order the file itself gives.
     std::unordered_map<uint32_t, std::string> skillCategoryNames_;

@@ -9,7 +9,13 @@
 namespace wowee {
 namespace game {
 
+/// Orc, Undead, Tauren, Troll, Blood Elf.
+inline constexpr bool isHordeRace(uint8_t race) {
+    return race == 2 || race == 5 || race == 6 || race == 8 || race == 10;
+}
+
 inline bool isActiveExpansion(const char* expansionId) {
+    if (!core::Application::hasInstance()) return false;
     auto& app = core::Application::getInstance();
     auto* registry = app.getExpansionRegistry();
     if (!registry) return false;

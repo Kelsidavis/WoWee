@@ -31,6 +31,34 @@
 ### Fixed
 - Leg armour with armoured thighs is drawn, on the player, on others and in previews. Ymirjar Lord's Legguards and some two hundred other pieces left the thighs out, and NPCs wore every kind of leg piece at once (#274)
 
+- A mount on the action bar goes grey where it cannot be used: indoors, and for a flying one where flight is not allowed. Trying anyway says "You can't use that here." (#275)
+
+- The achievement panel counts what can be earned, as the original does: 1058, without the other faction's, the statistics or the Feats of Strength. Dates on realms that wrote 2025 as 121 are right, statistics that add up several counters show their value, and the Statistics tab opens on its summary (#277)
+
+- Factions moved to inactive are listed under an Inactive heading (#278)
+
+- Companions learned from later summoning spells, such as the Argent Squire and the Ethereal Soul-Trader, are on the companion tab. The first companion is selected and shown when the tab opens (#279)
+
+- The character sheet has its Currency tab, with honor and arena points, badges and emblems, and currencies can be watched on the backpack. The skills tab shows talent lines without a rank and no longer lists Mounts and Companions (#280)
+
+- The talent window has no pet tab without a pet, shows the icon of each specialization's main tree, and greys out what cannot be learned (#283)
+
+- Glyph sockets show the glyph's rune, and each is major or minor and opens at the level it does in the original (#284)
+
+- The spellbook keeps professions, racials and weapon skills in General, leaves out recipes, languages, mounts and companions, and shows each spell's rank (#285)
+
+- The quest log shows a quest's type, suggested group size and daily mark, sorts by level, and lists the reputation a quest asks for. The rewards, time left and Share button belong to the quest selected; with more than one zone in the log they could be another's (#286)
+
+- The channel list groups channels under World and Custom, which can be closed, and members are named once the realm has answered (#287)
+
+- The PvP window shows today's, yesterday's and lifetime honorable kills and honor, and the arena teams while a season is on (#288)
+
+- Text is drawn over the art of its own layer. The titles of the PvP window and the companion tab were hidden behind their backgrounds (#279, #288)
+
+- Random Battleground is at the top of the battleground list, followed by one with a Call to Arms, and the rewards shown are the realm's own (#289)
+
+- On TBC realms, money, rested experience, honor, arena points and the explored parts of the map are read from the right place
+
 - Logging back in on a mount no longer crashes TrinityCore realms older than January 2027. The client confirmed the rider's height before it had named the character it moves (#276)
 
 - Turning the minimap with the camera puts what lies ahead at the top. The map was turned a quarter too far and its markers the other way, so neither matched the ground nor the player's arrow (#266)

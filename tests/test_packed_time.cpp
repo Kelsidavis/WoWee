@@ -108,12 +108,17 @@ TEST_CASE("A date packs back into the field it came from", "[packedtime]") {
     // Round-tripped rather than compared against hand-written constants: the
     // constants are what the reader already asserts, and repeating them here
     // would only prove the two were typed the same way.
-    for (uint32_t packed : {0x09E1C000u, 0x0A21C000u, 0u, 0xFFFFFFFFu,
+    for (uint32_t packed : {0x09E1C000u, 0x0A21C000u, 0u, 0x1FFFFFFFu,
                             0x12345678u, 0x0BADF00Du}) {
         const WowDate d = unpackWowPackedTime(packed);
         INFO("packed 0x" << std::hex << packed);
         CHECK(packWowPackedTime(d) == packed);
     }
+}
+
+TEST_CASE("bits above the year are not part of it", "[packedtime]") {
+    const uint32_t packed = pack(2025, 9, 6, 6, 12, 30);
+    CHECK(unpackWowPackedTime(packed | (3u << 29)).yearSince2000 == 25);
 }
 
 TEST_CASE("Packing masks each field to its own width", "[packedtime]") {

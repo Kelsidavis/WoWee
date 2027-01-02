@@ -1860,6 +1860,19 @@ bool Renderer::isOnOutdoorPvpObjective() const {
     return false;
 }
 
+bool Renderer::isFlightAllowedHere() const {
+    const auto* gh = core::Application::getInstance().getGameHandler();
+    if (!gh || !zoneManager || !terrainManager) return false;
+    // The ground's area, and the zone the server last named: a city that hangs
+    // over the ground, as Dalaran does, is only in the second.
+    const auto areaId = terrainManager->getAreaIdAt(characterPosition.x, characterPosition.y);
+    if (!areaId || !zoneManager->allowsFlight(*areaId)) return false;
+    const uint32_t zone = gh->getWorldStateZoneId();
+    if (zone != 0 && !zoneManager->allowsFlight(zone)) return false;
+    constexpr uint32_t kNorthrend = 571, kColdWeatherFlying = 54197;
+    return gh->getCurrentMapId() != kNorthrend || gh->getKnownSpells().count(kColdWeatherFlying) > 0;
+}
+
 uint32_t Renderer::getCurrentZoneId() const {
     // A zone remembered from the last map is worse than none: the sticky
     // answer below would hold Duskwood's pinned midnight over a continent
@@ -2031,7 +2044,16 @@ void Renderer::update(float deltaTime) {
             gh->fireAddonEvent(insideWmo ? "ZONE_CHANGED_INDOORS" : "ZONE_CHANGED", {});
         }
     }
-    playerIndoors_ = insideWmo;
+    // Mounts go grey where they cannot be used.
+    const bool flightAllowed = isFlightAllowedHere();
+    if (insideWmo != playerIndoors_ || flightAllowed != flightAllowed_) {
+        playerIndoors_ = insideWmo;
+        flightAllowed_ = flightAllowed;
+        if (auto* gh = core::Application::getInstance().getGameHandler()) {
+            gh->fireAddonEvent("ACTIONBAR_UPDATE_USABLE", {});
+            gh->fireAddonEvent("SPELL_UPDATE_USABLE", {});
+        }
+    }
 
     // Update lighting system
     if (lightingManager) {

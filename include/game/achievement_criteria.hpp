@@ -29,6 +29,9 @@ struct CriteriaProgressRecord {
     /// window the player is; the window's length is in Achievement_Criteria.dbc
     /// rather than on the wire.
     uint32_t timeElapsed = 0;
+    /// The same again, except on an "average per day" criteria, where a server
+    /// may send the seconds since the character was created.
+    uint32_t timeSinceStart = 0;
 };
 
 /// Reads everything after the criteria id, which the caller has already taken.
@@ -62,11 +65,7 @@ inline bool readCriteriaProgressTail(network::Packet& packet,
     out.flags = packet.readUInt32();
     out.date = packet.readUInt32();
     out.timeElapsed = packet.readUInt32();
-    // Written twice: seconds since the date, and then the same again except on
-    // an "average" criteria, where the second is seconds since the character
-    // was created. Nothing here distinguishes the two, so the second is read
-    // and dropped rather than guessed at.
-    packet.readUInt32();
+    out.timeSinceStart = packet.readUInt32();
     return true;
 }
 

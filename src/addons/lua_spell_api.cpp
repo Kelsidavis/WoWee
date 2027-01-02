@@ -672,7 +672,7 @@ static int lua_GetSpellBookItemName(lua_State* L) {
             uint32_t spellId = tab.spellIds[idx - 1];
             const std::string& name = gh->getSpellName(spellId);
             lua_pushstring(L, name.empty() ? "Unknown" : name.c_str());
-            lua_pushstring(L, ""); // subName/rank
+            lua_pushstring(L, gh->getSpellRank(spellId).c_str()); // subName/rank
             return 2;
         }
         idx -= static_cast<int>(tab.spellIds.size());
@@ -701,7 +701,7 @@ static int lua_GetSpellName(lua_State* L) {
     if (id == 0) { return luaReturnNil(L); }
     const std::string& name = gh->getSpellName(id);
     lua_pushstring(L, name.empty() ? "Unknown" : name.c_str());
-    lua_pushstring(L, "");
+    lua_pushstring(L, gh->getSpellRank(id).c_str());
     return 2;
 }
 
@@ -1193,7 +1193,7 @@ static int lua_IsUsableSpell(lua_State* L) {
             }
         }
     }
-    lua_pushboolean(L, (onCooldown || noMana) ? 0 : 1);
+    lua_pushboolean(L, !onCooldown && !noMana && spellAllowedHere(L, gh, spellId));
     lua_pushboolean(L, noMana ? 1 : 0);
     return 2;
 }

@@ -1211,6 +1211,13 @@ void QuestHandler::registerOpcodes(DispatchTable& table) {
                     q.factionRewards[i].valueId   = rwds.factionValueId[i];
                     q.factionRewards[i].override  = rwds.factionValueOverride[i];
                 }
+                q.questInfoId = rwds.questInfoId;
+                q.suggestedPlayers = rwds.suggestedPlayers;
+                q.flags = rwds.flags;
+                for (size_t i = 0; i < 2; ++i) {
+                    q.reputationObjectives[i] = {.factionId = rwds.requiredFactionId[i],
+                                                 .value = rwds.requiredFactionValue[i]};
+                }
                 q.sourceItemId = rwds.sourceItemId;
                 // The watch frame needs its name and icon to draw a button.
                 if (q.sourceItemId != 0) owner_.queryItemInfo(q.sourceItemId, 0);
@@ -1760,27 +1767,42 @@ int QuestHandler::maxQuestLogSlots() const {
     return isClassicLikeExpansion() ? 20 : 25;
 }
 
+namespace {
+
+/// A file of names: ID(0) + a locstring whose English text sits at field 1.
+void loadNameDbc(pipeline::AssetManager* am, const char* file,
+                 std::unordered_map<uint32_t, std::string>& out) {
+    if (!am || !am->isInitialized()) return;
+    auto dbc = am->loadDBC(file);
+    if (!dbc || !dbc->isLoaded() || dbc->getFieldCount() < 2) return;
+    for (uint32_t i = 0; i < dbc->getRecordCount(); ++i) {
+        const uint32_t id = dbc->getUInt32(i, 0);
+        std::string name = dbc->getString(i, 1);
+        if (id != 0 && !name.empty()) out[id] = std::move(name);
+    }
+    LOG_INFO("Loaded ", out.size(), " names from ", file);
+}
+
+}  // namespace
+
 const std::string& QuestHandler::getQuestSortName(uint32_t sortId) {
     static const std::string kEmpty;
     if (!questSortDbcLoaded_) {
         questSortDbcLoaded_ = true;
-        auto* am = owner_.services().assetManager;
-        if (am && am->isInitialized()) {
-            auto dbc = am->loadDBC("QuestSort.dbc");
-            // ID(0) + Name locstring whose English text sits at field 1
-            if (dbc && dbc->isLoaded() && dbc->getFieldCount() >= 2) {
-                for (uint32_t i = 0; i < dbc->getRecordCount(); ++i) {
-                    uint32_t id = dbc->getUInt32(i, 0);
-                    std::string name = dbc->getString(i, 1);
-                    if (id != 0 && !name.empty())
-                        questSortNames_[id] = std::move(name);
-                }
-                LOG_INFO("Loaded ", questSortNames_.size(), " quest sort names");
-            }
-        }
+        loadNameDbc(owner_.services().assetManager, "QuestSort.dbc", questSortNames_);
     }
     auto it = questSortNames_.find(sortId);
     return it != questSortNames_.end() ? it->second : kEmpty;
+}
+
+const std::string& QuestHandler::getQuestInfoName(uint32_t questInfoId) {
+    static const std::string kEmpty;
+    if (!questInfoDbcLoaded_) {
+        questInfoDbcLoaded_ = true;
+        loadNameDbc(owner_.services().assetManager, "QuestInfo.dbc", questInfoNames_);
+    }
+    auto it = questInfoNames_.find(questInfoId);
+    return it != questInfoNames_.end() ? it->second : kEmpty;
 }
 
 uint32_t QuestHandler::getQuestRewardXP(int32_t level, uint32_t xpDifficulty) {

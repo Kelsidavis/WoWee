@@ -16,7 +16,10 @@ namespace game {
  *                           | tm_wday << 11 | tm_hour << 6 | tm_min
  *
  * so, from the bottom: minute 0-5, hour 6-10, weekday 11-13, day-of-month 14-19
- * (zero-based), month 20-23 (zero-based), and year 24-31 counted from 2000.
+ * (zero-based), month 20-23 (zero-based), and year 24-28 counted from 2000.
+ *
+ * Five bits of year and no more. Some servers set bits above them - 2025 has
+ * arrived as 121 - and the original client reads that date as 2025.
  *
  * This exists because four places in this client unpacked it and no two agreed
  * - shifts of 3/9/17/21/25 in one, a low-sixteen-bit year in two others, and
@@ -31,7 +34,7 @@ struct WowDate {
     int weekday = 0;        // 0-6, Sunday first
     int day = 1;            // 1-31
     int month = 1;          // 1-12
-    int yearSince2000 = 0;  // 0-255 - add 2000 for a full year
+    int yearSince2000 = 0;  // 0-31 - add 2000 for a full year
 
     /// The four-digit year. FrameXML wants the short form instead: SHORTDATE
     /// formats it "%02d", so GetAchievementInfo returns yearSince2000.
@@ -47,7 +50,7 @@ constexpr WowDate unpackWowPackedTime(uint32_t packed) {
     d.weekday       = static_cast<int>((packed >> 11) & 0x07);
     d.day           = static_cast<int>((packed >> 14) & 0x3F) + 1;
     d.month         = static_cast<int>((packed >> 20) & 0x0F) + 1;
-    d.yearSince2000 = static_cast<int>((packed >> 24) & 0xFF);
+    d.yearSince2000 = static_cast<int>((packed >> 24) & 0x1F);
     return d;
 }
 
@@ -63,7 +66,7 @@ constexpr uint32_t packWowPackedTime(const WowDate& d) {
     const uint32_t weekday = static_cast<uint32_t>(d.weekday)       & 0x07u;
     const uint32_t day     = static_cast<uint32_t>(d.day - 1)       & 0x3Fu;
     const uint32_t month   = static_cast<uint32_t>(d.month - 1)     & 0x0Fu;
-    const uint32_t year    = static_cast<uint32_t>(d.yearSince2000) & 0xFFu;
+    const uint32_t year    = static_cast<uint32_t>(d.yearSince2000) & 0x1Fu;
     return minute | (hour << 6) | (weekday << 11) | (day << 14) |
            (month << 20) | (year << 24);
 }

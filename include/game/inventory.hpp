@@ -223,6 +223,7 @@ class Inventory {
 public:
     static constexpr int BACKPACK_SLOTS = 16;
     static constexpr int KEYRING_SLOTS = 32;
+    static constexpr int CURRENCY_SLOTS = 32;
     // WoW slot layout: 0-22 are equipment (head, neck, ... tabard, mainhand, offhand, ranged, ammo).
     // Backpack inventory starts at slot 23 in bag 0xFF, so packet slot = NUM_EQUIP_SLOTS + backpackIndex.
     static constexpr int NUM_EQUIP_SLOTS = 23;
@@ -260,6 +261,11 @@ public:
     [[nodiscard]] const ItemSlot& getKeyringSlot(int index) const;
     bool setKeyringSlot(int index, const ItemDef& item);
     [[nodiscard]] int getKeyringSize() const { return KEYRING_SLOTS; }
+
+    // Where badges, emblems and battleground marks are kept: a bag of their
+    // own, which no window shows as one.
+    [[nodiscard]] const ItemSlot& getCurrencySlot(int index) const;
+    bool setCurrencySlot(int index, const ItemDef& item);
 
     // Extra bags
     [[nodiscard]] int getBagSize(int bagIndex) const;
@@ -366,6 +372,7 @@ public:
 private:
     std::array<ItemSlot, BACKPACK_SLOTS> backpack{};
     std::array<ItemSlot, KEYRING_SLOTS> keyring_{};
+    std::array<ItemSlot, CURRENCY_SLOTS> currency_{};
     std::array<ItemSlot, NUM_EQUIP_SLOTS> equipment{};
 
     struct BagData {

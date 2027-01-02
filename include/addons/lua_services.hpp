@@ -255,6 +255,8 @@ struct LuaServices {
     /// stubbed, answering a flat false and a flat true. Two paths to the same
     /// question, and only one of them was ever improved.
     std::function<bool()> isPlayerIndoors;
+    /// Whether a flying mount would work where the player stands.
+    std::function<bool()> isFlightAllowedHere;
 
     /// Load a load-on-demand addon by name, as LoadAddOn() does.
     ///

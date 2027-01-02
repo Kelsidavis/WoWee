@@ -236,6 +236,7 @@ void GameHandler::resetDbcCaches() {
     skillLineDbcLoaded_ = false;
     skillLineNames_.clear();
     skillLineCategories_.clear();
+    ranklessSkills_.clear();
     skillLineAbilityLoaded_ = false;
     spellToSkillLine_.clear();
     taxiNodes_.clear();
@@ -1133,6 +1134,18 @@ uint32_t GameHandler::getSkillCategory(uint32_t skillId) const {
     return (it != skillLineCategories_.end()) ? it->second : 0;
 }
 
+bool GameHandler::isSkillRankless(uint32_t skillId) const {
+    loadSkillLineDbc();
+    return ranklessSkills_.count(skillId) > 0;
+}
+
+bool GameHandler::isClassSpecSkill(uint32_t skillId) const {
+    constexpr uint32_t kClassSkills = 7;
+    if (getSkillCategory(skillId) != kClassSkills) return false;
+    // Without the file that tells them apart, the category alone.
+    return ranklessSkills_.empty() || ranklessSkills_.count(skillId) > 0;
+}
+
 const std::string& GameHandler::getSkillCategoryName(uint32_t categoryId) const {
     loadSkillLineDbc();
     auto it = skillCategoryNames_.find(categoryId);
@@ -1361,6 +1374,16 @@ void GameHandler::saveCharacterConfig() {
         }
         out << "collapsed_skill_categories=" << ids << "\n";
     }
+    const auto writeIds = [&out](const char* key, const auto& list) {
+        if (list.empty()) return;
+        out << key << '=';
+        const char* separator = "";
+        for (uint32_t id : list) { out << separator << id; separator = ","; }
+        out << "\n";
+    };
+    writeIds("collapsed_currency_categories", collapsedCurrencyCategories_);
+    writeIds("unused_currencies", unusedCurrencies_);
+    writeIds("watched_currencies", watchedCurrencies_);
 
     LOG_INFO("Character config saved to ", path);
 }
@@ -1372,6 +1395,9 @@ void GameHandler::loadCharacterConfig() {
     // These selections are per-character. Clear the previous character's
     // values even when the new character has no saved config yet.
     trackedQuestIds_.clear();
+    collapsedCurrencyCategories_.clear();
+    unusedCurrencies_.clear();
+    watchedCurrencies_.clear();
 
     std::string path = getCharacterConfigDir() + "/" + ch->name + ".cfg";
     std::ifstream in(path);
@@ -1423,7 +1449,15 @@ void GameHandler::loadCharacterConfig() {
             } else if (key.substr(secondUnder + 1) == "icon" && !val.empty()) {
                 macroIcons_[macroId] = val;
             }
+        } else if (key == "watched_currencies") {
+            // In the order they were picked, so not through the sets below.
+            std::istringstream ids(val);
+            for (std::string id; std::getline(ids, id, ',');) {
+                const uint32_t value = static_cast<uint32_t>(std::strtoul(id.c_str(), nullptr, 10));
+                if (value != 0) watchedCurrencies_.push_back(value);
+            }
         } else if ((key == "tracked_quests" || key == "collapsed_factions" ||
+                    key == "collapsed_currency_categories" || key == "unused_currencies" ||
                     key == "collapsed_skill_categories") && !val.empty()) {
             // Parse a comma-separated id list into the matching selection.
             // map_visible_quests was a fourth of these and is no longer read:
@@ -1433,6 +1467,8 @@ void GameHandler::loadCharacterConfig() {
             auto& destination =
                   key == "tracked_quests"    ? trackedQuestIds_
                 : key == "collapsed_factions" ? collapsedFactionIds_
+                : key == "collapsed_currency_categories" ? collapsedCurrencyCategories_
+                : key == "unused_currencies" ? unusedCurrencies_
                                               : collapsedSkillCategories_;
             if (key == "collapsed_factions") reputationRowsDirty_ = true;
             destination.clear();
@@ -2534,6 +2570,7 @@ const GameHandler::BattlemasterEntry* GameHandler::getBattlemasterInfo(uint32_t 
                 e.id           = id;
                 e.name         = dbc->getString(i, 11);
                 e.maxGroupSize = dbc->getUInt32(i, 28);
+                e.holidayWorldState = dbc->getUInt32(i, 29);
                 e.minLevel     = dbc->getUInt32(i, 30);
                 e.maxLevel     = dbc->getUInt32(i, 31);
                 // Fields 1-8 are map ids, 0xFFFFFFFF where unused, and field 9
@@ -2594,9 +2631,8 @@ const std::vector<GameHandler::BattlemasterEntry>& GameHandler::getBattlegroundT
     return battlegroundTypes_;
 }
 
-// CurrencyTypes.dbc: id, then the item that carries the amount. Everything the
-// currency tab shows about a currency - name, icon, how many - comes from that
-// item, so the row itself needs nothing else.
+// CurrencyTypes.dbc: id, the item that carries the amount, the category and the
+// bit it has in PLAYER_FIELD_KNOWN_CURRENCIES, counted from one.
 const std::vector<GameHandler::CurrencyType>& GameHandler::getCurrencyTypes() {
     if (currencyTypesLoaded_) return currencyTypes_;
     auto* am = services_.assetManager;
@@ -2612,10 +2648,155 @@ const std::vector<GameHandler::CurrencyType>& GameHandler::getCurrencyTypes() {
         c.id     = dbc->getUInt32(i, 0);
         c.itemId = dbc->getUInt32(i, 1);
         if (c.id == 0 || c.itemId == 0) continue;
+        if (dbc->getFieldCount() > 3) {
+            c.categoryId = dbc->getUInt32(i, 2);
+            c.bitIndex   = dbc->getUInt32(i, 3);
+        }
         currencyTypes_.push_back(c);
     }
     LOG_INFO("Currency: ", currencyTypes_.size(), " types from CurrencyTypes.dbc");
+
+    // id, flags, name
+    if (auto cats = am->loadDBC("CurrencyCategory.dbc");
+        cats && cats->isLoaded() && cats->getFieldCount() > 2) {
+        for (uint32_t i = 0; i < cats->getRecordCount(); ++i) {
+            currencyCategories_.push_back({.id = cats->getUInt32(i, 0), .name = cats->getString(i, 2)});
+        }
+        // By name, with Unused at the end.
+        std::sort(currencyCategories_.begin(), currencyCategories_.end(),
+                  [](const CurrencyCategory& a, const CurrencyCategory& b) {
+            return std::tuple(a.id == kUnusedCurrencies, a.name, a.id) <
+                   std::tuple(b.id == kUnusedCurrencies, b.name, b.id);
+        });
+    }
     return currencyTypes_;
+}
+
+GameHandler::CurrencyRow GameHandler::makeCurrencyRow(const CurrencyType& type) {
+    constexpr uint32_t kArenaPointsItem = 43307;
+    constexpr uint32_t kHonorPointsItem = 43308;
+    CurrencyRow row;
+    row.id = type.id;
+    row.itemId = type.itemId;
+    row.isUnused = unusedCurrencies_.count(type.id) > 0;
+    row.isWatched = std::find(watchedCurrencies_.begin(), watchedCurrencies_.end(), type.id) !=
+                    watchedCurrencies_.end();
+    if (type.itemId == kArenaPointsItem) {
+        row.extraType = 1;
+        row.count = getArenaPoints();
+    } else if (type.itemId == kHonorPointsItem) {
+        row.extraType = 2;
+        row.count = getHonorPoints();
+    } else {
+        row.count = inventory.countItem(type.itemId);
+    }
+    if (const auto* info = getItemInfo(type.itemId); info && !info->name.empty()) {
+        row.name = info->name;
+    } else {
+        queryItemInfo(type.itemId, 0);
+        row.name = "Item #" + std::to_string(type.itemId);
+    }
+    return row;
+}
+
+std::vector<GameHandler::CurrencyRow> GameHandler::getCurrencyRows() {
+    std::map<uint32_t, std::vector<CurrencyRow>> byCategory;
+    for (const auto& type : getCurrencyTypes()) {
+        const uint32_t bit = type.bitIndex - 1;
+        const bool known = type.bitIndex > 0 && bit < 64 &&
+            (getPlayerField(UF::PLAYER_FIELD_KNOWN_CURRENCIES, static_cast<uint16_t>(bit / 32)) &
+             (1u << (bit % 32))) != 0;
+        if (!known && inventory.countItem(type.itemId) == 0) continue;
+        CurrencyRow row = makeCurrencyRow(type);
+        byCategory[row.isUnused ? kUnusedCurrencies : type.categoryId].push_back(std::move(row));
+    }
+
+    std::vector<CurrencyRow> rows;
+    for (const auto& category : currencyCategories_) {
+        auto it = byCategory.find(category.id);
+        if (it == byCategory.end()) continue;
+        CurrencyRow header;
+        header.name = category.name;
+        header.id = category.id;
+        header.isHeader = true;
+        header.isExpanded = collapsedCurrencyCategories_.count(category.id) == 0;
+        rows.push_back(header);
+        if (!header.isExpanded) continue;
+        std::sort(it->second.begin(), it->second.end(),
+                  [](const CurrencyRow& a, const CurrencyRow& b) {
+            return std::tie(a.name, a.id) < std::tie(b.name, b.id);
+        });
+        for (auto& row : it->second) rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+std::vector<GameHandler::CurrencyRow> GameHandler::getWatchedCurrencies() {
+    std::vector<CurrencyRow> rows;
+    const auto& types = getCurrencyTypes();
+    for (uint32_t id : watchedCurrencies_) {
+        auto it = std::find_if(types.begin(), types.end(),
+                               [id](const CurrencyType& t) { return t.id == id; });
+        if (it != types.end()) rows.push_back(makeCurrencyRow(*it));
+    }
+    return rows;
+}
+
+void GameHandler::setCurrencyCategoryCollapsed(uint32_t categoryId, bool collapsed) {
+    if (collapsed) collapsedCurrencyCategories_.insert(categoryId);
+    else           collapsedCurrencyCategories_.erase(categoryId);
+}
+
+void GameHandler::setCurrencyUnused(uint32_t currencyId, bool unused) {
+    if (unused) unusedCurrencies_.insert(currencyId);
+    else        unusedCurrencies_.erase(currencyId);
+    saveCharacterConfig();
+}
+
+void GameHandler::setCurrencyWatched(uint32_t currencyId, bool watched) {
+    std::erase(watchedCurrencies_, currencyId);
+    if (watched) watchedCurrencies_.push_back(currencyId);
+    saveCharacterConfig();
+}
+
+bool GameHandler::isCurrencyItem(uint32_t itemId) {
+    const auto& types = getCurrencyTypes();
+    return std::any_of(types.begin(), types.end(),
+                       [itemId](const CurrencyType& t) { return t.itemId == itemId; });
+}
+
+uint32_t GameHandler::getPlayerField(UF field, uint16_t offset) const {
+    const uint16_t index = fieldIndex(field);
+    if (index == 0xFFFF) return 0;
+    const auto player = entityController_->getEntityManager().getEntity(getPlayerGuid());
+    return player ? player->getField(static_cast<uint16_t>(index + offset)) : 0;
+}
+
+GameHandler::SpellPlace GameHandler::getSpellPlace(uint32_t spellId) const {
+    constexpr uint32_t kOutdoorsOnly = 0x8000;         // Attributes
+    constexpr uint32_t kFlyingAreasOnly = 0x04000000;  // AttributesEx4
+    loadSpellNameCache();
+    const auto it = spellNameCache_.find(spellId);
+    if (it == spellNameCache_.end()) return {};
+    return {.outdoorsOnly = (it->second.attr & kOutdoorsOnly) != 0,
+            .flyingAreasOnly = (it->second.attrEx4 & kFlyingAreasOnly) != 0 &&
+                               !isClassicLikeExpansion()};
+}
+
+GameHandler::PvpTotals GameHandler::getPvpToday() const {
+    const uint32_t kills = getPlayerField(UF::PLAYER_FIELD_KILLS) |
+                           getPlayerField(UF::PLAYER_FIELD_SESSION_KILLS);
+    return {.kills = kills & 0xFFFF, .honor = getPlayerField(UF::PLAYER_FIELD_TODAY_CONTRIBUTION)};
+}
+
+GameHandler::PvpTotals GameHandler::getPvpYesterday() const {
+    const uint32_t kills = (getPlayerField(UF::PLAYER_FIELD_KILLS) >> 16) |
+                           (getPlayerField(UF::PLAYER_FIELD_YESTERDAY_KILLS) & 0xFFFF);
+    return {.kills = kills, .honor = getPlayerField(UF::PLAYER_FIELD_YESTERDAY_CONTRIBUTION)};
+}
+
+uint32_t GameHandler::getLifetimeHonorableKills() const {
+    return getPlayerField(UF::PLAYER_FIELD_LIFETIME_HONORABLE_KILLS);
 }
 
 // Achievement.dbc field 38 is the category. It is not in the layout file, but
@@ -2634,7 +2815,11 @@ void GameHandler::ensureGlyphPropertiesLoaded() {
     for (uint32_t i = 0; i < dbc->getRecordCount(); ++i) {
         const uint32_t id = dbc->getUInt32(i, 0);
         const uint32_t spellId = dbc->getUInt32(i, 1);
-        if (id != 0 && spellId != 0) glyphSpellCache_[id] = spellId;
+        if (id == 0 || spellId == 0) continue;
+        glyphSpellCache_[id] = spellId;
+        // The rune drawn in the socket, a SpellIcon.dbc id. Not the spell's
+        // own icon, which is the same gear for every glyph.
+        if (dbc->getFieldCount() > 3) glyphIconCache_[id] = dbc->getUInt32(i, 3);
     }
     LOG_INFO("Glyphs: ", glyphSpellCache_.size(), " properties mapped to spells");
 }
@@ -2660,12 +2845,26 @@ void GameHandler::ensureAchievementCategoriesLoaded() {
     // used because it does not depend on a category being named in English.
     std::unordered_set<uint32_t> statisticCategories;
     const bool haveFlags = fieldCount > 41;
+    std::unordered_map<uint32_t, uint32_t> uiOrder;
     for (uint32_t i = 0; i < dbc->getRecordCount(); ++i) {
         const uint32_t id = dbc->getUInt32(i, 0);
         if (id == 0 || achievementNameCache_.find(id) == achievementNameCache_.end()) continue;
         const uint32_t category = dbc->getUInt32(i, 38);
         achievementCategoryCache_[id] = category;
-        categoryAchievements_[category].push_back(id);
+        // Field 1 is who it is for: 0 the Horde, 1 the Alliance, -1 both.
+        const uint32_t faction = dbc->getUInt32(i, 1);
+        const bool onSummary = haveFlags && (getAchievementFlags(id) & 0x1u) != 0 &&
+                               dbc->getUInt32(i, 40) == 1;
+        for (uint32_t side = 0; side < 2; ++side) {
+            if (faction <= 1 && faction != side) continue;
+            categoryAchievements_[side][category].push_back(id);
+            if (onSummary) categoryAchievements_[side][kSummaryStatistics].push_back(id);
+        }
+        uiOrder[id] = dbc->getUInt32(i, 40);
+        if (fieldCount > 61) {
+            if (const uint32_t shared = dbc->getUInt32(i, 61); shared != 0)
+                achievementSharesCriteria_[id] = shared;
+        }
         if (haveFlags && (getAchievementFlags(id) & 0x1u) != 0)
             statisticCategories.insert(category);
         // Field 3 is Supercedes: the achievement this one follows on from.
@@ -2677,6 +2876,17 @@ void GameHandler::ensureAchievementCategoriesLoaded() {
         if (supercedes != 0) {
             achievementSupercedes_[id] = supercedes;
             achievementSupercededBy_[supercedes] = id;
+        }
+    }
+
+    // Each category in its own order. The summary's are all first in theirs,
+    // and stay as the file has them.
+    for (auto& side : categoryAchievements_) {
+        for (auto& [category, ids] : side) {
+            if (category == kSummaryStatistics) continue;
+            std::stable_sort(ids.begin(), ids.end(), [&](uint32_t a, uint32_t b) {
+                return uiOrder[a] < uiOrder[b];
+            });
         }
     }
 
@@ -2730,10 +2940,92 @@ void GameHandler::ensureAchievementCategoriesLoaded() {
             [this](uint32_t c) { return !achievementCategoryInfo_[c].isStatistic; });
         statisticCategoryOrder_.assign(split, achievementCategoryOrder_.end());
         achievementCategoryOrder_.erase(split, achievementCategoryOrder_.end());
+        // The Statistics root holds the others and is not one of them: the
+        // tab lists what is under it, as categories of their own.
+        std::erase_if(statisticCategoryOrder_, [this](uint32_t c) {
+            return achievementCategoryInfo_[c].parentId == -1;
+        });
+        for (uint32_t c : statisticCategoryOrder_) {
+            auto& info = achievementCategoryInfo_[c];
+            const auto parent = achievementCategoryInfo_.find(static_cast<uint32_t>(info.parentId));
+            if (parent != achievementCategoryInfo_.end() && parent->second.parentId == -1 &&
+                std::find(statisticCategoryOrder_.begin(), statisticCategoryOrder_.end(),
+                          parent->first) == statisticCategoryOrder_.end()) {
+                info.parentId = -1;
+            }
+        }
     }
     LOG_INFO("Achievement: ", achievementCategoryOrder_.size(), " categories, ",
              statisticCategoryOrder_.size(), " statistic categories, ",
              achievementCategoryCache_.size(), " achievements placed");
+}
+
+const std::vector<uint32_t>& GameHandler::getCategoryAchievements(uint32_t categoryId) const {
+    static const std::vector<uint32_t> kEmpty;
+    const auto& side = categoryAchievements_[isHordeRace(getPlayerRace()) ? 0 : 1];
+    auto it = side.find(categoryId);
+    return it != side.end() ? it->second : kEmpty;
+}
+
+std::pair<uint32_t, uint32_t> GameHandler::getAchievementTotals() {
+    ensureAchievementCategoriesLoaded();
+    constexpr uint32_t kFeatsOfStrength = 81;
+    uint32_t total = 0, earned = 0;
+    for (uint32_t category : achievementCategoryOrder_) {
+        if (category == kFeatsOfStrength) continue;
+        for (uint32_t id : getCategoryAchievements(category)) {
+            ++total;
+            if (earnedAchievements_.count(id)) ++earned;
+        }
+    }
+    return {total, earned};
+}
+
+std::string GameHandler::getStatisticText(uint32_t achievementId) {
+    ensureAchievementCategoriesLoaded();
+    ensureAchievementCriteriaLoaded();
+    // Achievement.dbc Flags: how the criteria make one value.
+    constexpr uint32_t kSum = 0x8, kHighest = 0x10, kCountMet = 0x20, kPerDay = 0x40;
+    // Achievement_Criteria.dbc Flags.
+    constexpr uint32_t kMoney = 0x20;
+
+    const auto* criteria = &getAchievementCriteria(achievementId);
+    if (auto it = achievementSharesCriteria_.find(achievementId);
+        criteria->empty() && it != achievementSharesCriteria_.end()) {
+        criteria = &getAchievementCriteria(it->second);
+    }
+    const uint32_t flags = getAchievementFlags(achievementId);
+
+    uint64_t value = 0;
+    uint32_t elapsed = 0;
+    const AchievementCriterion* highest = nullptr;
+    bool any = false, money = false;
+    for (const auto& c : *criteria) {
+        const auto it = criteriaProgress_.find(c.id);
+        if (it == criteriaProgress_.end() || it->second == 0) continue;
+        money = money || (c.flags & kMoney) != 0;
+        if (const auto e = criteriaElapsed_.find(c.id); e != criteriaElapsed_.end())
+            elapsed = std::max(elapsed, e->second);
+        if (flags & kCountMet) {
+            ++value;
+        } else if (flags & kHighest) {
+            if (it->second > value) { value = it->second; highest = &c; }
+        } else if (flags & (kSum | kPerDay)) {
+            value += it->second;
+        } else if (!any) {
+            value = it->second;
+        }
+        any = true;
+    }
+    if (!any) return "--";
+    if (flags & kPerDay) value /= std::max(1u, elapsed / 86400u);
+    if (money) {
+        return std::to_string(value / 10000) + "g " + std::to_string(value / 100 % 100) + "s " +
+               std::to_string(value % 100) + "c";
+    }
+    std::string text = std::to_string(value);
+    if (highest && !highest->description.empty()) text += " (" + highest->description + ")";
+    return text;
 }
 
 // Achievement_Criteria.dbc: id, achievement, type, asset, quantity, then the
@@ -2814,12 +3106,14 @@ void GameHandler::handleAllAchievementData(network::Packet& packet) {
     // is in readCriteriaProgressTail, which SMSG_CRITERIA_UPDATE reads with too
     // - the server builds both from the same lines.
     criteriaProgress_.clear();
+    criteriaElapsed_.clear();
     while (packet.hasRemaining(4)) {
         uint32_t id = packet.readUInt32();
         if (id == 0xFFFFFFFF) break;
         CriteriaProgressRecord rec;
         if (!readCriteriaProgressTail(packet, rec)) break;
         criteriaProgress_[id] = rec.counter;
+        criteriaElapsed_[id] = rec.timeSinceStart;
     }
 
     LOG_INFO("SMSG_ALL_ACHIEVEMENT_DATA: loaded ", earnedAchievements_.size(),
@@ -3025,6 +3319,7 @@ void GameHandler::setFactionInactive(uint32_t repListId, bool inactive) {
     // No SMSG confirmation is sent for inactive, so update the local flag directly.
     if (inactive) initialFactions_[repListId].flags |=  FACTION_FLAG_INACTIVE;
     else          initialFactions_[repListId].flags &= ~FACTION_FLAG_INACTIVE;
+    reputationRowsDirty_ = true;
     if (!isInWorld() || !socket) return;
     // CMSG_SET_FACTION_INACTIVE: uint32 repListId + uint8 flag
     network::Packet pkt(wireOpcode(Opcode::CMSG_SET_FACTION_INACTIVE));
@@ -3352,8 +3647,11 @@ void GameHandler::loadLfgDungeonDbc() const {
 // them is what the spell does, which is in Spell.dbc:
 //
 //   a mount   applies aura 78 (SPELL_AURA_MOUNTED)
-//   a critter uses effect 28 (SPELL_EFFECT_SUMMON) with EffectMiscValueB 41,
-//             which is the critter SummonProperties row
+//   a critter uses effect 28 (SPELL_EFFECT_SUMMON), and either
+//             EffectMiscValueB is 41, the critter SummonProperties row, or
+//             SkillLineAbility.dbc files the spell under Companions - which
+//             takes in the later ones that summon through a row of their own,
+//             Argent Squire, Kirin Tor Familiar and Ethereal Soul-Trader
 //
 // Both checked against the file rather than assumed: aura 78 picks out Brown
 // Horse, Gray Wolf and White Stallion, and effect 28 with miscB 41 picks out
@@ -3365,6 +3663,9 @@ void GameHandler::rebuildCompanions() const {
     // Only the spellbook changing can change the answer, and it changes rarely.
     if (companionsBuiltFromSpellCount_ == known.size()) return;
     companionsBuiltFromSpellCount_ = known.size();
+    // Read here because the list is kept: built without it, the companions
+    // only their skill gives away would stay missing.
+    if (spellHandler_) spellHandler_->loadSkillLineAbilityDbc();
     mountSpells_.clear();
     critterSpells_.clear();
 
@@ -3400,6 +3701,9 @@ void GameHandler::rebuildCompanions() const {
         c.name = getSpellName(spellId);
         if (c.name.empty()) continue;
 
+        const auto skillIt = spellToSkillLine_.find(spellId);
+        const bool companionSkill =
+            skillIt != spellToSkillLine_.end() && skillIt->second == kSkillCompanions;
         bool mount = false, critter = false;
         for (int i = 0; i < 3 && !mount && !critter; ++i) {
             const std::string idx = std::to_string(i);
@@ -3414,8 +3718,9 @@ void GameHandler::rebuildCompanions() const {
                 // entry and resolved by the reader, exactly like a critter's.
                 c.creatureId = dbc->getUInt32(row, (*layout)["EffectMiscValue" + idx]);
             } else if (dbc->getUInt32(row, (*layout)["Effect" + idx]) == kEffectSummon &&
-                       dbc->getUInt32(row, (*layout)["EffectMiscValueB" + idx]) ==
-                           kCritterSummonProperties) {
+                       (companionSkill ||
+                        dbc->getUInt32(row, (*layout)["EffectMiscValueB" + idx]) ==
+                            kCritterSummonProperties)) {
                 critter = true;
                 // A summon's misc value is a creature *entry*, not a display
                 // id, and the model frame takes a display id. Left as the entry
@@ -3493,21 +3798,6 @@ const std::vector<Companion>& GameHandler::getCompanions(bool mounts) const {
     rebuildCompanions();
     return mounts ? mountSpells_ : critterSpells_;
 }
-std::string GameHandler::companionKindForCreature(uint32_t entry) const {
-    if (entry == 0) return {};
-    // Both lists, not critters alone. A mount's creature id was taken for a
-    // display id already, and it is not one: AzerothCore reads the mounted
-    // aura's misc value with GetCreatureTemplate and picks the model with
-    // ChooseDisplayId, so it is a template entry exactly as a critter's is.
-    // Leaving mounts out meant a mount's model waited on a query that nothing
-    // reported the answer to, and appeared on the next login instead.
-    for (const Companion& c : getCompanions(/*mounts=*/false))
-        if (c.creatureId == entry) return "CRITTER";
-    for (const Companion& c : getCompanions(/*mounts=*/true))
-        if (c.creatureId == entry) return "MOUNT";
-    return {};
-}
-
 std::string GameHandler::getLfgDungeonName(uint32_t dungeonId) const {
     if (dungeonId == 0) return {};
     loadLfgDungeonDbc();
@@ -4245,13 +4535,20 @@ void GameHandler::setFactionCollapsed(uint32_t factionId, bool collapsed) {
 }
 
 const std::vector<GameHandler::ReputationRow>& GameHandler::getReputationRows() const {
-    const auto& flat = getReputationList();
+    const auto& all = getReputationList();
     if (!reputationRowsDirty_) return reputationRows_;
     reputationRows_.clear();
     // An empty list means the standings have not arrived, not that there are
     // none - latching that would leave the panel empty for the session.
-    if (flat.empty()) return reputationRows_;
+    if (all.empty()) return reputationRows_;
     reputationRowsDirty_ = false;
+
+    // A faction moved to inactive leaves its group for one of its own, listed
+    // last and by name whatever it was grouped under.
+    std::vector<ReputationEntry> flat, inactive;
+    for (const auto& e : all) (isFactionInactive(e.reputationIndex) ? inactive : flat).push_back(e);
+    std::sort(inactive.begin(), inactive.end(),
+              [](const auto& a, const auto& b) { return a.name < b.name; });
 
     // Everything drawn: the visible factions, plus every faction one of them
     // descends from. A group whose members the player has not met is not drawn
@@ -4341,6 +4638,26 @@ const std::vector<GameHandler::ReputationRow>& GameHandler::getReputationRows() 
         if (!isHeader || isFactionCollapsed(factionId)) continue;
         for (uint32_t child : std::views::reverse(kidsIt->second)) {
             stack.emplace_back(child, depth + 1);
+        }
+    }
+
+    if (!inactive.empty()) {
+        ReputationRow header;
+        header.factionId = kInactiveFactionsId;
+        header.name = "Inactive";
+        header.isHeader = true;
+        reputationRows_.push_back(std::move(header));
+        if (!isFactionCollapsed(kInactiveFactionsId)) {
+            for (auto& e : inactive) {
+                ReputationRow row;
+                row.factionId = e.factionId;
+                row.reputationIndex = e.reputationIndex;
+                row.name = std::move(e.name);
+                row.flags = initialFactions_[e.reputationIndex].flags;
+                row.isChild = true;
+                row.hasRep = true;
+                reputationRows_.push_back(std::move(row));
+            }
         }
     }
     return reputationRows_;

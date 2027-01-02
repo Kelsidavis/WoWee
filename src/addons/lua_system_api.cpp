@@ -2728,9 +2728,28 @@ static int lua_ReturnZero(lua_State* L)  { lua_pushnumber(L, 0.0); return 1; }
 static int& selectedSkill() { static int v = 0; return v; }
 static int lua_ReturnNothing(lua_State*) { return 0; }
 
-/// Which channel the channel-list panel has highlighted. Panel state with no
-/// counterpart in the game, kept here so the getter and setter agree.
-static int& selectedDisplayChannel() { static int selected = 0; return selected; }
+/// Which channel the channel-list panel has highlighted, by name: a row moves
+/// when a category above it is closed or a channel is joined.
+static std::string& selectedDisplayChannel() { static std::string name; return name; }
+
+/// The channel a row of the panel is, or empty for a heading or no row.
+static std::string displayChannelAt(game::GameHandler* gh, int index) {
+    if (!gh || index < 1) return {};
+    const auto rows = gh->getChannelRows();
+    if (index > static_cast<int>(rows.size()) || rows[index - 1].isHeader) return {};
+    return rows[index - 1].name;
+}
+
+static int setChannelHeaderCollapsed(lua_State* L, bool collapsed) {
+    auto* gh = getGameHandler(L);
+    const int index = static_cast<int>(luaL_optnumber(L, 1, 0));
+    if (!gh || index < 1) return 0;
+    const auto rows = gh->getChannelRows();
+    if (index > static_cast<int>(rows.size()) || !rows[index - 1].isHeader) return 0;
+    gh->setChannelCategoryCollapsed(rows[index - 1].category, collapsed);
+    gh->fireAddonEvent("CHANNEL_UI_UPDATE", {});
+    return 0;
+}
 
 /// The settings behind the four extra action bars, in the order FrameXML names
 /// them: bottom left, bottom right, right, and the second right.
@@ -3979,12 +3998,17 @@ static int lua_IsPVPTimerRunning(lua_State* L) { lua_pushboolean(L, 0); return 1
 // line after and a missing global there would raise before the branch is taken.
 static int lua_GetPVPTimer(lua_State* L) { lua_pushnumber(L, 0); return 1; }
 
-// GetCurrentArenaSeason() → the season number, or NO_ARENA_SEASON.
+// GetCurrentArenaSeason() → the season number, or NO_ARENA_SEASON, which is 0.
+// GetPreviousArenaSeason() → the one before it.
 //
-// Zero is the right answer here rather than the usual trap: arenaframe compares
-// it with == and ~= against NO_ARENA_SEASON, which is itself 0, so a nil would
-// fail both tests instead of meaning "no season".
-static int lua_GetCurrentArenaSeason(lua_State* L) { lua_pushnumber(L, 0); return 1; }
+// The server keeps both as world states.
+static int pushWorldState(lua_State* L, uint32_t key) {
+    auto* gh = getGameHandler(L);
+    lua_pushnumber(L, gh ? gh->getWorldState(key).value_or(0) : 0);
+    return 1;
+}
+static int lua_GetCurrentArenaSeason(lua_State* L) { return pushWorldState(L, 3191); }
+static int lua_GetPreviousArenaSeason(lua_State* L) { return pushWorldState(L, 3901); }
 
 // GetPVPRankProgress() → how far through the current rank, 0..1.
 // Fed straight to HonorFrameProgressBar:SetValue, which needs a number.
@@ -4099,53 +4123,30 @@ static int lua_GetArenaTeam(lua_State* L) {
     return 22;
 }
 
-// The daily-win bonus on a random or holiday battleground.
-//
+// GetRandomBGHonorCurrencyBonuses() and GetHolidayBGHonorCurrencyBonuses()
 // → hasWin, winHonor, winArena, lossHonor, lossArena
 //
-// Zero rather than nil for the four amounts, and the difference matters: the
-// frame writes `if (winHonor ~= 0)` and shows a reward line when that passes.
-// nil passes it - nil is not zero - and the line appears with nothing in it.
-// Zero says "no bonus" and the line is correctly skipped.
-//
-// The bonus itself is a per-character daily the server tracks and does not
-// volunteer, so "none available" is the honest answer rather than a placeholder
-// for one. Reachable, unlike most of this file's absences: the random
-// battleground row is drawn from GetBattlegroundInfo, which answers for real.
-static int lua_BattlegroundHonorBonusesNone(lua_State* L) {
-    lua_pushboolean(L, 0);   // hasWin - the daily is not known to be waiting
-    lua_pushnumber(L, 0);    // winHonor
-    lua_pushnumber(L, 0);    // winArena
-    lua_pushnumber(L, 0);    // lossHonor
-    lua_pushnumber(L, 0);    // lossArena
-    return 5;
-}
+// What the server said of the battleground the panel has selected. Zero until
+// it has answered, which the panel reads as no line to draw.
+static uint32_t& selectedBattlegroundTypeId();
 
-/// GetRandomBGHonorCurrencyBonuses() → hasWin, winHonor, winArena, lossHonor,
-/// lossArena - what the random battleground pays on top of the match itself.
-///
-/// The five zeroes above are what this answered, and the panel hides an amount
-/// that is zero - so the random battleground's rewards box was drawn empty,
-/// which is the whole reason a player picks that row.
-///
-/// The figures are the stock ones: thirty honour and twenty-five arena points
-/// for the day's first win, five honour for a loss. They are the server's to
-/// decide and it never sends them, so a realm that has changed its
-/// Battleground.RewardWinner* settings will be described by this as though it
-/// had not - which is a great deal closer than nothing at all, and is what the
-/// real client shows, since it does not ask either.
-///
-/// hasWin is false because whether *today's* first win is still waiting is
-/// per-character daily state the server keeps to itself. The panel does not
-/// read it; it is the fifth return only because the API has five.
-static int lua_GetRandomBGHonorCurrencyBonuses(lua_State* L) {
-    lua_pushboolean(L, 0);    // hasWin
-    lua_pushnumber(L, 30);    // winHonor
-    lua_pushnumber(L, 25);    // winArena
-    lua_pushnumber(L, 5);     // lossHonor
-    lua_pushnumber(L, 0);     // lossArena
+static int pushBattlegroundBonus(lua_State* L, bool random) {
+    game::AvailableBgInfo::Bonus bonus;
+    if (auto* gh = getGameHandler(L)) {
+        for (const auto& bg : gh->getAvailableBgs()) {
+            if (random ? bg.random.has_value() : bg.bgTypeId == selectedBattlegroundTypeId())
+                bonus = random ? *bg.random : bg.holiday;
+        }
+    }
+    lua_pushboolean(L, bonus.wonToday);
+    lua_pushnumber(L, bonus.winHonor);
+    lua_pushnumber(L, bonus.winArena);
+    lua_pushnumber(L, bonus.lossHonor);
+    lua_pushnumber(L, 0);
     return 5;
 }
+static int lua_GetRandomBGHonorCurrencyBonuses(lua_State* L) { return pushBattlegroundBonus(L, true); }
+static int lua_GetHolidayBGHonorCurrencyBonuses(lua_State* L) { return pushBattlegroundBonus(L, false); }
 
 // GetBattlefieldInstanceInfo(index) → which numbered instance that row is.
 //
@@ -4334,6 +4335,12 @@ static int lua_GetBattlefieldMapIconScale(lua_State* L) { lua_pushnumber(L, 1.0)
 // and nothing here parses it, so nobody reads as idle.
 static int lua_PlayerIsPVPInactive(lua_State* L) { lua_pushboolean(L, 0); return 1; }
 
+/// Whether a battleground's Call to Arms is on.
+static bool isBattlegroundHoliday(game::GameHandler* gh,
+                                  const game::GameHandler::BattlemasterEntry& bg) {
+    return bg.holidayWorldState != 0 && gh->getWorldState(bg.holidayWorldState).value_or(0) == 1;
+}
+
 // ---- The battlemaster's battleground list ----
 //
 // GetBattlefieldInfo() → mapName, mapDescription, maxGroup, canEnter,
@@ -4350,24 +4357,42 @@ static int lua_GetBattlefieldInfo(lua_State* L) {
     if (!gh) return luaReturnNil(L);
     const auto& bgs = gh->getAvailableBgs();
     if (bgs.empty()) return luaReturnNil(L);
-    const auto* info = gh->getBattlemasterInfo(bgs.back().bgTypeId);
+    // The one the panel has selected, or for a battlemaster's own list the
+    // last one sent.
+    const auto selected = std::find_if(bgs.begin(), bgs.end(), [](const auto& bg) {
+        return bg.bgTypeId == selectedBattlegroundTypeId();
+    });
+    const auto& bg = selected != bgs.end() ? *selected : bgs.back();
+    const auto* info = gh->getBattlemasterInfo(bg.bgTypeId);
     if (!info || info->name.empty()) return luaReturnNil(L);
-    const auto& bg = bgs.back();
     lua_pushstring(L, info->name.c_str());   // 1: mapName
     lua_pushnil(L);                          // 2: mapDescription
     lua_pushnumber(L, info->maxGroupSize);   // 3: maxGroup
     // Three more, all of which the panel reads. Whether the player is inside
     // the level bracket the server sent, whether this is the week's call to
-    // arms, and whether it is the random battleground rather than a named one
-    // - type 32, which is what BattlefieldFrame keys the rewards block on.
+    // arms, and whether it is the random battleground rather than a named one.
     const uint32_t level = gh->getPlayerLevel();
     const bool inBracket = (bg.minLevel == 0 || level >= bg.minLevel) &&
                            (bg.maxLevel == 0 || level <= bg.maxLevel);
-    constexpr uint32_t kRandomBattleground = 32;
     lua_pushboolean(L, inBracket ? 1 : 0);                        // 4: canEnter
-    lua_pushboolean(L, bg.isHoliday ? 1 : 0);                     // 5: isHoliday
-    lua_pushboolean(L, bg.bgTypeId == kRandomBattleground ? 1 : 0); // 6: isRandom
+    lua_pushboolean(L, isBattlegroundHoliday(gh, *info));         // 5: isHoliday
+    lua_pushboolean(L, bg.random.has_value());                    // 6: isRandom
     return 6;
+}
+
+/// The battlegrounds in the order the panel lists them: the random one, any
+/// with a Call to Arms on, then the rest.
+static std::vector<const game::GameHandler::BattlemasterEntry*>
+battlegroundRows(game::GameHandler* gh) {
+    std::vector<const game::GameHandler::BattlemasterEntry*> rows;
+    if (!gh) return rows;
+    for (const auto& bg : gh->getBattlegroundTypes()) rows.push_back(&bg);
+    const auto rank = [gh](const auto* bg) {
+        return bg->mapCount > 1 ? 0 : isBattlegroundHoliday(gh, *bg) ? 1 : 2;
+    };
+    std::stable_sort(rows.begin(), rows.end(),
+                     [&](const auto* a, const auto* b) { return rank(a) < rank(b); });
+    return rows;
 }
 
 // GetNumBattlegroundTypes() → how many battlegrounds there are to queue for.
@@ -4390,15 +4415,13 @@ static int lua_GetNumBattlegroundTypes(lua_State* L) {
 //
 // canEnter is the level range from the row, which is what the client itself
 // knows; the server still has the final say when the queue request arrives.
-// isHoliday would need the call-to-arms world state, which nothing here parses,
-// and claiming a holiday that is not running is worse than not mentioning one.
 static int lua_GetBattlegroundInfo(lua_State* L) {
     auto* gh = getGameHandler(L);
     const int index = static_cast<int>(luaL_checknumber(L, 1));
     if (!gh) return luaReturnNil(L);
-    const auto& list = gh->getBattlegroundTypes();
+    const auto list = battlegroundRows(gh);
     if (index < 1 || index > static_cast<int>(list.size())) return luaReturnNil(L);
-    const auto& bg = list[static_cast<size_t>(index - 1)];
+    const auto& bg = *list[static_cast<size_t>(index - 1)];
 
     // A row naming no level range - the random battleground is the only one -
     // is not a row saying nobody qualifies.
@@ -4408,7 +4431,7 @@ static int lua_GetBattlegroundInfo(lua_State* L) {
 
     lua_pushstring(L, bg.name.c_str());
     lua_pushboolean(L, canEnter ? 1 : 0);
-    lua_pushboolean(L, 0);                       // isHoliday: world state not parsed
+    lua_pushboolean(L, isBattlegroundHoliday(gh, bg));
     lua_pushboolean(L, bg.mapCount > 1 ? 1 : 0); // several maps means a pool, i.e. random
     lua_pushnumber(L, bg.id);
     return 5;
@@ -4437,9 +4460,9 @@ static int lua_RequestBattlegroundInstanceInfo(lua_State* L) {
     auto* gh = getGameHandler(L);
     const int index = static_cast<int>(luaL_optnumber(L, 1, 0));
     if (!gh) return 0;
-    const auto& list = gh->getBattlegroundTypes();
+    const auto list = battlegroundRows(gh);
     if (index < 1 || index > static_cast<int>(list.size())) return 0;
-    selectedBattlegroundTypeId() = list[static_cast<size_t>(index - 1)].id;
+    selectedBattlegroundTypeId() = list[static_cast<size_t>(index - 1)]->id;
     gh->requestBattlefieldList(selectedBattlegroundTypeId());
     return 0;
 }
@@ -5322,7 +5345,7 @@ void registerSystemLuaAPI(lua_State* L) {
                 {"HasKey",                       lua_HasKey},
                 {"GetArenaTeam",             lua_GetArenaTeam},
                 {"GetRandomBGHonorCurrencyBonuses",  lua_GetRandomBGHonorCurrencyBonuses},
-                {"GetHolidayBGHonorCurrencyBonuses", lua_BattlegroundHonorBonusesNone},
+                {"GetHolidayBGHonorCurrencyBonuses", lua_GetHolidayBGHonorCurrencyBonuses},
                 {"GetBattlefieldInstanceInfo",       lua_GetBattlefieldInstanceInfo},
                 {"GetNumBattlefields",       lua_GetNumBattlefields},
                 // Sorting the battleground list. This client sorts its own, so
@@ -5658,23 +5681,10 @@ void registerSystemLuaAPI(lua_State* L) {
             const auto& list = gh->getCompanions(mounts);
             if (index > static_cast<int>(list.size())) return luaReturnNil(L);
             const auto& c = list[static_cast<size_t>(index) - 1];
-            // A display id, and both kinds have to be asked for one. What is
-            // held is a creature *template entry* either way: the summon's
-            // misc value for a critter, and the mounted aura's for a mount -
-            // AzerothCore reads that one with GetCreatureTemplate and picks
-            // the model with ChooseDisplayId, so it is an entry there too.
-            //
-            // A mount's was handed to CompanionModelFrame:SetCreature
-            // unresolved, on the reading that it was already a display id. An
-            // entry used as a display id names a real CreatureDisplayInfo row
-            // belonging to something else, so the mount tab previewed whatever
-            // creature happened to sit at that row.
-            //
-            // Zero until the answer arrives, which draws nothing for a round
-            // trip rather than drawing the wrong thing; COMPANION_UPDATE brings
-            // the tab back when it lands.
-            const uint32_t displayId = gh->getCreatureDisplayIdForEntry(c.creatureId);
-            lua_pushnumber(L, displayId);
+            // The creature's own id, for both kinds: the panel remembers its
+            // selection by this, so it has to stay the same for as long as the
+            // companion is known. SetCreature turns it into a model.
+            lua_pushnumber(L, c.creatureId);
             lua_pushstring(L, c.name.c_str());
             lua_pushnumber(L, c.spellId);
             lua_pushstring(L, gh->getSpellIconPath(c.spellId).c_str());
@@ -5838,7 +5848,7 @@ void registerSystemLuaAPI(lua_State* L) {
         }},
                 // GetNumSockets answered zero here, which said every item has
                 // no sockets. It is real now, and in lua_socket_api.cpp.
-                {"GetPreviousArenaSeason",      lua_ReturnZero},
+                {"GetPreviousArenaSeason",      lua_GetPreviousArenaSeason},
                 // GetInstanceBootTimeRemaining() - the countdown on the
                 // "you are not in this instance's group" dialog, which reads
                 // it on show and hides itself when it is not positive.
@@ -6047,7 +6057,11 @@ void registerSystemLuaAPI(lua_State* L) {
             lua_pushboolean(L, stackable);
             return 1;
         }},
-                {"IsFlyableArea",            lua_ReturnFalse},
+                {"IsFlyableArea", [](lua_State* L) -> int {
+            auto* svc = getLuaServices(L);
+            lua_pushboolean(L, svc && svc->isFlightAllowedHere && svc->isFlightAllowedHere());
+            return 1;
+        }},
                 // The renderer knows whether the camera is inside a WMO, and
                 // the macro conditionals [indoors] / [outdoors] have read it
                 // all along. These two answered a flat false and a flat true.
@@ -6234,7 +6248,7 @@ void registerSystemLuaAPI(lua_State* L) {
                 // panel shows nothing.
                 {"GetNumDisplayChannels", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
-            lua_pushnumber(L, gh ? static_cast<double>(gh->getJoinedChannels().size()) : 0.0);
+            lua_pushnumber(L, gh ? static_cast<double>(gh->getChannelRows().size()) : 0.0);
             return 1;
         }},
                 {"GetNumMapOverlays",        lua_GetNumMapOverlays},
@@ -6452,18 +6466,21 @@ void registerSystemLuaAPI(lua_State* L) {
             auto* gh = getGameHandler(L);
             const int index = static_cast<int>(luaL_optnumber(L, 1, 0));
             if (!gh || index < 1) { lua_pushnil(L); return 1; }
-            const auto& joined = gh->getJoinedChannels();
-            if (index > static_cast<int>(joined.size())) { lua_pushnil(L); return 1; }
-            lua_pushstring(L, joined[static_cast<size_t>(index) - 1].c_str());
-            lua_pushboolean(L, 0);      // header - flat list, no categories
-            lua_pushboolean(L, 0);      // collapsed
-            lua_pushnumber(L, index);   // channelNumber
-            // The roster arrives with SMSG_CHANNEL_LIST, which the panel asks
-            // for by calling GetNumChannelMembers on the row it is drawing.
-            lua_pushnumber(L, static_cast<lua_Number>(
-                gh->getChannelRoster(joined[static_cast<size_t>(index) - 1]).size()));
+            const auto rows = gh->getChannelRows();
+            if (index > static_cast<int>(rows.size())) { lua_pushnil(L); return 1; }
+            const auto& row = rows[static_cast<size_t>(index) - 1];
+            lua_pushstring(L, row.name.c_str());
+            lua_pushboolean(L, row.isHeader);
+            lua_pushboolean(L, row.isCollapsed);
+            if (row.isHeader) lua_pushnil(L);
+            else              lua_pushnumber(L, row.number);   // channelNumber
+            // A heading's count is how many are under it, and nil for none:
+            // that is what takes the box off an empty one. A channel's is its
+            // roster, which arrives once the panel has asked for it.
+            if (row.isHeader && row.count == 0) lua_pushnil(L);
+            else                                lua_pushnumber(L, row.count);
             lua_pushboolean(L, 1);      // active
-            lua_pushstring(L, "CHANNEL_CATEGORY_CUSTOM");
+            lua_pushstring(L, row.category);
             lua_pushboolean(L, 0);      // voiceEnabled
             lua_pushboolean(L, 0);      // voiceActive
             return 9;
@@ -6598,7 +6615,8 @@ void registerSystemLuaAPI(lua_State* L) {
                 // reads it, so it lives here and round-trips. Answering nil
                 // for the getter meant the highlight never moved.
                 {"GetSelectedDisplayChannel", [](lua_State* L) -> int {
-            lua_pushnumber(L, selectedDisplayChannel());
+            auto* gh = getGameHandler(L);
+            lua_pushnumber(L, gh ? gh->getChannelRowIndex(selectedDisplayChannel()) : 0);
             return 1;
         }},
                 // Whether the player owns the channel that panel has selected.
@@ -6613,25 +6631,18 @@ void registerSystemLuaAPI(lua_State* L) {
                 // one-based one, the same GetChannelDisplayInfo reads.
                 {"IsDisplayChannelOwner", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
-            const int sel = selectedDisplayChannel();
-            if (!gh || sel < 1) { lua_pushboolean(L, 0); return 1; }
-            const auto& joined = gh->getJoinedChannels();
-            if (sel > static_cast<int>(joined.size())) { lua_pushboolean(L, 0); return 1; }
-            lua_pushboolean(L, gh->ownsChatChannel(joined[static_cast<size_t>(sel) - 1]) ? 1 : 0);
+            lua_pushboolean(L, gh && gh->ownsChatChannel(selectedDisplayChannel()));
             return 1;
         }},
                 {"SetSelectedDisplayChannel", [](lua_State* L) -> int {
-            selectedDisplayChannel() = static_cast<int>(luaL_optnumber(L, 1, 0));
+            selectedDisplayChannel() =
+                displayChannelAt(getGameHandler(L), static_cast<int>(luaL_optnumber(L, 1, 0)));
             return 0;
         }},
-                // No categories exist to open or close - see the header note
-                // on GetChannelDisplayInfo - but the row click handler calls
-                // one of these on whatever it was given.
-                {"ExpandChannelHeader",      lua_ReturnNothing},
-                {"CollapseChannelHeader",    lua_ReturnNothing},
-                // Who is in a channel. The server sends a roster only on
-                // request and this client never asks, so there is nobody to
-                // report; the count above is zero for the same reason.
+                {"ExpandChannelHeader",
+                 [](lua_State* L) -> int { return setChannelHeaderCollapsed(L, false); }},
+                {"CollapseChannelHeader",
+                 [](lua_State* L) -> int { return setChannelHeaderCollapsed(L, true); }},
                 // GetNumChannelMembers(channelIndex) - how many are in it, and
                 // the request that makes that true. The panel calls this in
                 // statement position when a channel row is clicked, which is
@@ -6639,10 +6650,8 @@ void registerSystemLuaAPI(lua_State* L) {
                 {"GetNumChannelMembers", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
             const int channel = static_cast<int>(luaL_optnumber(L, 1, 0));
-            if (!gh || channel < 1) { lua_pushnumber(L, 0); return 1; }
-            const auto& joined = gh->getJoinedChannels();
-            if (channel > static_cast<int>(joined.size())) { lua_pushnumber(L, 0); return 1; }
-            const auto& name = joined[static_cast<size_t>(channel) - 1];
+            const std::string name = displayChannelAt(gh, channel);
+            if (name.empty()) { lua_pushnumber(L, 0); return 1; }
             gh->requestChannelList(name);
             lua_pushnumber(L, static_cast<lua_Number>(gh->getChannelRoster(name).size()));
             return 1;
@@ -6658,10 +6667,9 @@ void registerSystemLuaAPI(lua_State* L) {
             auto* gh = getGameHandler(L);
             const int channel = static_cast<int>(luaL_optnumber(L, 1, 0));
             const int member = static_cast<int>(luaL_optnumber(L, 2, 0));
-            if (!gh || channel < 1 || member < 1) { return luaReturnNil(L); }
-            const auto& joined = gh->getJoinedChannels();
-            if (channel > static_cast<int>(joined.size())) { return luaReturnNil(L); }
-            const auto& roster = gh->getChannelRoster(joined[static_cast<size_t>(channel) - 1]);
+            const std::string channelName = displayChannelAt(gh, channel);
+            if (channelName.empty() || member < 1) { return luaReturnNil(L); }
+            const auto& roster = gh->getChannelRoster(channelName);
             if (member > static_cast<int>(roster.size())) { return luaReturnNil(L); }
             const auto& m = roster[static_cast<size_t>(member) - 1];
             lua_pushstring(L, m.name.c_str());          // 1: name

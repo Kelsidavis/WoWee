@@ -244,7 +244,7 @@ static int lua_IsUsableAction(lua_State* L) {
     bool usable = true;
     bool noMana = false;
     if (action.type == game::ActionBarSlot::SPELL) {
-        usable = gh->getKnownSpells().count(action.id) > 0;
+        usable = gh->getKnownSpells().count(action.id) > 0 && spellAllowedHere(L, gh, action.id);
         // Check power cost
         if (usable && action.id != 0) {
             auto spellData = gh->getSpellData(action.id);

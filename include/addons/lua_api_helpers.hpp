@@ -540,10 +540,24 @@ inline int pushFactionRow(lua_State* L, game::GameHandler* gh,
                            row.hasRep, row.isChild);
 }
 
+/// Whether a spell may be cast where the player is standing. True when nothing
+/// can say, as in a harness with no world.
+inline bool spellAllowedHere(lua_State* L, game::GameHandler* gh, uint32_t spellId) {
+    const auto place = gh->getSpellPlace(spellId);
+    const auto* svc = getLuaServices(L);
+    if (!svc) return true;
+    if (place.outdoorsOnly && svc->isPlayerIndoors && svc->isPlayerIndoors()) return false;
+    return !(place.flyingAreasOnly && svc->isFlightAllowedHere && !svc->isFlightAllowedHere());
+}
+
+/// An on or off argument: 1 or 0, or a checkbox's own 1 or nil.
+inline bool wantsOn(lua_State* L, int arg) {
+    return lua_toboolean(L, arg) && !(lua_isnumber(L, arg) && lua_tonumber(L, arg) == 0);
+}
+
 /// The item behind a row of the currency list, or zero for no such row.
 ///
-/// A currency is an item held in the bags - 3.3.5 has no separate store for
-/// them - so its name, icon and tooltip are all the item's. Declared here
+/// A currency is an item, so its name, icon and tooltip are all the item's. Declared here
 /// because the tooltip methods live with the widget code and the list is built
 /// with the inventory bindings, and building it twice is how two answers to one
 /// question start to disagree.

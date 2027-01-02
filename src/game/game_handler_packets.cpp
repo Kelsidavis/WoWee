@@ -1537,6 +1537,7 @@ void GameHandler::registerCoreOpcodes() {
                 auto cpit = criteriaProgress_.find(criteriaId);
                 if (cpit != criteriaProgress_.end()) oldProgress = cpit->second;
                 criteriaProgress_[criteriaId] = progress;
+                criteriaElapsed_[criteriaId] = rec.timeSinceStart;
                 LOG_DEBUG("SMSG_CRITERIA_UPDATE: id=", criteriaId, " progress=", progress);
                 // Fire addon event for achievement tracking addons
                 if (progress != oldProgress)

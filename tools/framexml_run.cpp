@@ -63,6 +63,7 @@
 #include "core/app_clock.hpp"
 #include "ui/widget_renderer.hpp"
 #include "pipeline/asset_manager.hpp"
+#include "pipeline/dbc_layout.hpp"
 #include "ui/interface_fonts.hpp"
 #include "ui/link_hit.hpp"
 #include "game/expansion_profile.hpp"
@@ -377,6 +378,12 @@ int main(int argc, char** argv) {
                     primaryAssetPath.c_str(), assetFallbackPath.c_str(),
                     assetExpansions.getActiveId().c_str());
     }
+    // Which columns the tables have, without which a spell has no attributes
+    // and nothing is a mount or a companion.
+    wowee::pipeline::DBCLayout dbcLayout;
+    if (dbcLayout.loadFromJson(assetPath + "/dbc_layouts.json"))
+        wowee::pipeline::setActiveDBCLayout(&dbcLayout);
+
     wowee::ui::WidgetRenderer widgets;
     widgets.initialize(haveAssets ? &assets : nullptr, nullptr);
 
@@ -442,6 +449,9 @@ int main(int argc, char** argv) {
             // rather than the empty they give with no assets behind them.
             if (haveAssets) svc.assetManager = &assets;
             static wowee::game::GameHandler gh(svc);
+            // Without the table every field resolves to the same index, and
+            // the ones set below would overwrite one another.
+            gh.getUpdateFieldTable().loadFromJson(assetPath + "/update_fields.json");
             constexpr uint64_t kGuid = 0x0000000000000001ull;
             gh.setPlayerGuid(kGuid);
             // Through the character list, because that is where the client
@@ -479,7 +489,32 @@ int main(int argc, char** argv) {
             // book is a no-op that looks like a broken drag.
             if (auto* sh = gh.getSpellHandler()) {
                 for (uint32_t id : {133u, 168u, 116u}) sh->addKnownSpell(id);
+                // One of each thing the spellbook files differently: a class
+                // spell, a profession, a recipe of it, a language, a racial, a
+                // mount and two companions.
+                for (uint32_t id : {78u, 2018u, 2660u, 668u, 20599u, 458u, 4055u, 62609u})
+                    sh->addKnownSpell(id);
             }
+            // A talent line, a profession, a weapon and the two that are not
+            // listed, for the skills tab.
+            for (uint32_t id : {26u, 164u, 43u, 777u, 778u}) {
+                auto& skill = gh.playerSkillsRef()[id];
+                skill.skillId = id;
+                skill.value = skill.maxValue = 400;
+            }
+            // Three factions met, one of them moved to inactive.
+            gh.initialFactionsRef().resize(128);
+            for (const auto& [faction, flags] : {std::pair<uint32_t, uint8_t>{72u, 0x01},
+                                                 {69u, 0x21}, {910u, 0x01}}) {
+                const uint32_t slot = gh.getRepListIdByFactionId(faction);
+                if (slot < gh.initialFactionsRef().size())
+                    gh.initialFactionsRef()[slot] = {flags, 9000};
+            }
+            // Alterac Valley's Call to Arms, and an arena season with one
+            // before it.
+            gh.worldStatesRef()[1941] = 1;
+            gh.worldStatesRef()[3191] = 8;
+            gh.worldStatesRef()[3901] = 7;
             // A spell icon path for every id, so GetSpellTexture answers
             // non-empty. Without it SpellButton_UpdateButton hides the icon and
             // SpellButton_OnDrag's `not IconTexture:IsShown()` guard returns
@@ -489,6 +524,14 @@ int main(int argc, char** argv) {
             // the guard only asks whether the texture is shown.
             gh.setSpellIconPathResolver(
                 [](uint32_t) { return std::string("Interface\\Icons\\INV_Misc_QuestionMark"); });
+            // An icon by its own id, for the spellbook and talent tabs.
+            if (auto icons = haveAssets ? assets.loadDBC("SpellIcon.dbc") : nullptr) {
+                gh.setIconPathResolver([icons](uint32_t iconId) {
+                    const int32_t row = icons->findRecordById(iconId);
+                    return row < 0 ? std::string() : icons->getString(static_cast<uint32_t>(row), 1);
+                });
+            }
+            gh.loadTalentDbc();
             // A quest in the log, with the text the server sends only on
             // query, so the quest-log detail has something real to lay out.
             // Without it GetQuestLogQuestText answers empty and "the
@@ -513,6 +556,9 @@ int main(int argc, char** argv) {
                     q.rewardArenaPoints = 100;
                     q.rewardTitleId = 6;  // CharTitles.dbc id 6 = "Knight %s"
                     q.factionRewards[0] = {69, 5, 0};  // faction 69, value idx 5 -> 250 rep
+                    q.questInfoId = 62;   // QuestInfo.dbc: Raid
+                    q.flags = 0x1008;     // daily, sharable
+                    q.reputationObjectives[0] = {910, 42000};
                     log.push_back(q);
                     gh.setSelectedQuestLogIndex(1);
                 }
@@ -541,6 +587,17 @@ int main(int argc, char** argv) {
                 player->setField(
                     wowee::game::fieldIndex(wowee::game::UF::UNIT_FIELD_BYTES_0),
                     race | (klass << 8));
+            }
+            {
+                // Honor points and the Emblem of Frost known, and some kills.
+                const auto known = wowee::game::fieldIndex(wowee::game::UF::PLAYER_FIELD_KNOWN_CURRENCIES);
+                player->setField(known, (1u << 12) | (1u << 28));
+                gh.playerHonorPointsRef() = 1234;
+                using wowee::game::UF;
+                player->setField(wowee::game::fieldIndex(UF::PLAYER_FIELD_KILLS), 3u | (5u << 16));
+                player->setField(wowee::game::fieldIndex(UF::PLAYER_FIELD_TODAY_CONTRIBUTION), 30);
+                player->setField(wowee::game::fieldIndex(UF::PLAYER_FIELD_YESTERDAY_CONTRIBUTION), 50);
+                player->setField(wowee::game::fieldIndex(UF::PLAYER_FIELD_LIFETIME_HONORABLE_KILLS), 77);
             }
             gh.getEntityManager().addEntity(kGuid, player);
             std::printf("   attached a game handler: %s, race=%u class=%u "

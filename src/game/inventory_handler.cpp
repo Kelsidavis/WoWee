@@ -4576,6 +4576,8 @@ void InventoryHandler::handleItemQueryResponse(network::Packet& packet) {
                 if (wanted) break;
             }
             if (wanted) owner_.addonEventCallbackRef()("QUEST_LOG_UPDATE", {});
+            if (owner_.isCurrencyItem(data.entry))
+                owner_.addonEventCallbackRef()("CURRENCY_DISPLAY_UPDATE", {});
         }
 
         // A quest's item icons are drawn before their items are known - the
@@ -4830,6 +4832,7 @@ bool InventoryHandler::applyInventoryFields(const FlatFieldMap& fields) {
         effectiveBankBagSlots_ = (effectiveBankSlots_ <= 24) ? 6 : 7;
     }
 
+    const int currencyBase = static_cast<int>(fieldIndex(UF::PLAYER_FIELD_CURRENCYTOKEN_SLOT_1));
     int keyringBase = static_cast<int>(fieldIndex(UF::PLAYER_FIELD_KEYRING_SLOT_1));
     const int buybackBase = bankBagBase != 0xFFFF
         ? bankBagBase + (effectiveBankBagSlots_ * 2) : 0xFFFF;
@@ -4881,6 +4884,13 @@ bool InventoryHandler::applyInventoryFields(const FlatFieldMap& fields) {
                 else guid = (guid & 0x00000000FFFFFFFFULL) | (uint64_t(val) << 32);
                 slotsChanged = true;
             }
+        } else if (currencyBase != 0xFFFF && key >= currencyBase &&
+                   key < currencyBase + game::Inventory::CURRENCY_SLOTS * 2) {
+            const int offset = key - currencyBase;
+            uint64_t& guid = owner_.currencySlotGuidsRef()[offset / 2];
+            if (offset % 2 == 0) guid = (guid & 0xFFFFFFFF00000000ULL) | val;
+            else                 guid = (guid & 0x00000000FFFFFFFFULL) | (uint64_t(val) << 32);
+            slotsChanged = true;
         }
         if (bankBase != 0xFFFF && key >= static_cast<uint16_t>(bankBase) &&
             key <= static_cast<uint16_t>(bankBase) + (effectiveBankSlots_ * 2 - 1)) {
@@ -5049,7 +5059,11 @@ void InventoryHandler::rebuildOnlineInventory() {
     // character sheet went on drawing what they were last told.
     struct Announce {
         InventoryHandler& self;
-        ~Announce() { self.fireBagUpdates(); }
+        ~Announce() {
+            self.fireBagUpdates();
+            if (std::exchange(self.currencyChanged_, false))
+                self.owner_.fireAddonEvent("CURRENCY_DISPLAY_UPDATE", {});
+        }
     } announce{*this};
 
 
@@ -5082,6 +5096,22 @@ void InventoryHandler::rebuildOnlineInventory() {
         auto itemIt = owner_.onlineItemsRef().find(guid);
         if (itemIt == owner_.onlineItemsRef().end()) continue;
         owner_.inventoryRef().setKeyringSlot(i, buildItemDef(itemIt->second.entry, itemIt->second.stackCount, itemIt->second.curDurability, itemIt->second.maxDurability, guid, itemIt->second.flags, itemIt->second.randomPropertyId, itemIt->second.suffixFactor));
+    }
+
+    // Currency slots, and a word to the currency tab when what is in them moves.
+    std::map<uint32_t, uint32_t> currencyCounts;
+    for (int i = 0; i < game::Inventory::CURRENCY_SLOTS; i++) {
+        const uint64_t guid = owner_.currencySlotGuidsRef()[i];
+        if (guid == 0) continue;
+        auto itemIt = owner_.onlineItemsRef().find(guid);
+        if (itemIt == owner_.onlineItemsRef().end()) continue;
+        const auto& item = itemIt->second;
+        owner_.inventoryRef().setCurrencySlot(i, buildItemDef(item.entry, item.stackCount, item.curDurability, item.maxDurability, guid, item.flags, item.randomPropertyId, item.suffixFactor));
+        currencyCounts[item.entry] += item.stackCount;
+    }
+    if (currencyCounts != lastCurrencyCounts_) {
+        lastCurrencyCounts_ = std::move(currencyCounts);
+        currencyChanged_ = true;
     }
 
     // Bag contents (BAG1-BAG4 are equip slots 19-22)

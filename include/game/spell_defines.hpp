@@ -142,7 +142,7 @@ inline const char* getSpellCastResultString(uint8_t result, int powerType = -1) 
         case 36:  return "Target too high level";
         case 37:  return "Hunger satiated";
         case 38:  return "Immune";
-        case 39:  return "Incorrect area";
+        case 39:  return "You can't use that here.";
         case 40:  return "Interrupted";
         case 41:  return "Interrupted (combat)";
         case 42:  return "Item already enchanted";

@@ -556,6 +556,9 @@ struct Widget {
     /// and resolves it - and read by the render loop, which is where the
     /// model is actually built. Zero is "nothing chosen".
     uint32_t modelDisplayId = 0;
+    /// The same by creature id, as SetCreature names it. The display id is
+    /// looked up when the frame is drawn, the realm having to be asked for it.
+    uint32_t modelCreatureId = 0;
 
     /// The colour a ColorSelect frame is showing, as r, g, b. Its own state
     /// rather than the frame's tint: a colour picker draws its wheel in every
@@ -586,6 +589,8 @@ struct Widget {
     /// what adds nothing. Drawn the ordinary way it is a black slab instead,
     /// which is what covered the player frame while it pulsed.
     bool blendAdd = false;
+    /// SetDesaturated: drawn in grey.
+    bool desaturated = false;
 
     /// A texture the client renders rather than one read from a file - a unit
     /// portrait is a live view of the character, not an image on disk. Zero

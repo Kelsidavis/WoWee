@@ -716,6 +716,7 @@ void GameHandler::selectCharacter(uint64_t characterGuid) {
     equipSlotGuids_ = {};
     backpackSlotGuids_ = {};
     keyringSlotGuids_ = {};
+    currencySlotGuids_ = {};
     invSlotBase_ = -1;
     packSlotBase_ = -1;
     lastPlayerFields_.clear();
@@ -2091,6 +2092,15 @@ uint64_t GameHandler::chatLineSender(uint32_t lineId) const {
     return chatHandler_ ? chatHandler_->chatLineSender(lineId) : 0;
 }
 
+std::vector<ChannelRow> GameHandler::getChannelRows() const {
+    return chatHandler_ ? chatHandler_->getChannelRows() : std::vector<ChannelRow>{};
+}
+int GameHandler::getChannelRowIndex(const std::string& channelName) const {
+    return chatHandler_ ? chatHandler_->getChannelRowIndex(channelName) : 0;
+}
+void GameHandler::setChannelCategoryCollapsed(const std::string& category, bool collapsed) {
+    if (chatHandler_) chatHandler_->setChannelCategoryCollapsed(category, collapsed);
+}
 const std::vector<std::string>& GameHandler::getJoinedChannels() const {
     if (chatHandler_) return chatHandler_->getJoinedChannels();
     static const std::vector<std::string> kEmpty;

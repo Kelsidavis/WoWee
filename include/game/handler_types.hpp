@@ -9,6 +9,7 @@
  */
 
 #include <array>
+#include <optional>
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -37,6 +38,7 @@ struct TalentTabEntry {
     uint32_t classMask = 0;
     uint8_t orderIndex = 0;
     std::string backgroundFile;
+    uint32_t iconId = 0;  // SpellIcon.dbc
 };
 
 // ---- Spell / cast state ----
@@ -139,6 +141,16 @@ struct ChannelMember {
     bool muted = false;
 };
 
+/// A row of the chat channel panel: a category, or a channel under one.
+struct ChannelRow {
+    std::string name;
+    const char* category = "";  ///< CHANNEL_CATEGORY_GROUP, _WORLD or _CUSTOM
+    bool isHeader = false;
+    bool isCollapsed = false;
+    int number = 0;             ///< the /1 to /9 a channel answers to
+    uint32_t count = 0;         ///< channels under a category, members of a channel
+};
+
 // ---- Who ----
 
 struct WhoEntry {
@@ -180,11 +192,19 @@ struct BgQueueSlot {
 
 struct AvailableBgInfo {
     uint32_t bgTypeId         = 0;
-    bool     isRegistered     = false;
-    bool     isHoliday        = false;
     uint32_t minLevel         = 0;
     uint32_t maxLevel         = 0;
     std::vector<uint32_t> instanceIds;
+    /// What a win and a loss pay on top of the match, WotLK only. `random` is
+    /// set on the random battleground's own row.
+    struct Bonus {
+        bool     wonToday  = false;
+        uint32_t winHonor  = 0;
+        uint32_t winArena  = 0;
+        uint32_t lossHonor = 0;
+    };
+    Bonus holiday;
+    std::optional<Bonus> random;
 };
 
 struct BgPlayerScore {

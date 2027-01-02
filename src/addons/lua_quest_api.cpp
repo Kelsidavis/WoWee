@@ -78,7 +78,6 @@ std::vector<QuestRow> questRows(game::GameHandler* gh) {
     if (!gh) return rows;
     const auto& ql = gh->getQuestLog();
 
-    // Group, keeping each group's quests in the order the log holds them.
     std::map<int32_t, std::vector<const game::GameHandler::QuestLogEntry*>> groups;
     for (const auto& q : ql) {
         if (q.questId == 0) continue;
@@ -109,7 +108,17 @@ std::vector<QuestRow> questRows(game::GameHandler* gh) {
         header.headerTitle = g.title;
         rows.push_back(std::move(header));
         if (collapsedQuestGroups().count(g.key)) continue;
-        for (const auto* q : groups[g.key]) {
+        auto& quests = groups[g.key];
+        // By level and then by name. A quest at the player's own level is sent
+        // as -1.
+        const auto level = [gh](const auto* q) {
+            return q->level < 0 ? static_cast<int32_t>(gh->getPlayerLevel()) : q->level;
+        };
+        std::stable_sort(quests.begin(), quests.end(), [&](const auto* a, const auto* b) {
+            return std::pair(level(a), std::string_view(a->title)) <
+                   std::pair(level(b), std::string_view(b->title));
+        });
+        for (const auto* q : quests) {
             QuestRow row;
             row.group = g.key;
             row.quest = q;
@@ -177,23 +186,23 @@ static int lua_GetNumQuestLogEntries(lua_State* L) {
 // None of these appeared in a scan of either frame's own file, because the
 // panel that draws the rewards is a third file they both pull in.
 
+// Defined further down, with the other quest-log readers.
+static const game::GameHandler::QuestLogEntry* selectedLogEntry(game::GameHandler* gh);
+
 // GetQuestLogTimeLeft() → seconds left on the selected quest, or nil.
 // Backed by the same PLAYER_QUEST_LOG expiry the tracker's timers read.
 static int lua_GetQuestLogTimeLeft(lua_State* L) {
     auto* gh = getGameHandler(L);
     if (!gh) return luaReturnNil(L);
-    const int sel = gh->getSelectedQuestLogIndex();
-    const auto& ql = gh->getQuestLog();
-    if (sel < 1 || sel > static_cast<int>(ql.size())) return luaReturnNil(L);
-    const uint32_t questId = ql[static_cast<size_t>(sel) - 1].questId;
+    const auto* q = selectedLogEntry(gh);
+    if (!q) return luaReturnNil(L);
+    const uint32_t questId = q->questId;
     for (const auto& t : gh->getQuestTimers()) {
         if (t.first == questId) { lua_pushnumber(L, t.second); return 1; }
     }
     return luaReturnNil(L);   // not a timed quest
 }
 
-// Defined further down, with the other quest-log readers.
-static const game::GameHandler::QuestLogEntry* selectedLogEntry(game::GameHandler* gh);
 
 // Whether the quest being looked at has been failed.
 //
@@ -249,10 +258,7 @@ static int lua_GetQuestRewardTitle(lua_State* L) {
     if (gh->isQuestOfferRewardOpen()) {
         titleId = gh->getQuestOfferReward().rewardTitleId;
     } else {
-        const int index = gh->getSelectedQuestLogIndex();
-        const auto& log = gh->getQuestLog();
-        if (index >= 1 && index <= static_cast<int>(log.size()))
-            titleId = log[static_cast<size_t>(index - 1)].rewardTitleId;
+        if (const auto* q = selectedLogEntry(gh)) titleId = q->rewardTitleId;
     }
     if (titleId == 0) { return luaReturnNil(L); }
     const std::string name = gh->getFormattedTitleById(titleId);
@@ -263,20 +269,8 @@ static int lua_GetQuestRewardTitle(lua_State* L) {
 static int lua_ProcessQuestLogRewardFactions(lua_State* L) { (void)L; return 0; }
 
 // The selected quest's five reputation reward slots, packed to the front (the
-// panel walks 1..GetNumQuestLogRewardFactions expecting no gaps). Inlined
-// selection because selectedQuest is defined further down.
-/// The quest log entry the player has selected, or null when nothing is.
-///
-/// The log index is 1-based, as the interface counts it. This was defined
-/// twice in this file under two names, identically - one for the reward
-/// panels and one for everything else - which is one function.
-static const game::QuestHandler::QuestLogEntry* selectedQuest(game::GameHandler* gh) {
-    if (!gh) return nullptr;
-    const int index = gh->getSelectedQuestLogIndex();
-    const auto& log = gh->getQuestLog();
-    if (index < 1 || index > static_cast<int>(log.size())) return nullptr;
-    return &log[static_cast<size_t>(index - 1)];
-}
+// panel walks 1..GetNumQuestLogRewardFactions expecting no gaps).
+//
 // The reputation reward slots for whichever panel is open - the offer's own
 // when it is up, the selected log quest's otherwise (same reason as the title:
 // the log selection is not the offered quest). Copied into a common shape so
@@ -288,7 +282,7 @@ static std::vector<RewardFaction> currentFactionRewards(game::GameHandler* gh) {
     if (gh->isQuestOfferRewardOpen()) {
         for (const auto& fr : gh->getQuestOfferReward().factionRewards)
             if (fr.factionId != 0) out.push_back({fr.factionId, fr.valueId, fr.override});
-    } else if (const auto* q = selectedQuest(gh)) {
+    } else if (const auto* q = selectedLogEntry(gh)) {
         for (const auto& fr : q->factionRewards)
             if (fr.factionId != 0) out.push_back({fr.factionId, fr.valueId, fr.override});
     }
@@ -535,9 +529,13 @@ static int lua_GetQuestLogTitle(lua_State* L) {
     lua_pushstring(L, forPlayer(L, q.title).c_str());  // 1: title
     // The level is tracked - the query response carries it - and was being
     // answered as a flat zero beside a comment saying it was not.
-    lua_pushnumber(L, q.level);          // 2: level
-    lua_pushnil(L);                      // 3: questTag ("Elite", "PvP", …)
-    lua_pushnumber(L, 0);                // 4: suggestedGroup
+    lua_pushnumber(L, q.level < 0 ? static_cast<double>(gh->getPlayerLevel())
+                                  : static_cast<double>(q.level));  // 2: level
+    const std::string tag = gh->getQuestHandler()
+        ? gh->getQuestHandler()->getQuestInfoName(q.questInfoId) : std::string();
+    if (tag.empty()) lua_pushnil(L);
+    else             lua_pushstring(L, tag.c_str());  // 3: questTag ("Group", "Raid (25)")
+    lua_pushnumber(L, q.suggestedPlayers);            // 4: suggestedGroup
     lua_pushboolean(L, 0);               // 5: isHeader
     lua_pushboolean(L, 0);               // 6: isCollapsed
     // A number, not a boolean: 1 for complete, -1 for failed, nil otherwise.
@@ -551,7 +549,7 @@ static int lua_GetQuestLogTitle(lua_State* L) {
     if (q.failed)        lua_pushnumber(L, -1);
     else if (q.complete) lua_pushnumber(L, 1);
     else                 lua_pushnil(L);                        // 7: isComplete
-    lua_pushboolean(L, 0);               // 8: isDaily
+    lua_pushboolean(L, q.isDaily());     // 8: isDaily
     lua_pushnumber(L, q.questId);        // 9: questID
     // Not the id again: this is the developer switch that asks for the id to
     // be *shown*, and the quest log writes "26102 - Wolves Across the Border"
@@ -634,16 +632,16 @@ static int lua_GetQuestLogSelection(lua_State* L) {
     return 1;
 }
 
-/// The quest the log has selected, or null if none is.
 // GetQuestLogPushable() → whether the selected quest may be offered to the party.
 //
-// Yes for any real selection. Which quests the server will actually share is a
-// flag on the quest, and no packet this client parses carries it - so the
-// choice is between offering the attempt and letting the server refuse, or
-// never offering it at all. The button is disabled without this, and sharing
-// works, so silence would be the more misleading answer of the two.
+// A flag on the quest says whether the server will share it. The log asks about
+// its selection and the tracker's menu about the row it was opened on.
 static int lua_GetQuestLogPushable(lua_State* L) {
-    lua_pushboolean(L, selectedQuest(getGameHandler(L)) != nullptr ? 1 : 0);
+    auto* gh = getGameHandler(L);
+    const auto* q = !gh ? nullptr
+                  : lua_isnumber(L, 1) ? questAtRow(gh, static_cast<int>(lua_tonumber(L, 1)))
+                                       : selectedLogEntry(gh);
+    lua_pushboolean(L, q != nullptr && q->isShareable());
     return 1;
 }
 
@@ -654,7 +652,7 @@ static int lua_GetQuestLogPushable(lua_State* L) {
 // every quest; a real value restores "You will receive N experience."
 static int lua_GetQuestLogRewardXP(lua_State* L) {
     auto* gh = getGameHandler(L);
-    const auto* q = gh ? selectedQuest(gh) : nullptr;
+    const auto* q = gh ? selectedLogEntry(gh) : nullptr;
     auto* qh = gh ? gh->getQuestHandler() : nullptr;
     lua_pushnumber(L, (q && qh) ? qh->getQuestRewardXP(q->level, q->rewardXPId) : 0.0);
     return 1;
@@ -665,17 +663,17 @@ static int lua_GetQuestLogRewardXP(lua_State* L) {
 // packet" comment. WotLK-only, so classic/TBC keep zero until their layout is
 // read off a serializer.
 static int lua_GetQuestLogRewardHonor(lua_State* L) {
-    const auto* q = selectedQuest(getGameHandler(L));
+    const auto* q = selectedLogEntry(getGameHandler(L));
     lua_pushnumber(L, q ? q->rewardHonor : 0.0);
     return 1;
 }
 static int lua_GetQuestLogRewardTalents(lua_State* L) {
-    const auto* q = selectedQuest(getGameHandler(L));
+    const auto* q = selectedLogEntry(getGameHandler(L));
     lua_pushnumber(L, q ? q->rewardTalents : 0.0);
     return 1;
 }
 static int lua_GetQuestLogRewardArenaPoints(lua_State* L) {
-    const auto* q = selectedQuest(getGameHandler(L));
+    const auto* q = selectedLogEntry(getGameHandler(L));
     lua_pushnumber(L, q ? q->rewardArenaPoints : 0.0);
     return 1;
 }
@@ -683,7 +681,7 @@ static int lua_GetQuestLogRewardArenaPoints(lua_State* L) {
 // QuestLogPushQuest() - offer the selected quest to the party.
 static int lua_QuestLogPushQuest(lua_State* L) {
     auto* gh = getGameHandler(L);
-    if (const auto* quest = selectedQuest(gh)) {
+    if (const auto* quest = selectedLogEntry(gh)) {
         gh->shareQuestWithParty(quest->questId);
     }
     return 0;
@@ -1117,10 +1115,15 @@ static std::vector<SkillRow> skillRows(game::GameHandler* gh) {
     // not categorise at all is kept rather than dropped: it is something the
     // player has, and losing it silently is worse than filing it last.
     constexpr uint32_t kNotDisplayed = 12;
+    // Mounts and companions are skills so that their spells have one, and are
+    // listed on the Pets tab.
+    const auto collected = [](uint32_t id) {
+        return id == game::kSkillMounts || id == game::kSkillCompanions;
+    };
     std::map<std::pair<uint32_t, uint32_t>, std::vector<uint32_t>> grouped;
     for (uint32_t id : skillOrder(gh)) {
         const uint32_t cat = gh->getSkillCategory(id);
-        if (cat == kNotDisplayed) continue;
+        if (cat == kNotDisplayed || collected(id)) continue;
         grouped[{gh->getSkillCategorySortIndex(cat), cat}].push_back(id);
     }
 
@@ -1446,10 +1449,13 @@ static int lua_GetSkillLineInfo(lua_State* L) {
     lua_pushstring(L, name.c_str());                    // 1: skillName
     lua_pushboolean(L, 0);                              // 2: isHeader
     lua_pushboolean(L, 1);                              // 3: isExpanded
-    lua_pushnumber(L, skill.effectiveValue());           // 4: skillRank
-    lua_pushnumber(L, skill.bonusTemp);                  // 5: numTempPoints
-    lua_pushnumber(L, skill.bonusPerm);                  // 6: skillModifier
-    lua_pushnumber(L, skill.maxValue);                   // 7: skillMaxRank
+    // One of one is how the frame is told a skill has no rank: it draws the
+    // name on a plain bar. A realm can send 400 of 400 for Arms.
+    const bool rankless = gh->isSkillRankless(skill.skillId);
+    lua_pushnumber(L, rankless ? 1 : skill.effectiveValue());   // 4: skillRank
+    lua_pushnumber(L, rankless ? 0 : skill.bonusTemp);          // 5: numTempPoints
+    lua_pushnumber(L, rankless ? 0 : skill.bonusPerm);          // 6: skillModifier
+    lua_pushnumber(L, rankless ? 1 : skill.maxValue);           // 7: skillMaxRank
     lua_pushboolean(L, 0);                              // 8: isAbandonable
     // Nil, not zero, and this is the whole of the "Learn Mounts" mystery.
     //
@@ -1608,7 +1614,7 @@ static int lua_GetTalentTabInfo(lua_State* L) {
     }
 
     lua_pushstring(L, tab->name.c_str());              // 1: name
-    lua_pushnil(L);                                     // 2: iconTexture (not resolved)
+    lua_pushstring(L, gh->getIconPath(tab->iconId).c_str());  // 2: iconTexture
     lua_pushnumber(L, pointsSpent);                     // 3: pointsSpent
     lua_pushstring(L, tab->backgroundFile.c_str());     // 4: background
     lua_pushnumber(L, previewSpent);                    // 5: previewPointsSpent
@@ -2353,6 +2359,9 @@ static int lua_GetNumTalentGroups(lua_State* L) {
     // Two only once the second is actually bought: the frame draws a spec tab
     // per group, and reporting two unconditionally offers one that is not there.
     int groups = 1;
+    // A group per set of pet talents. None are tracked, and answering with the
+    // player's put a Pet Talents tab with an empty tree on every class.
+    if (wantsPetTalents(L, 2)) { return luaReturnZero(L); }
     if (gh && lua_toboolean(L, 1)) {
         // The inspected player's spec count comes with their talents; the
         // viewer's own says nothing about how many specs the target bought.
@@ -2497,7 +2506,7 @@ static int pushRewardAt(lua_State* L, game::GameHandler* gh,
 // answer is an error rather than a quest that suggests nothing - and QuestInfo
 // draws for the quest giver and the quest log both.
 //
-// The giver's packet carries the number. The log's does not, and zero is what
+// The giver's packet carries the number and so does the log's, and zero is what
 // stops the line being drawn at all.
 // GetDailyQuestsCompleted() / GetMaxDailyQuests() → the daily allowance
 //
@@ -2525,7 +2534,8 @@ static int lua_GetSuggestedGroupNum(lua_State* L) {
 }
 
 static int lua_GetQuestLogGroupNum(lua_State* L) {
-    lua_pushnumber(L, 0);
+    const auto* q = selectedLogEntry(getGameHandler(L));
+    lua_pushnumber(L, q ? q->suggestedPlayers : 0);
     return 1;
 }
 
@@ -3285,11 +3295,8 @@ void registerQuestLuaAPI(lua_State* L) {
                 lua_pushnumber(L, countRewards(v));
                 return 1;
             }
-            int idx = gh->getSelectedQuestLogIndex();
-            if (idx < 1) { return luaReturnZero(L); }
-            const auto& ql = gh->getQuestLog();
-            if (idx > static_cast<int>(ql.size())) { return luaReturnZero(L); }
-            lua_pushnumber(L, countRewards(&ql[idx-1].rewardItems));
+            const auto* q = selectedLogEntry(gh);
+            lua_pushnumber(L, q ? countRewards(&q->rewardItems) : 0);
             return 1;
         }},
                 {"GetNumQuestChoices", [](lua_State* L) -> int {
@@ -3299,11 +3306,8 @@ void registerQuestLuaAPI(lua_State* L) {
                 lua_pushnumber(L, countRewards(v));
                 return 1;
             }
-            int idx = gh->getSelectedQuestLogIndex();
-            if (idx < 1) { return luaReturnZero(L); }
-            const auto& ql = gh->getQuestLog();
-            if (idx > static_cast<int>(ql.size())) { return luaReturnZero(L); }
-            lua_pushnumber(L, countRewards(&ql[idx-1].rewardChoiceItems));
+            const auto* q = selectedLogEntry(gh);
+            lua_pushnumber(L, q ? countRewards(&q->rewardChoiceItems) : 0);
             return 1;
         }},
                 {"GetSuggestedGroupNum", lua_GetSuggestedGroupNum},
@@ -3430,9 +3434,12 @@ void registerQuestLuaAPI(lua_State* L) {
             const auto& glyphs = (spec >= 1 && spec <= 2)
                 ? gh->getGlyphs(static_cast<uint8_t>(spec - 1)) : gh->getGlyphs();
             uint16_t glyphId = glyphs[index - 1];
-            // Glyph type: slots 1,2,3 = major (1), slots 4,5,6 = minor (2)
-            int glyphType = (index <= 3) ? 1 : 2;
-            lua_pushboolean(L, 1);              // enabled
+            // GlyphSlot.dbc: the first, fourth and sixth sockets are major.
+            const int glyphType = (index == 1 || index == 4 || index == 6) ? 1 : 2;
+            // Player::InitGlyphsForLevel.
+            static constexpr uint32_t kSocketLevel[game::GameHandler::MAX_GLYPH_SLOTS] =
+                {15, 15, 50, 30, 70, 80};
+            lua_pushboolean(L, gh->getPlayerLevel() >= kSocketLevel[index - 1]);  // enabled
             lua_pushnumber(L, glyphType);       // glyphType (1=major, 2=minor)
             if (glyphId != 0) {
                 // The *spell*, not the properties id the server sent. Every
@@ -3445,10 +3452,10 @@ void registerQuestLuaAPI(lua_State* L) {
                 gh->ensureGlyphPropertiesLoaded();
                 const uint32_t spellId = gh->getGlyphSpellId(glyphId);
                 lua_pushnumber(L, spellId ? spellId : glyphId);   // glyphSpellID
-                // ...and its own icon rather than a warrior glyph for everyone.
-                std::string icon = spellId ? gh->getSpellIconPath(spellId) : std::string();
-                lua_pushstring(L, icon.empty()
-                    ? "Interface\\Icons\\INV_Misc_QuestionMark" : icon.c_str());
+                // Nil for a glyph with no rune; the frame has one to fall back on.
+                const std::string icon = gh->getIconPath(gh->getGlyphIconId(glyphId));
+                if (icon.empty()) lua_pushnil(L);
+                else              lua_pushstring(L, icon.c_str());
             } else {
                 lua_pushnil(L);
                 lua_pushnil(L);
@@ -4308,16 +4315,9 @@ void registerQuestLuaAPI(lua_State* L) {
                 {"GetNumCompletedAchievements", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
             if (!gh) { lua_pushnumber(L, 0); lua_pushnumber(L, 0); return 2; }
-            // The name cache is one entry per achievement in the DBC, which is
-            // the only count of "all of them" this client has. Asking for it
-            // is what loads it.
-            gh->ensureAchievementNamesLoaded();
-            const size_t total = gh->achievementNameCacheRef().size();
-            const size_t earned = gh->getEarnedAchievements().size();
-            // Never fewer total than earned: if the DBC did not load, saying
-            // "3 of 0" is worse than saying the total is what we have seen.
-            lua_pushnumber(L, static_cast<lua_Number>(total ? total : earned));
-            lua_pushnumber(L, static_cast<lua_Number>(earned));
+            const auto [total, earned] = gh->getAchievementTotals();
+            lua_pushnumber(L, total);
+            lua_pushnumber(L, earned);
             return 2;
         }},
                 // GetCategoryList() → the achievement category ids, as a table.
@@ -4372,7 +4372,8 @@ void registerQuestLuaAPI(lua_State* L) {
                 // GetCategoryNumAchievements(id) → total, completed, incomplete
                 {"GetCategoryNumAchievements", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
-            const auto id = static_cast<uint32_t>(luaL_optnumber(L, 1, 0));
+            // A category can be -2, the page the Statistics tab opens on.
+            const auto id = static_cast<uint32_t>(static_cast<int64_t>(luaL_optnumber(L, 1, 0)));
             if (!gh) { lua_pushnumber(L, 0); lua_pushnumber(L, 0); lua_pushnumber(L, 0); return 3; }
             gh->ensureAchievementCategoriesLoaded();
             const auto& ids = gh->getCategoryAchievements(id);
@@ -4462,7 +4463,7 @@ void registerQuestLuaAPI(lua_State* L) {
             std::sort(byDate.begin(), byDate.end(),
                       [](const auto& a, const auto& b) {
                           if (a.first != b.first) return a.first > b.first;
-                          return a.second > b.second;  // stable, and a total order
+                          return a.second < b.second;
                       });
             const size_t n = std::min<size_t>(byDate.size(), 5);
             for (size_t i = 0; i < n; ++i) lua_pushnumber(L, byDate[i].second);
@@ -4544,30 +4545,10 @@ void registerQuestLuaAPI(lua_State* L) {
             return 2;
         }},
                 // GetStatistic(id) → the statistic's value, as a string.
-                // Statistics count criteria progress, and only whether an
-                // achievement was earned is tracked here, so this reports the
-                // dash WoW itself shows for a statistic with no value.
-                // GetStatistic(achievementId) → the counter, as a string.
-                //
-                // A statistic is an achievement with one criterion and no
-                // quantity to reach, so its value is simply that criterion's
-                // counter - the same counter GetAchievementCriteriaInfo reads
-                // for a half-finished achievement, which was already tracked
-                // while this answered "--" for every row. "--" is still the
-                // answer when nothing has been counted, because that is what
-                // the real client shows for a statistic never triggered.
                 {"GetStatistic", [](lua_State* L) -> int {
             auto* gh = getGameHandler(L);
             const auto id = static_cast<uint32_t>(luaL_optnumber(L, 1, 0));
-            if (!gh || id == 0) { lua_pushstring(L, "--"); return 1; }
-            gh->ensureAchievementCriteriaLoaded();
-            const auto& list = gh->getAchievementCriteria(id);
-            if (list.empty()) { lua_pushstring(L, "--"); return 1; }
-            const auto& progress = gh->getCriteriaProgress();
-            const auto pit = progress.find(list[0].id);
-            if (pit == progress.end()) { lua_pushstring(L, "--"); return 1; }
-            lua_pushstring(L, std::to_string(
-                static_cast<uint64_t>(pit->second)).c_str());
+            lua_pushstring(L, gh && id ? gh->getStatisticText(id).c_str() : "--");
             return 1;
         }},
                 // The comparison tab, which used to say the server is never
@@ -4678,7 +4659,7 @@ void registerQuestLuaAPI(lua_State* L) {
                 {"GetAchievementInfo", [](lua_State* L) -> int {
             // GetAchievementInfo(id) → id, name, points, completed, month, day, year, description, flags, icon, rewardText, isGuildAch
             auto* gh = getGameHandler(L);
-            uint32_t id = static_cast<uint32_t>(luaL_checknumber(L, 1));
+            uint32_t id = static_cast<uint32_t>(static_cast<int64_t>(luaL_checknumber(L, 1)));
             if (!gh) { return luaReturnNil(L); }
             // The other form the panel uses: GetAchievementInfo(category,
             // index) walks a category's achievements by position. Only the

@@ -51,6 +51,17 @@ bool Inventory::setKeyringSlot(int index, const ItemDef& item) {
     return true;
 }
 
+const ItemSlot& Inventory::getCurrencySlot(int index) const {
+    if (index < 0 || index >= CURRENCY_SLOTS) return EMPTY_SLOT;
+    return currency_[index];
+}
+
+bool Inventory::setCurrencySlot(int index, const ItemDef& item) {
+    if (index < 0 || index >= CURRENCY_SLOTS) return false;
+    currency_[index].item = item;
+    return true;
+}
+
 int Inventory::getBagSize(int bagIndex) const {
     if (bagIndex < 0 || bagIndex >= NUM_BAG_SLOTS) return 0;
     return bags[bagIndex].size;
@@ -231,6 +242,7 @@ uint32_t Inventory::countItem(uint32_t itemId) const {
         const int size = getBagSize(bag);
         for (int i = 0; i < size; ++i) add(getBagSlot(bag, i), total);
     }
+    for (const ItemSlot& slot : currency_) add(slot, total);
     return total;
 }
 

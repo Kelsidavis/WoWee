@@ -2818,6 +2818,15 @@ struct QuestQueryRewardsData {
     std::array<uint32_t, 5> factionId{};
     std::array<int32_t, 5>  factionValueId{};
     std::array<int32_t, 5>  factionValueOverride{};
+    /// QuestInfo.dbc row - Group, Dungeon, Raid, PvP - or zero.
+    uint32_t questInfoId = 0;
+    /// Players suggested. Classic does not send it.
+    uint32_t suggestedPlayers = 0;
+    /// QUEST_FLAGS_*.
+    uint32_t flags = 0;
+    /// Up to two factions and the reputation the quest asks for with each.
+    std::array<uint32_t, 2> requiredFactionId{};
+    std::array<int32_t, 2>  requiredFactionValue{};
     bool valid = false;
 };
 

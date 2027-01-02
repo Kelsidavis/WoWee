@@ -58,9 +58,9 @@ TEST_CASE("Quest query rewards: Classic layout (vmangos)", "[quest_rewards]") {
     putU32(b, 2);     // questMethod
     putU32(b, 5);     // questLevel
     putU32(b, 12);    // zoneOrSort
-    putU32(b, 0);     // type
-    putU32(b, 0);     // repObjectiveFaction
-    putU32(b, 0);     // repObjectiveValue
+    putU32(b, 81);    // type
+    putU32(b, 910);   // repObjectiveFaction
+    putU32(b, 42000); // repObjectiveValue
     putU32(b, 0);     // requiredOppositeFaction
     putU32(b, 0);     // requiredOppositeValue
     putU32(b, 101);   // nextQuestInChain
@@ -92,6 +92,12 @@ TEST_CASE("Quest query rewards: Classic layout (vmangos)", "[quest_rewards]") {
 
     auto r = QuestQueryRewardsParser::parse(b, /*questLogStride=*/3);
     REQUIRE(r.valid);
+    CHECK(r.questInfoId == 81);
+    CHECK(r.suggestedPlayers == 0);
+    CHECK(r.flags == 8);
+    CHECK(r.requiredFactionId[0] == 910);
+    CHECK(r.requiredFactionValue[0] == 42000);
+    CHECK(r.requiredFactionId[1] == 0);
     CHECK(r.rewardMoney == 150);
     CHECK(r.itemId[0] == 1234);
     CHECK(r.itemCount[0] == 1);
@@ -109,10 +115,10 @@ TEST_CASE("Quest query rewards: TBC layout (cmangos-tbc)", "[quest_rewards]") {
     putU32(b, 2);     // questMethod
     putU32(b, 61);    // questLevel
     putU32(b, 3520);  // zoneOrSort
-    putU32(b, 0);     // type
-    putU32(b, 0);     // suggestedPlayers        (TBC addition)
-    putU32(b, 0);     // repObjectiveFaction
-    putU32(b, 0);     // repObjectiveValue
+    putU32(b, 81);    // type
+    putU32(b, 5);     // suggestedPlayers        (TBC addition)
+    putU32(b, 910);   // repObjectiveFaction
+    putU32(b, 42000); // repObjectiveValue
     putU32(b, 0);     // requiredOppositeFaction
     putU32(b, 0);     // requiredOppositeValue
     putU32(b, 0);     // nextQuestInChain
@@ -144,6 +150,12 @@ TEST_CASE("Quest query rewards: TBC layout (cmangos-tbc)", "[quest_rewards]") {
 
     auto r = QuestQueryRewardsParser::parse(b, /*questLogStride=*/4);
     REQUIRE(r.valid);
+    CHECK(r.questInfoId == 81);
+    CHECK(r.suggestedPlayers == 5);
+    CHECK(r.flags == 8);
+    CHECK(r.requiredFactionId[0] == 910);
+    CHECK(r.requiredFactionValue[0] == 42000);
+    CHECK(r.requiredFactionId[1] == 0);
     CHECK(r.rewardMoney == 7700);
     CHECK(r.itemId[0] == 25406);
     CHECK(r.choiceItemId[0] == 25407);
@@ -160,10 +172,10 @@ TEST_CASE("Quest query rewards: WotLK layout (AzerothCore)", "[quest_rewards]") 
     putU32(b, 70);    // questLevel
     putU32(b, 68);    // minLevel                (WotLK addition)
     putU32(b, 3537);  // zoneOrSort
-    putU32(b, 0);     // type
-    putU32(b, 0);     // suggestedPlayers
-    putU32(b, 0);     // repObjectiveFaction
-    putU32(b, 0);     // repObjectiveValue
+    putU32(b, 81);    // type
+    putU32(b, 5);     // suggestedPlayers
+    putU32(b, 910);   // repObjectiveFaction
+    putU32(b, 42000); // repObjectiveValue
     putU32(b, 0);     // repObjectiveFaction2
     putU32(b, 0);     // repObjectiveValue2
     putU32(b, 0);     // nextQuestInChain
@@ -206,6 +218,12 @@ TEST_CASE("Quest query rewards: WotLK layout (AzerothCore)", "[quest_rewards]") 
 
     auto r = QuestQueryRewardsParser::parse(b, /*questLogStride=*/5);
     REQUIRE(r.valid);
+    CHECK(r.questInfoId == 81);
+    CHECK(r.suggestedPlayers == 5);
+    CHECK(r.flags == 8);
+    CHECK(r.requiredFactionId[0] == 910);
+    CHECK(r.requiredFactionValue[0] == 42000);
+    CHECK(r.requiredFactionId[1] == 0);
     CHECK(r.rewardMoney == 47400);
     CHECK(r.itemId[0] == 35953);
     CHECK(r.itemCount[0] == 2);

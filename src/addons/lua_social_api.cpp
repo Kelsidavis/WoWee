@@ -854,6 +854,22 @@ int& selectedFaction() {
     return selected;
 }
 
+/// Move a faction to or from the inactive group. The selection is a place in
+/// the list, so it is carried along with the faction it was on.
+void moveSelectedFaction(game::GameHandler* gh, uint32_t factionId, uint32_t repListId,
+                         bool inactive) {
+    gh->setFactionInactive(repListId, inactive);
+    selectedFaction() = 0;
+    const auto& rows = gh->getReputationRows();
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].hasRep && rows[i].factionId == factionId) {
+            selectedFaction() = static_cast<int>(i) + 1;
+            break;
+        }
+    }
+    gh->fireAddonEvent("UPDATE_FACTION", {});
+}
+
 }  // namespace
 
 // --- Gossip quest lists ---
@@ -2796,7 +2812,7 @@ void registerSocialLuaAPI(lua_State* L) {
             const auto& rows = gh->getReputationRows();
             if (index <= static_cast<int>(rows.size())) {
                 const auto& row = rows[static_cast<size_t>(index) - 1];
-                if (row.hasRep) gh->setFactionInactive(row.reputationIndex, false);
+                if (row.hasRep) moveSelectedFaction(gh, row.factionId, row.reputationIndex, false);
             }
             return 0;
         }},
@@ -2807,7 +2823,7 @@ void registerSocialLuaAPI(lua_State* L) {
             const auto& rows = gh->getReputationRows();
             if (index <= static_cast<int>(rows.size())) {
                 const auto& row = rows[static_cast<size_t>(index) - 1];
-                if (row.hasRep) gh->setFactionInactive(row.reputationIndex, true);
+                if (row.hasRep) moveSelectedFaction(gh, row.factionId, row.reputationIndex, true);
             }
             return 0;
         }},

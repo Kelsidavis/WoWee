@@ -66,6 +66,16 @@ public:
         auto it = channelRosters_.find(channel);
         return (it != channelRosters_.end()) ? it->second : empty;
     }
+    /// The channel panel's rows, and where a channel is among them from one.
+    /// Zero is a channel whose category is closed, or one not joined.
+    [[nodiscard]] std::vector<ChannelRow> getChannelRows() const;
+    [[nodiscard]] int getChannelRowIndex(const std::string& channelName) const;
+    void setChannelCategoryCollapsed(const std::string& category, bool collapsed) {
+        if (collapsed) collapsedChannelCategories_.insert(category);
+        else           collapsedChannelCategories_.erase(category);
+    }
+    /// A name query answered: fill it in on any roster waiting for it.
+    void noteChannelMemberName(uint64_t guid, const std::string& name);
     void autoJoinDefaultChannels();
     void addLocalChatMessage(const MessageChatData& msg);
 
@@ -155,6 +165,9 @@ private:
     size_t maxChatHistory_ = 100;
     uint64_t chatUidCounter_ = 0;  // monotonic uid for MessageChatData::uid
     std::vector<std::string> joinedChannels_;
+    std::unordered_set<std::string> collapsedChannelCategories_;
+    void announceRoster(const std::string& channelName);
+    std::string channelMemberName(uint64_t guid);
     std::set<std::string> ownedChannels_;
     /// Who sent the message a chat line id names, newest last.
     ///

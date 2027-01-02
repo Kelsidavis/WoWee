@@ -3507,25 +3507,68 @@ void SocialHandler::handleBattlefieldStatus(network::Packet& packet) {
         owner_.addonEventCallbackRef()("UPDATE_BATTLEFIELD_STATUS", {std::to_string(queueSlot + 1)});
 }
 
+// SMSG_BATTLEFIELD_LIST, which opens with the battlemaster's guid everywhere:
+//
+//   Classic  guid, map(4), 0(1), count(4), instances
+//   TBC      guid, type(4), 0(1), count(4), instances
+//   WotLK    guid, pvpAnywhere(1), type(4), minLevel(1), maxLevel(1),
+//            holiday: wonToday(1) winHonor(4) winArena(4) lossHonor(4),
+//            isRandom(1) and the same four again when it is, count(4), instances
+//
+// BattleGroundQueue::BuildBattleGroundListPacket in cmangos-classic and
+// cmangos-tbc, WorldPackets::Battleground::BattlefieldList in TrinityCore.
 void SocialHandler::handleBattlefieldList(network::Packet& packet) {
-    if (!packet.hasRemaining(5)) return;
+    if (!packet.hasRemaining(17)) return;
     AvailableBgInfo info;
-    info.bgTypeId = packet.readUInt32();
-    info.isRegistered = packet.readUInt8() != 0;
-    const bool isWotlk = isActiveExpansion("wotlk");
-    const bool isTbc = isActiveExpansion("tbc");
-    if (isTbc || isWotlk) { if (!packet.hasRemaining(1)) return; info.isHoliday = packet.readUInt8() != 0; }
-    if (isWotlk) { if (!packet.hasRemaining(8)) return; info.minLevel = packet.readUInt32(); info.maxLevel = packet.readUInt32(); }
+    const uint64_t battlemaster = packet.readUInt64();
+    const bool isWotlk = !isPreWotlk();
+    if (isWotlk) {
+        const auto readBonus = [&packet] {
+            AvailableBgInfo::Bonus bonus;
+            bonus.wonToday  = packet.readUInt8() != 0;
+            bonus.winHonor  = packet.readUInt32();
+            bonus.winArena  = packet.readUInt32();
+            bonus.lossHonor = packet.readUInt32();
+            return bonus;
+        };
+        packet.readUInt8();  // pvpAnywhere
+        info.bgTypeId = packet.readUInt32();
+        if (!packet.hasRemaining(16)) return;
+        info.minLevel = packet.readUInt8();
+        info.maxLevel = packet.readUInt8();
+        info.holiday = readBonus();
+        if (packet.readUInt8() != 0) {
+            if (!packet.hasRemaining(13)) return;
+            info.random = readBonus();
+        }
+    } else {
+        info.bgTypeId = packet.readUInt32();
+        if (isClassicLikeExpansion()) {
+            switch (info.bgTypeId) {
+                case 30:  info.bgTypeId = 1; break;  // Alterac Valley
+                case 489: info.bgTypeId = 2; break;  // Warsong Gulch
+                case 529: info.bgTypeId = 3; break;  // Arathi Basin
+                default: break;
+            }
+        }
+        packet.readUInt8();
+    }
     if (!packet.hasRemaining(4)) return;
-    uint32_t count = std::min(packet.readUInt32(), 256u);
+    const uint32_t count = std::min(packet.readUInt32(), 256u);
     info.instanceIds.reserve(count);
     for (uint32_t i = 0; i < count; ++i) {
         if (!packet.hasRemaining(4)) break;
         info.instanceIds.push_back(packet.readUInt32());
     }
-    bool updated = false;
-    for (auto& existing : availableBgs_) { if (existing.bgTypeId == info.bgTypeId) { existing = std::move(info); updated = true; break; } }
-    if (!updated) availableBgs_.push_back(std::move(info));
+    auto it = std::find_if(availableBgs_.begin(), availableBgs_.end(),
+                           [&](const auto& bg) { return bg.bgTypeId == info.bgTypeId; });
+    if (it != availableBgs_.end()) *it = std::move(info);
+    else availableBgs_.push_back(std::move(info));
+
+    // The panel redraws on the first; the second opens it, for a list a
+    // battlemaster sent rather than one the panel asked for.
+    if (isWotlk)
+        owner_.fireAddonEvent(battlemaster == 0 ? "PVPQUEUE_ANYWHERE_SHOW" : "NPC_PVPQUEUE_ANYWHERE", {});
 }
 
 bool SocialHandler::hasPendingBgInvite() const {

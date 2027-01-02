@@ -1411,60 +1411,39 @@ const std::vector<SpellHandler::SpellBookTab>& SpellHandler::getSpellBookTabs() 
     lastSpellCount_ = knownSpells_.size();
     spellBookTabsDirty_ = false;
     spellBookTabs_.clear();
+    // What the spells are, and which skill each belongs to. Sorted without
+    // them, everything would be in General and stay there.
+    loadSpellNameCache();
+    loadSkillLineDbc();
+    loadSkillLineAbilityDbc();
 
-    // Which SkillLine.dbc categories earn a tab of their own.
+    // General, then one tab for each of the class's own lines, as the original
+    // client has it. Professions, racials, weapon skills, Lockpicking and
+    // Runeforging all sit in General.
     //
-    // Only the class one did, so everything else fell into General - and what
-    // falls into General is not a handful of odds and ends but every recipe
-    // the character knows. A miner's General tab listed Smelt Copper, Smelt
-    // Tin, Smelt Silver and the rest beside Hearthstone, and a tailor's ran to
-    // a hundred entries. The recipes belong under the skill that makes them.
-    static constexpr uint32_t SKILLLINE_CATEGORY_CLASS     = 7;
-    static constexpr uint32_t SKILLLINE_CATEGORY_SECONDARY = 9;   // Cooking, First Aid, Fishing
-    static constexpr uint32_t SKILLLINE_CATEGORY_PROFESSION = 11; // Mining, Tailoring, ...
-    // Category 9 is not only Cooking, First Aid and Fishing: it also holds
-    // every racial and every riding skill - Dwarven Racial, Horse Riding, Kodo
-    // Riding, twenty-four lines in all. Tabbing the category wholesale would
-    // put a tab named "Kodo Riding" beside Mining. So a secondary line earns
-    // one only when the character knows something in it that is actually made:
-    // a spell with reagents or a created item. That is the same question the
-    // General tab was answering wrongly, asked once here instead.
-    const auto lineHasRecipe = [this](uint32_t skillLine) {
-        for (uint32_t known : knownSpells_) {
-            auto kslIt = owner_.spellToSkillLineRef().find(known);
-            if (kslIt == owner_.spellToSkillLineRef().end() ||
-                kslIt->second != skillLine) continue;
-            auto cacheIt = owner_.spellNameCacheRef().find(known);
-            if (cacheIt == owner_.spellNameCacheRef().end()) continue;
-            if (cacheIt->second.createdItemId != 0) return true;
-            for (const auto& reagent : cacheIt->second.reagents) {
-                if (reagent.itemId != 0) return true;
-            }
-        }
-        return false;
-    };
-    const auto earnsOwnTab = [&](uint32_t category, uint32_t skillLine) {
-        if (category == SKILLLINE_CATEGORY_CLASS) return true;
-        if (category == SKILLLINE_CATEGORY_PROFESSION) return true;
-        if (category == SKILLLINE_CATEGORY_SECONDARY) return lineHasRecipe(skillLine);
-        return false;
+    // What is known is not what is listed. Spell.dbc marks the spells the book
+    // leaves out - proficiencies, languages, riding ranks, Opening and Closing,
+    // the two that swap talent groups - and the recipes, which belong to the
+    // trade skill window. Mounts and companions are on the Pets tab.
+    constexpr uint32_t kAttrTradeSpell = 0x20;
+    constexpr uint32_t kAttrHiddenInSpellbook = 0x80;
+    const auto listed = [&](uint32_t spellId) {
+        auto it = owner_.spellNameCacheRef().find(spellId);
+        return it == owner_.spellNameCacheRef().end() ||
+               (it->second.attr & (kAttrTradeSpell | kAttrHiddenInSpellbook)) == 0;
     };
 
     std::map<uint32_t, std::vector<uint32_t>> bySkillLine;
     std::vector<uint32_t> general;
 
     for (uint32_t spellId : knownSpells_) {
+        if (!listed(spellId)) continue;
         auto slIt = owner_.spellToSkillLineRef().find(spellId);
-        if (slIt != owner_.spellToSkillLineRef().end()) {
-            uint32_t skillLineId = slIt->second;
-            auto catIt = owner_.skillLineCategoriesRef().find(skillLineId);
-            if (catIt != owner_.skillLineCategoriesRef().end() &&
-                earnsOwnTab(catIt->second, skillLineId)) {
-                bySkillLine[skillLineId].push_back(spellId);
-                continue;
-            }
-        }
-        general.push_back(spellId);
+        const uint32_t skillLineId =
+            slIt != owner_.spellToSkillLineRef().end() ? slIt->second : 0;
+        if (skillLineId == kSkillMounts || skillLineId == kSkillCompanions) continue;
+        if (owner_.isClassSpecSkill(skillLineId)) bySkillLine[skillLineId].push_back(spellId);
+        else                                      general.push_back(spellId);
     }
 
     auto byName = [this](uint32_t a, uint32_t b) {
@@ -1473,7 +1452,7 @@ const std::vector<SpellHandler::SpellBookTab>& SpellHandler::getSpellBookTabs() 
 
     if (!general.empty()) {
         std::sort(general.begin(), general.end(), byName);
-        spellBookTabs_.push_back({.name = "General", .texture = "Interface\\Icons\\INV_Misc_Book_09", .spellIds = std::move(general)});
+        spellBookTabs_.push_back({.name = "General", .texture = "Interface\\Icons\\Ability_Kick", .spellIds = std::move(general)});
     }
 
     // Each tab's own picture, from SkillLine.dbc's icon column. Every tab used
@@ -1491,26 +1470,7 @@ const std::vector<SpellHandler::SpellBookTab>& SpellHandler::getSpellBookTabs() 
         return path.empty() ? kDefaultTabIcon : path;
     };
 
-    // Down the side of the book in the order the kinds belong in, not in one
-    // alphabetical run: General, then the class's own lines, then the crafting
-    // ones. Sorting every tab by name alone dealt them together - Affliction,
-    // Alchemy, Arms, Blacksmithing - so a warlock's specialisations and their
-    // professions read as one undifferentiated column.
-    //
-    // Alphabetical within each kind, which is what the sort was right about.
-    const auto tabRank = [&](uint32_t skillLineId) {
-        auto catIt = owner_.skillLineCategoriesRef().find(skillLineId);
-        if (catIt == owner_.skillLineCategoriesRef().end()) return 3;
-        switch (catIt->second) {
-            case SKILLLINE_CATEGORY_CLASS:      return 0;
-            case SKILLLINE_CATEGORY_PROFESSION: return 1;
-            case SKILLLINE_CATEGORY_SECONDARY:  return 2;
-            default:                            return 3;
-        }
-    };
-
     struct NamedTab {
-        int rank;
         std::string name;
         std::string icon;
         std::vector<uint32_t> spells;
@@ -1520,11 +1480,10 @@ const std::vector<SpellHandler::SpellBookTab>& SpellHandler::getSpellBookTabs() 
         auto nameIt = owner_.skillLineNamesRef().find(skillLineId);
         std::string tabName = (nameIt != owner_.skillLineNamesRef().end()) ? nameIt->second : "Unknown";
         std::sort(spells.begin(), spells.end(), byName);
-        named.push_back({.rank = tabRank(skillLineId), .name = std::move(tabName), .icon = tabIcon(skillLineId),
+        named.push_back({.name = std::move(tabName), .icon = tabIcon(skillLineId),
                          .spells = std::move(spells)});
     }
     std::sort(named.begin(), named.end(), [](const NamedTab& a, const NamedTab& b) {
-        if (a.rank != b.rank) return a.rank < b.rank;
         return a.name < b.name;
     });
 
@@ -1612,6 +1571,9 @@ void SpellHandler::loadTalentDbc() {
             entry.classMask = tabDbc->getUInt32(i, ttClassField);
             entry.orderIndex = static_cast<uint8_t>(tabDbc->getUInt32(i, ttOrderField));
             entry.backgroundFile = tabDbc->getString(i, ttBgField);
+            // The icon and the race mask sit between the name and the class
+            // mask in every version of the file.
+            entry.iconId = tabDbc->getUInt32(i, ttClassField - 2);
 
             talentTabCache_[entry.tabId] = entry;
 
@@ -1907,6 +1869,9 @@ void SpellHandler::handleInitialSpells(network::Packet& packet) {
 
     if (owner_.addonEventCallbackRef()) {
         owner_.addonEventCallbackRef()("SPELLS_CHANGED", {});
+        // The companion tab picks its first mount and critter on these.
+        owner_.addonEventCallbackRef()("COMPANION_UPDATE", {"MOUNT"});
+        owner_.addonEventCallbackRef()("COMPANION_UPDATE", {"CRITTER"});
         // A crafting window's recipes are the spells that just changed, and
         // it refreshes on its own event rather than on that one.
         if (craftingWindowOpen_) owner_.addonEventCallbackRef()("TRADE_SKILL_UPDATE", {});
@@ -3436,6 +3401,9 @@ void SpellHandler::loadSpellNameCache() const {
             }
             if (hasAttrField) {
                 entry.attr = dbc->getUInt32(i, attrField);
+                // The words run on from the first in every version: Ex, ExB,
+                // ExC, ExD.
+                if (attrField + 4 < fieldCount) entry.attrEx4 = dbc->getUInt32(i, attrField + 4);
             }
             if (targetsField != 0xFFFFFFFF) {
                 entry.targetFlags = dbc->getUInt32(i, targetsField);
@@ -3949,6 +3917,18 @@ void SpellHandler::loadSkillLineDbc() {
         }
     }
     LOG_INFO("GameHandler: Loaded ", owner_.skillLineNamesRef().size(), " skill line names");
+
+    // Which skills have no rank: SkillRaceClassInfo.dbc flag 0x400, on every
+    // class's talent lines and the racials. Its first five fields - id, skill,
+    // races, classes, flags - are the same from 1.12 to 3.3.5.
+    if (auto infoDbc = am->loadDBC("SkillRaceClassInfo.dbc");
+        infoDbc && infoDbc->isLoaded() && infoDbc->getFieldCount() > 4) {
+        constexpr uint32_t kSingleValue = 0x400;
+        for (uint32_t i = 0; i < infoDbc->getRecordCount(); i++) {
+            if (infoDbc->getUInt32(i, 4) & kSingleValue)
+                owner_.ranklessSkillsRef().insert(infoDbc->getUInt32(i, 1));
+        }
+    }
 
     // The eight headings the skills tab groups under, read from the file that
     // names them rather than written out here - and with the order the file

@@ -1455,6 +1455,12 @@ void WidgetTree::collectDrawOrder() {
         if (w->isEditBox) return layerRank(DrawLayer::Artwork);
         return layerRank((w->isStatusBar && !w->barTexture.empty()) ? w->barLayer : w->layer);
     };
+    // Text goes over the art of its own layer, whichever was declared first.
+    // The PvP window and the companion tab both name their title ahead of the
+    // background it sits on.
+    auto isText = [](const Widget* w) {
+        return w->kind == WidgetKind::FontString || w->isEditBox;
+    };
     std::sort(drawOrder_.begin(), drawOrder_.end(),
               [&](const Widget* a, const Widget* b) {
                   const int sa = strataRank(a->effStrata), sb = strataRank(b->effStrata);
@@ -1463,6 +1469,7 @@ void WidgetTree::collectDrawOrder() {
                   if (va != vb) return va < vb;
                   const int la = sortLayer(a), lb = sortLayer(b);
                   if (la != lb) return la < lb;
+                  if (isText(a) != isText(b)) return isText(b);
                   if (a->subLevel != b->subLevel) return a->subLevel < b->subLevel;
                   // Ties resolve by creation order, so a region added later sits
                   // on top of one added earlier - the same rule the real client

@@ -1,6 +1,7 @@
 #include "game/quest_objectives.hpp"
 
 #include "game/quest_progress.hpp"
+#include "game/reputation_standing.hpp"
 
 #include <cstdlib>
 
@@ -64,6 +65,17 @@ std::vector<QuestObjective> questObjectives(GameHandler& gh,
         line.text = name + ": " + std::to_string(current) + "/" + std::to_string(item.required);
         line.type = "item";
         line.finished = current >= item.required;
+        out.push_back(std::move(line));
+    }
+    for (const auto& rep : q.reputationObjectives) {
+        if (rep.factionId == 0) continue;
+        const int32_t standing = gh.getFactionStanding(rep.factionId);
+        QuestObjective line;
+        line.text = gh.getFactionNamePublic(rep.factionId) + ":  " +
+                    reputationStandingFor(standing).name + " / " +
+                    reputationStandingFor(rep.value).name;
+        line.type = "reputation";
+        line.finished = standing >= rep.value;
         out.push_back(std::move(line));
     }
     return out;

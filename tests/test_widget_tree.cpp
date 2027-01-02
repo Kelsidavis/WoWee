@@ -238,6 +238,33 @@ TEST_CASE("A child frame draws over its parent", "[widget][draworder]") {
     REQUIRE(order[1]->id == childArt);
 }
 
+TEST_CASE("Text draws over the art of its own layer", "[widget][draworder]") {
+    WidgetTree tree;
+    const uint32_t frame = tree.create(WidgetKind::Frame, 0, "P");
+    tree.get(frame)->width = 100.0f;
+    tree.get(frame)->height = 100.0f;
+    tree.addPoint(frame, Anchor{});
+    const auto region = [&](WidgetKind kind, DrawLayer layer) {
+        const uint32_t id = tree.create(kind, frame, "");
+        tree.get(id)->layer = layer;
+        if (kind == WidgetKind::Texture) tree.get(id)->texturePath = "a.blp";
+        else tree.get(id)->text = "Player vs. Player";
+        tree.setAllPoints(id, frame);
+        return id;
+    };
+    // The title first, as pvpframe.xml has it.
+    const uint32_t title = region(WidgetKind::FontString, DrawLayer::Border);
+    const uint32_t background = region(WidgetKind::Texture, DrawLayer::Border);
+    const uint32_t above = region(WidgetKind::Texture, DrawLayer::Artwork);
+
+    tree.layout(kScreenW, kScreenH);
+    const auto& order = tree.drawOrder();
+    REQUIRE(order.size() == 3);
+    CHECK(order[0]->id == background);
+    CHECK(order[1]->id == title);
+    CHECK(order[2]->id == above);
+}
+
 TEST_CASE("Nothing to draw is not drawn", "[widget][draworder]") {
     WidgetTree tree;
     const uint32_t parent = tree.create(WidgetKind::Frame, 0, "P");

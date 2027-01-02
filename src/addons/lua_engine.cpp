@@ -3628,9 +3628,7 @@ int lua_Region_GetAlpha(lua_State* L) {
 }
 
 // SetTexture takes either a path or a colour, and addons use both freely.
-int lua_Texture_SetTexture(lua_State* L) {
-    auto* w = widgetOf(L, 1);
-    if (!w) return 0;
+void setTextureArt(lua_State* L, wowee::ui::Widget* w) {
     if (lua_isnumber(L, 2)) {
         w->solidColor = true;
         w->texturePath.clear();
@@ -3642,6 +3640,22 @@ int lua_Texture_SetTexture(lua_State* L) {
         w->solidColor = false;
         w->texturePath = luaL_optstring(L, 2, "");
     }
+}
+int lua_Texture_SetTexture(lua_State* L) {
+    auto* w = widgetOf(L, 1);
+    if (!w) return 0;
+    setTextureArt(L, w);
+    // Art put over a unit's face replaces it: a talent group's tab opens on
+    // the player's portrait and then takes the icon of its main tree.
+    if (w->isUnitPortrait && (w->solidColor || !w->texturePath.empty())) {
+        if (auto* tree = wowee::addons::getWidgetTree(L)) tree->setPortraitUnit(w->id, "");
+    }
+    return 0;
+}
+// __WoweePortraitArt(texture, path) - what a portrait shows until, or unless,
+// there is a face for it.
+int lua_PortraitArt(lua_State* L) {
+    if (auto* w = widgetOf(L, 1)) setTextureArt(L, w);
     return 0;
 }
 int lua_Texture_GetTexture(lua_State* L) {
@@ -3670,6 +3684,15 @@ int lua_Texture_SetTexCoord(lua_State* L) {
         w->texCoord[3] = static_cast<float>(luaL_optnumber(L, 5, 1.0));
     }
     return 0;
+}
+// SetDesaturated(on) → whether that was done. An icon the client renders
+// itself cannot be, and the caller darkens it instead.
+int lua_Texture_SetDesaturated(lua_State* L) {
+    auto* w = widgetOf(L, 1);
+    if (!w || w->isUnitPortrait) { lua_pushnil(L); return 1; }
+    w->desaturated = lua_toboolean(L, 2) != 0;
+    lua_pushnumber(L, 1);
+    return 1;
 }
 int lua_Texture_SetBlendMode(lua_State* L) {
     if (auto* w = widgetOf(L, 1)) {
@@ -4269,6 +4292,7 @@ void installRegionMethods(lua_State* L, bool isTexture, bool isFontString) {
         set("GetTexture", lua_Texture_GetTexture);
         set("SetTexCoord", lua_Texture_SetTexCoord);
         set("SetBlendMode", lua_Texture_SetBlendMode);
+        set("SetDesaturated", lua_Texture_SetDesaturated);
         set("GetBlendMode", lua_Texture_GetBlendMode);
     }
     if (isFontString) {
@@ -6412,8 +6436,8 @@ void LuaEngine::registerCoreAPI() {
         // frame is driven by name from the render loop - the paperdoll, the
         // inspect window and the dressing room each have their own - so what
         // these have to do is answer rather than raise.
-        // Model:SetCreature(displayId) - what a companion, a stabled pet or
-        // any other creature preview is told to show. Written onto the frame
+        // Model:SetCreature(creatureId) - what a companion or any other
+        // creature preview is told to show. Written onto the frame
         // and built by the render loop, which is where the offscreen views
         // are; zero clears it.
         "function mt:SetCreature(id) __WoweeSetModelCreature(self, id) end\n"
@@ -7039,7 +7063,7 @@ void LuaEngine::registerCoreAPI() {
         "SetBlendMode=1,SetBorderAlpha=1,SetBorderScalar=1,SetBorderTexture=1,\n"
         "SetButtonState=1,SetCamera=1,SetChecked=1,SetCheckedTexture=1,\n"
         "SetClampedToScreen=1,SetCooldown=1,\n"
-        "SetCursorPosition=1,SetDesaturated=1,SetDisabledCheckedTexture=1,\n"
+        "SetCursorPosition=1,SetDisabledCheckedTexture=1,\n"
         "SetDisabledFontObject=1,SetDisabledTexture=1,SetDrawLayer=1,\n"
         "SetFacing=1,SetFillAlpha=1,SetFillTexture=1,SetFocus=1,\n"
         // SetFontObject is a real binding now, applied after this set.
@@ -7271,6 +7295,8 @@ void LuaEngine::registerCoreAPI() {
     // cover every slot from one loop.
     lua_pushcfunction(L_, lua_Texture_SetButtonArt);
     lua_setglobal(L_, "__WoweeSetButtonArt");
+    lua_pushcfunction(L_, lua_PortraitArt);
+    lua_setglobal(L_, "__WoweePortraitArt");
 
     // Where XML templates land. A virtual frame compiles to a function that
     // replays itself onto a real frame, and inherits= calls it; both halves are
@@ -7859,7 +7885,7 @@ void LuaEngine::registerCoreAPI() {
         "    local _, class = UnitClass(unit or 'player')\n"
         "    local coords = class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]\n"
         "    if coords then\n"
-        "        texture:SetTexture('Interface\\\\TargetingFrame\\\\UI-Classes-Circles')\n"
+        "        __WoweePortraitArt(texture, 'Interface\\\\TargetingFrame\\\\UI-Classes-Circles')\n"
         "        texture:SetTexCoord(coords[1], coords[2], coords[3], coords[4])\n"
         // Nothing at all when the class is not known yet, rather than the
         // placeholder. This runs at world entry now that events reach frames,

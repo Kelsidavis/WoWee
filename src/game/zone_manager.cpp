@@ -468,6 +468,14 @@ bool ZoneManager::isOutdoorPvpArea(uint32_t areaId) const {
     return (it->second & (kOutdoorPvp | kWintergrasp)) != 0;
 }
 
+bool ZoneManager::allowsFlight(uint32_t areaId) const {
+    const auto it = areaFlags_.find(areaId);
+    if (it == areaFlags_.end()) return false;
+    constexpr uint32_t kFlyable = 0x00000400u;    // Outland and Northrend
+    constexpr uint32_t kNoFlyZone = 0x20000000u;  // Dalaran
+    return (it->second & kFlyable) != 0 && (it->second & kNoFlyZone) == 0;
+}
+
 uint32_t ZoneManager::resolveAreaZoneId(uint32_t areaId) const {
     uint32_t current = areaId;
     // AreaTable parent chains are shallow; cap traversal to tolerate malformed

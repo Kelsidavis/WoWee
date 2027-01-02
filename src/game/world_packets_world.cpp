@@ -1347,7 +1347,13 @@ QuestQueryRewardsData QuestQueryRewardsParser::parse(const std::vector<uint8_t>&
     size_t rewardSpellField = 0;
     size_t xpIdField = 0, honorField = 0, talentsField = 0, arenaField = 0, titleField = 0;
     size_t repFactionField = 0, repValueField = 0, repOverrideField = 0;
+    // type, [suggested players], two required factions with a value each, and
+    // the flags two or three short of the reward pairs. Counted off Quest::
+    // BuildQueryData in TrinityCore 3.3.5 and SendQuestQueryResponse in
+    // cmangos-classic and cmangos-tbc.
+    size_t typeField, suggestedField = 0, requiredRepField, flagsField;
     if (questLogStride >= 5) {        // WotLK
+        typeField = 3; suggestedField = 4; requiredRepField = 5; flagsField = 18;
         moneyField = 11; rewardPairsField = 24; choicePairsField = 32;
         sourceItemField = 17;
         // XPId sits immediately before the money field in the serializer
@@ -1368,8 +1374,10 @@ QuestQueryRewardsData QuestQueryRewardsParser::parse(const std::vector<uint8_t>&
         // money(13), maxLevel(14), rewSpell(15) - so 13 here, which is 15 there.
         rewardSpellField = 13;
     } else if (questLogStride == 4) { // TBC
+        typeField = 2; suggestedField = 3; requiredRepField = 4; flagsField = 15;
         moneyField = 9;  rewardPairsField = 17; choicePairsField = 25;
     } else {                          // Classic / Turtle
+        typeField = 2; requiredRepField = 3; flagsField = 12;
         moneyField = 8;  rewardPairsField = 13; choicePairsField = 21;
     }
     const size_t lastField = choicePairsField + 6 * 2; // exclusive end of choice pairs
@@ -1447,6 +1455,14 @@ QuestQueryRewardsData QuestQueryRewardsParser::parse(const std::vector<uint8_t>&
         // Same plausibility gate the rewards use: a layout mismatch lands in a
         // float or a string and reads as an enormous item id.
         if (srcItem <= 0x00FFFFFFu) out.sourceItemId = srcItem;
+    }
+    out.questInfoId = readU32At(base + typeField * 4u);
+    if (suggestedField) out.suggestedPlayers = readU32At(base + suggestedField * 4u);
+    out.flags = readU32At(base + flagsField * 4u);
+    for (size_t i = 0; i < 2; ++i) {
+        out.requiredFactionId[i] = readU32At(base + (requiredRepField + i * 2) * 4u);
+        out.requiredFactionValue[i] =
+            static_cast<int32_t>(readU32At(base + (requiredRepField + i * 2 + 1) * 4u));
     }
     out.valid = true;
     return out;

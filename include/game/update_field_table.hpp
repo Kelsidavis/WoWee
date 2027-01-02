@@ -105,6 +105,21 @@ enum class UF : uint16_t {
     PLAYER_FIELD_HONOR_CURRENCY,     // Accumulated honor points (uint32)
     PLAYER_FIELD_ARENA_CURRENCY,     // Accumulated arena points (uint32)
 
+    // Honorable kills. From TBC one field holds today's in its low half and
+    // yesterday's in its high; Classic has a field for each, with the honorable
+    // kills in the low half and the dishonorable ones in the high.
+    PLAYER_FIELD_KILLS,
+    PLAYER_FIELD_SESSION_KILLS,
+    PLAYER_FIELD_YESTERDAY_KILLS,
+    PLAYER_FIELD_TODAY_CONTRIBUTION,     // Honor earned today
+    PLAYER_FIELD_YESTERDAY_CONTRIBUTION, // ...and yesterday
+    PLAYER_FIELD_LIFETIME_HONORABLE_KILLS,
+
+    // Currencies (WotLK only): the 32 slots their items are kept in, and which
+    // ones have ever been held, a bit for each CurrencyTypes.dbc BitIndex.
+    PLAYER_FIELD_CURRENCYTOKEN_SLOT_1,
+    PLAYER_FIELD_KNOWN_CURRENCIES,
+
     // The player's active non-combat companion, as a 64-bit guid (low word at
     // this index, high word at the next). WotLK only - no earlier expansion
     // published it, and none has CMSG_DISMISS_CRITTER to act on it either.

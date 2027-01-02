@@ -2647,15 +2647,21 @@ void registerUnitLuaAPI(lua_State* L) {
                 // Zeroes rather than nothing: every one of these is read
                 // straight into arithmetic or a format string.
                 {"GetPVPLifetimeStats", [](lua_State* L) -> int {
-            lua_pushnumber(L, 0); lua_pushnumber(L, 0); lua_pushnumber(L, 0);
+            auto* gh = getGameHandler(L);
+            lua_pushnumber(L, gh ? gh->getLifetimeHonorableKills() : 0);
+            lua_pushnumber(L, 0); lua_pushnumber(L, 0);
             return 3;
         }},
                 {"GetPVPSessionStats", [](lua_State* L) -> int {
-            lua_pushnumber(L, 0); lua_pushnumber(L, 0);
+            auto* gh = getGameHandler(L);
+            const auto today = gh ? gh->getPvpToday() : game::GameHandler::PvpTotals{};
+            lua_pushnumber(L, today.kills); lua_pushnumber(L, today.honor);
             return 2;
         }},
                 {"GetPVPYesterdayStats", [](lua_State* L) -> int {
-            lua_pushnumber(L, 0); lua_pushnumber(L, 0);
+            auto* gh = getGameHandler(L);
+            const auto day = gh ? gh->getPvpYesterday() : game::GameHandler::PvpTotals{};
+            lua_pushnumber(L, day.kills); lua_pushnumber(L, day.honor);
             return 2;
         }},
                 // Seven returns, as the battleground panel reads them:
@@ -3121,11 +3127,6 @@ void registerUnitLuaAPI(lua_State* L) {
                 // cursor, so the paperdoll greys it while it is in the air.
                 // Answering no meant a picked-up item stayed drawn in the slot
                 // it had already left.
-                //
-                // It does show, despite SetDesaturated being a no-op here:
-                // SetItemButtonDesaturated reads the return value as
-                // "shaderSupported" and greys with SetVertexColor(0.5) when it
-                // is falsy, which is the branch a no-op takes.
                 {"IsInventoryItemLocked",   [](lua_State* L) -> int {
             const int slot = static_cast<int>(luaL_optnumber(L, 1, 0));
             lua_pushboolean(L, slot > 0 && cursorEquipSlot() == slot);

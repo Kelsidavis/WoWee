@@ -724,6 +724,8 @@ EntityController::PlayerFieldIndices EntityController::PlayerFieldIndices::resol
         .coinage = fieldIndex(UF::PLAYER_FIELD_COINAGE),
         .honor = fieldIndex(UF::PLAYER_FIELD_HONOR_CURRENCY),
         .arena = fieldIndex(UF::PLAYER_FIELD_ARENA_CURRENCY),
+        .knownCurrencies = fieldIndex(UF::PLAYER_FIELD_KNOWN_CURRENCIES),
+        .lifetimeKills = fieldIndex(UF::PLAYER_FIELD_LIFETIME_HONORABLE_KILLS),
         .playerFlags = fieldIndex(UF::PLAYER_FLAGS),
         .armor = fieldIndex(UF::UNIT_FIELD_RESISTANCES),
         .pBytes = fieldIndex(UF::PLAYER_BYTES),
@@ -1389,6 +1391,7 @@ bool EntityController::applyPlayerStatFields(const FlatFieldMap& fields,
     bool rangedPowerChanged = false;
     bool resistancesChanged = false;
     bool spellBonusChanged = false;
+    bool pointsChanged = false;
     for (const auto& [key, val] : fields) {
         if (key == pfi.xp) {
             owner_.playerXpRef() = val;
@@ -1421,11 +1424,20 @@ bool EntityController::applyPlayerStatFields(const FlatFieldMap& fields,
         }
         else if (pfi.honor != 0xFFFF && key == pfi.honor) {
             owner_.playerHonorPointsRef() = val;
+            pointsChanged = true;
             LOG_DEBUG("Honor points ", isCreate ? "from update fields: " : "updated: ", val);
         }
         else if (pfi.arena != 0xFFFF && key == pfi.arena) {
             owner_.playerArenaPointsRef() = val;
+            pointsChanged = true;
             LOG_DEBUG("Arena points ", isCreate ? "from update fields: " : "updated: ", val);
+        }
+        else if (pfi.knownCurrencies != 0xFFFF &&
+                 (key == pfi.knownCurrencies || key == pfi.knownCurrencies + 1)) {
+            pendingEvents_.emit("KNOWN_CURRENCY_TYPES_UPDATE", {});
+        }
+        else if (pfi.lifetimeKills != 0xFFFF && key == pfi.lifetimeKills) {
+            pendingEvents_.emit("PLAYER_PVP_KILLS_CHANGED", {});
         }
         else if (pfi.armor != 0xFFFF && key == pfi.armor) {
             const int32_t armorVal = static_cast<int32_t>(val);
@@ -1624,6 +1636,10 @@ bool EntityController::applyPlayerStatFields(const FlatFieldMap& fields,
         // Do not synthesize quest-log entries from raw update-field slots.
         // Slot layouts differ on some classic-family realms and can produce
         // phantom "already accepted" quests that block quest acceptance.
+    }
+    if (pointsChanged) {
+        pendingEvents_.emit("HONOR_CURRENCY_UPDATE", {});
+        pendingEvents_.emit("CURRENCY_DISPLAY_UPDATE", {});
     }
     if (owner_.applyInventoryFields(fields)) slotsChanged = true;
 
@@ -2936,6 +2952,7 @@ void EntityController::handleNameQueryResponse(network::Packet& packet) {
         }
 
         owner_.noteGuildBankName(data.guid);
+        if (owner_.getChatHandler()) owner_.getChatHandler()->noteChannelMemberName(data.guid, data.name);
 
         // Backfill chat history entries that arrived before we knew the name.
         if (owner_.getChatHandler()) {
@@ -3031,19 +3048,6 @@ void EntityController::handleCreatureQueryResponse(network::Packet& packet) {
                     }
                 }
             }
-        }
-        // A companion may have been waiting on exactly this. A companion's
-        // creature id is a template entry and the model frame needs a display
-        // id, so GetCompanionInfo answers zero until the query comes back -
-        // and the tab only re-reads when told. Without this the model appeared
-        // on the next login and not before.
-        //
-        // With the kind, because the event carries it and the tab re-reads the
-        // list it names: a mount's answer announced as a critter's left the
-        // mount tab holding the zero it started with.
-        const std::string kind = owner_.companionKindForCreature(data.entry);
-        if (!kind.empty() && owner_.addonEventCallbackRef()) {
-            owner_.addonEventCallbackRef()("COMPANION_UPDATE", {kind});
         }
         // An objective that had no name for what it is about now has one.
         if (owner_.addonEventCallbackRef() &&

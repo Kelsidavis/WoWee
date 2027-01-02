@@ -127,6 +127,8 @@ public:
 
     // Singleton access
     static Application& getInstance() { return *instance; }
+    /// False in the tests and the interface harness, which run without one.
+    static bool hasInstance() { return instance != nullptr; }
 
 
 

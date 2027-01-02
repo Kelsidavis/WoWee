@@ -44,6 +44,8 @@ public:
     /// Shattrath carries the sanctuary bit, and neither would hold if the
     /// column were something else.
     [[nodiscard]] bool isOutdoorPvpArea(uint32_t areaId) const;
+    /// Whether flying mounts work in an area, from AreaTable's Flags.
+    [[nodiscard]] bool allowsFlight(uint32_t areaId) const;
     [[nodiscard]] const ZoneInfo* getZoneInfo(uint32_t zoneId) const;
     std::string getRandomMusic(uint32_t zoneId);
     [[nodiscard]] std::vector<std::string> getAllMusicPaths() const;
