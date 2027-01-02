@@ -595,6 +595,17 @@ private:
     LootRollEntry& beginLootRoll(uint64_t objectGuid, uint32_t slot);
     LootRollEntry* findLootRoll(uint64_t objectGuid, uint32_t slot);
     void endLootRoll(uint64_t objectGuid, uint32_t slot);
+    /// A chat line that names an item, held until the item has a name.
+    void addItemChatMessage(uint32_t itemId, const std::string& before,
+                            const std::string& after, int32_t randomProperty = 0);
+    void flushItemChatMessages(uint32_t itemId);
+    struct PendingItemChatMessage {
+        uint32_t itemId = 0;
+        std::string before;
+        std::string after;
+        int32_t randomProperty = 0;
+    };
+    void printItemChatMessage(const PendingItemChatMessage& line);
     void handleShowBank(network::Packet& packet);
     void handleBuyBankSlotResult(network::Packet& packet);
     void handleGuildBankList(network::Packet& packet);
@@ -681,6 +692,7 @@ private:
 
     // Group loot roll state
     std::vector<LootRollEntry> lootRolls_;
+    std::vector<PendingItemChatMessage> pendingItemChatMessages_;
     /// Never reused within a session, so a window that outlives its roll finds
     /// nothing rather than somebody else's item.
     int           nextLootRollId_ = 1;
