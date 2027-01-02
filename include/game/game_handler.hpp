@@ -87,9 +87,9 @@ struct ContactEntry {
     uint32_t    flags    = 0;   // 0x1=friend, 0x2=ignore, 0x4=mute
     /// AzerothCore's FriendStatus, and a bitmask rather than a number:
     /// 0x01 online, 0x02 away, 0x04 do-not-disturb, 0x08 recruit-a-friend.
-    /// An away friend is 0x03 - online *and* away - which is why this cannot
-    /// be compared for equality. It used to be documented as 0/1/2/3 and read
-    /// that way, so an away friend was shown as busy.
+    /// The contact list sends an away friend as 0x02 alone and a busy one as
+    /// 0x04 alone (SocialMgr::GetFriendInfo in AzerothCore and TrinityCore), so
+    /// anything but zero is online. Asking for 0x01 showed them as offline.
     uint8_t     status   = 0;
     uint32_t    areaId   = 0;
     uint32_t    level    = 0;
@@ -97,7 +97,7 @@ struct ContactEntry {
 
     [[nodiscard]] bool isFriend() const { return (flags & 0x1) != 0; }
     [[nodiscard]] bool isIgnored() const { return (flags & 0x2) != 0; }
-    [[nodiscard]] bool isOnline()  const { return (status & 0x01) != 0; }
+    [[nodiscard]] bool isOnline()  const { return status != 0; }
 };
 
 /**
