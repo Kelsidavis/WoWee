@@ -251,6 +251,14 @@ static int lua_GetNumFriends(lua_State* L) {
     return 2;
 }
 
+/// Pushes the interface's own text for a chat flag, or `fallback` without one.
+static void pushChatFlag(lua_State* L, const char* global, const char* fallback) {
+    lua_getglobal(L, global);
+    if (lua_isstring(L, -1)) return;
+    lua_pop(L, 1);
+    lua_pushstring(L, fallback);
+}
+
 // GetFriendInfo(index or name) → name, level, class, area, connected, status, note
 //
 // A name as well as a row, because both are passed. The friends list asks by
@@ -278,13 +286,14 @@ static int lua_GetFriendInfo(lua_State* L) {
             if (c.areaId != 0) area = gh->getWhoAreaName(c.areaId);
             lua_pushstring(L, area.c_str());         // 4: area
             lua_pushboolean(L, c.isOnline());        // 5: connected
-            // The bits, not the number: an away friend is online|away, which
-            // is 3, and comparing that for equality named them busy instead.
-            // friendsframe tests these against CHAT_FLAG_AFK and CHAT_FLAG_DND,
-            // which are these strings.
+            // The bits, not the number: a recruited friend carries 0x08 as well.
+            // friendsframe compares this with CHAT_FLAG_AFK and CHAT_FLAG_DND to
+            // choose the icon. Those come from GlobalStrings ("<Away>" and
+            // "<Busy>" in English), so the globals themselves are handed back.
             constexpr uint8_t kAway = 0x02, kBusy = 0x04;
-            lua_pushstring(L, (c.status & kAway) ? "<AFK>"
-                            : ((c.status & kBusy) ? "<DND>" : ""));  // 6: status
+            if (c.status & kAway) pushChatFlag(L, "CHAT_FLAG_AFK", "<Away>");
+            else if (c.status & kBusy) pushChatFlag(L, "CHAT_FLAG_DND", "<Busy>");
+            else lua_pushstring(L, "");          // 6: status
             lua_pushstring(L, c.note.c_str());       // 7: note
             return 7;
         }
